@@ -146,7 +146,11 @@ object TextFilter {
                 if (close != null) out = out.replaceRange(close.range, term.target)
             } else {
                 for (wrong in listOf(term.source) + term.aliases) {
-                    out = wordRegex(wrong).replace(out, Regex.escapeReplacement(term.target))
+                    out = wordRegex(wrong).replace(out) { m ->
+                        // «¿Quieres ahorrar?» → «guardar», sin mayúscula; las siglas (PS) no se tocan.
+                        val lower = m.value[0].isLowerCase() && term.target.drop(1).any { it.isLowerCase() }
+                        if (lower) term.target.replaceFirstChar { it.lowercase() } else term.target
+                    }
                 }
             }
         }

@@ -1,5 +1,10 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.0 — 2026-12-23 (entrega para revisión)
+- Punto de recuperación de la 0.3.0: commit `eeca097`.
+- Informes: `docs/0.4.0/` (auditoría, modificaciones, motores, arquitectura, firma y pruebas en la Thor).
+@@VERIF@@
+
 ## 0.3.0 — 2026-12-21 (entrega para revisión)
 - APK: `releases/Traductor-0.3.0-debug.apk` (arm64-v8a, 120.683.966 bytes, SHA-256 `a460314c1431e4e5fe3e277fcbc0ab3ef8d97186e6104e6b2f41ccdca52c6bc8`).
 - Hecho: identidad Traductor e icono A/あ; panel de control en Inicio; Detener real (código); icono flotante neutralizado (código); Cloud eliminado; ajustes separados en Captura/OCR/Superposición con hub de 9 categorías; estilos en vivo (opacidad, colores, tamaño mínimo, adaptación, vertical); filtros de texto y glosario; detección automática tras OCR; Preparar para viajar; textos eInfo actualizados; migración v030.

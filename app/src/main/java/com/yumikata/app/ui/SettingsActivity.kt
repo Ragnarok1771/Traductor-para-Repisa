@@ -203,7 +203,7 @@ class SettingsActivity : PageActivity() {
         section("Motor")
         choice(
             "Motor de traducción",
-            "Automático usa los servicios en línea que hayas activado y, si no hay, Bergamot y después ML Kit. Los avanzados traducen mejor pero necesitan mucha memoria.",
+            "Automático usa los servicios en línea que hayas activado y, si no hay, Bergamot y después ML Kit. Los avanzados suenan más naturales, pero tardan mucho más y necesitan mucha memoria: son para «Una captura».",
             Choices.ENGINES, prefs.translationEngine,
         ) { choices.setTranslationEngine(it); redraw(); offerMissing() }
 

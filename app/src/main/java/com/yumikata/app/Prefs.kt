@@ -411,6 +411,29 @@ class Prefs internal constructor(
             Equipment=Equipamiento
             Inventory=Inventario
             Skills=Habilidades
+            New Game=Nueva partida
+            Continue=Continuar
+            Save=Guardar
+            Load=Cargar
+            Settings=Ajustes
+            Options=Opciones
+            Items=Objetos
+            はじめから=Nueva partida
+            つづきから=Continuar
+            セーブ=Guardar|ahorrar|salvar
+            ロード=Cargar
+            設定=Ajustes
+            アイテム=Objetos
+            装備=Equipo
+            スキル=Habilidades
+            ステータス=Estado
+            攻撃力=Ataque
+            防御力=Defensa
+            魔法=Magia
+            戻る=Volver
+            決定=Aceptar
+            はい=Sí
+            いいえ=No
         """.trimIndent()
 
         val DEFAULT_REGION_LIST: List<RegionEntry> = listOf(

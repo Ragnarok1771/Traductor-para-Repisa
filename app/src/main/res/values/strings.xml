@@ -197,10 +197,10 @@
     <string name="notif_text_ready">Sesión de captura abierta</string>
     <string name="res_mlkit_name">ML Kit: %1$s</string>
     <string name="res_mlkit_desc">Modelo de Google, pequeño y rápido. Traduce pasando por el inglés.</string>
-    <string name="res_bergamot_desc">Motor neuronal de Mozilla. Mejor que ML Kit en frases completas.</string>
-    <string name="res_hymt2_desc">Modelo de Tencent hecho para traducir. El recomendado entre los avanzados.</string>
+    <string name="res_bergamot_desc">Motor neuronal de Mozilla. El recomendado para jugar: rápido y ligero.</string>
+    <string name="res_hymt2_desc">Modelo de Tencent hecho para traducir. El más ligero de los avanzados.</string>
     <string name="res_qwen_desc">Modelo de lenguaje general de Alibaba. Entiende instrucciones propias.</string>
-    <string name="res_gemma_desc">Modelo de lenguaje de Google. El más pesado.</string>
+    <string name="res_gemma_desc">Modelo de lenguaje de Google. El más fiable en nuestras pruebas y también el más pesado y lento.</string>
     <string name="res_manga_desc">Segunda lectura para japonés con letra decorativa o vertical.</string>
     <string name="res_meiki_desc">Lectura entrenada con texto de videojuegos en japonés.</string>
     <string name="res_paddle_desc">Lectura de texto precisa para fuentes de juego.</string>

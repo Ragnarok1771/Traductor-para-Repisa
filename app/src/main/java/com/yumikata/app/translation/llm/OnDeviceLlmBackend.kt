@@ -227,7 +227,16 @@ abstract class OnDeviceLlmBackend(
             modelPath = modelHelper.file(context).absolutePath,
             promptStyle = promptStyle,
             availMemFloorBytes = availMemFloorBytes,
-        )
+        ).also { if (isRunaway(text, it)) throw OnDeviceLlmTransientException("$id: respuesta repetida sin fin") }
+
+    internal companion object {
+        private val LOOP = Regex("(.{1,12}?)\\1{11,}", RegexOption.DOT_MATCHES_ALL)
+
+        /** El modelo se quedó en bucle («¡¡¡¡¡…»): pasa a veces con Qwen 3.5. No lo
+         *  es si el propio original repite (un grito, una línea de puntos). */
+        fun isRunaway(source: String, translated: String): Boolean =
+            LOOP.containsMatchIn(translated) && !LOOP.containsMatchIn(source)
+    }
 
     override fun close() {
         // The MnnTranslator singleton outlives any individual backend; closing

@@ -70,4 +70,14 @@ class TextFilterTest {
         assertEquals(TRANSLATE, decide("Attackers").action)
         assertTrue(TextFilter.parseGlossary("=x\n\n#a\nA=").single().isName)
     }
+
+    @Test fun `el glosario de fábrica resuelve los menús de guardado`() {
+        val menus = TextFilter.parseGlossary(com.yumikata.app.Prefs.DEFAULT_GLOSSARY)
+        assertEquals("¿Quieres guardar?", TextFilter.applyGlossary("セーブしますか？", "¿Quieres ahorrar?", menus))
+        assertEquals("Guardar", TextFilter.applyGlossary("セーブ", "Ahorrar", menus))
+        assertEquals("Restaura 5 PS", TextFilter.applyGlossary("HP +5", "Restaura 5 cv", menus))
+        assertEquals(TextFilter.Decision(REPLACE, "Guardar"), TextFilter.decide("セーブ", menus, TextFilter.Rules()))
+        // «Salvar» también es salvar a alguien: en inglés no se toca.
+        assertEquals("Debo salvar el mundo", TextFilter.applyGlossary("I must save the world", "Debo salvar el mundo", menus))
+    }
 }
