@@ -31,16 +31,9 @@ import com.yumikata.app.overlay.OverlayHost
 import com.yumikata.app.overlay.OverlayPlacement
 import com.yumikata.app.ui.DimController
 import com.yumikata.app.ui.OverlayAlert
-import com.yumikata.app.ui.DragLookupController
-import com.yumikata.app.language.HintTextKind
-import com.yumikata.app.language.SourceLanguageProfiles
-import com.yumikata.app.ui.FloatingIconMenu
-import com.yumikata.app.ui.FloatingOverlayIcon
-import com.yumikata.app.ui.MagnifierLens
 import com.yumikata.app.ui.OcrDebugOverlayView
 import com.yumikata.app.ui.RegionDragView
 import com.yumikata.app.ui.TranslationOverlayView
-import com.yumikata.app.ui.WordLookupPopup
 import com.yumikata.app.overlay.OwnWindows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,71 +69,16 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
     var screenshotManager: ScreenshotManager? = null
         private set
 
-    /** Repositions floating icons when display properties change (e.g.
-     *  rotation), and reconciles the icon registry when displays come or
-     *  go. The registry-reconcile arm is necessary because MainActivity's
-     *  own DisplayListener only runs while it's foregrounded — when the
-     *  user is gaming with the app backgrounded (the typical floating-icon
-     *  case), MainActivity isn't around to react to a hot-plug, so a
-     *  reconnected external display's stale [iconHandles] entry would
-     *  short-circuit the next reconcile and leave that display without a
-     *  working icon. */
-    private val displayListener = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(displayId: Int) {
-            overlayUiController.reconcileFloatingIcons()
-        }
-        override fun onDisplayRemoved(displayId: Int) {
-            overlayUiController.reconcileFloatingIcons()
-        }
-        // A display change is the overlay controller's own listener's: its
-        // host lays out every window on the display again.
-        override fun onDisplayChanged(displayId: Int) {}
-    }
-
-    /** Stops live mode when the screen turns off; runs a restore the
-     *  re-bind had to put off until the screen is on (see
-     *  [restoreIfCutShort]). */
+    /** Con la pantalla apagada no hay nada que traducir ni motivo para capturar. */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    CaptureService.instance?.let { if (it.isLive) it.stopLive() }
-                    overlayUiController.hideTranslationOverlay()
-                }
-                Intent.ACTION_SCREEN_ON -> restoreIfCutShort("screen on")
-            }
+            CaptureService.instance?.stopCaptureSession("screen_off")
+            overlayUiController.hideTranslationOverlay()
         }
-    }
-
-    /**
-     * After a kill with the controls on, the system re-binds this service
-     * and [com.yumikata.app.capture.SessionMarker.cutShort] says so. The
-     * restore waits for the screen to be on: the binding lends its
-     * foreground-start allowance only while the device is awake
-     * (OomAdjuster, AOSP: BIND_FOREGROUND_SERVICE_WHILE_AWAKE), and the Moto
-     * G's kill came at screen-off with the re-bind 36 s later, screen still
-     * off. Nothing is placed while asleep, so a sticky CaptureService
-     * restart in that window finds no icon and makes no promotion, and no
-     * icon appears on the lock screen. Consumed by the restore
-     * itself, so the SCREEN_ON path is a no-op afterwards. Only on the
-     * accessibility backend: MediaProjection restores at the next app open.
-     */
-    private fun restoreIfCutShort(trigger: String): Boolean {
-        if (!com.yumikata.app.capture.SessionMarker.cutShort) return false
-        if (!CaptureBackendResolver.active().requiresAccessibilityService) return false
-        val interactive = getSystemService(android.os.PowerManager::class.java)?.isInteractive == true
-        if (!interactive) {
-            Log.i(TAG, "restore deferred until the screen is on ($trigger)")
-            return false
-        }
-        Log.i(TAG, "restoring the session ($trigger)")
-        com.yumikata.app.capture.CaptureLifecycle.restoreAccessibilitySession(this)
-        return true
     }
 
     override fun onServiceConnected() {
         Log.i(TAG, "onServiceConnected")
-        logInputDeviceCensus()
         instance = this
         screenshotManager = ScreenshotManager(this)
         serviceInfo = serviceInfo.apply {
@@ -149,13 +87,8 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         // Protected system broadcasts only, so no export flag is required.
         registerReceiver(
             screenReceiver,
-            IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_SCREEN_ON)
-            },
+            IntentFilter(Intent.ACTION_SCREEN_OFF),
         )
-        (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
-            .registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         // Wire OverlayUiController's own DisplayListener now that the
         // service has a usable base context. (Construction at field-init
         // time runs before attachBaseContext, when context-touching calls
@@ -172,9 +105,6 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         // the controls on puts the icon straight back, screen permitting
         // (restoreIfCutShort); every other bind, boot included, keeps the
         // boot suppression.
-        if (!restoreIfCutShort("re-bind")) {
-            overlayUiController.reconcileFloatingIcons()
-        }
         registerHotkeyCallbacks()
         PlayTranslateTileService.TileSync.refresh(this)
     }
@@ -200,7 +130,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
                     // Stamp the hold-start so a quick release can be recognised
                     // as a tap when this combo is also bound to Tap.
                     hotkeyHoldActivatedAtMs = SystemClock.elapsedRealtime()
-                    svc.hotkeyHoldStart(assignment.mode)
+                    svc.hotkeyHoldStart()
                 }
                 HotkeyTrigger.TAP -> fireTapOnMain(assignment)
             }
@@ -224,132 +154,24 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         }
     }
 
-    /**
-     * Route a TAP-triggered [assignment] to its action. [HotkeyAssignment
-     * .CAPTURE_TAP] runs a one-shot Capture (toggle-dismissing a showing
-     * capture result); [HotkeyAssignment.CHANGE_GAME_LANGUAGE_TAP] runs the
-     * floating icon's "Change game language"; [HotkeyAssignment
-     * .TAP_TO_LOOKUP_TAP] runs its "Enable tap-to-lookup", a capture in
-     * Definitions; the translation and furigana
-     * taps toggle that mode's auto/live session. Shared by on-press activation
-     * and the hold's quick-release tap so every tap binding is honored on both
-     * paths. Exhaustive, so a new assignment cannot compile until it is routed
-     * here; both callers pass taps only, so the holds never arrive.
-     */
+    /** Ejecuta un atajo de pulsación en el hilo principal. */
     private fun fireTapOnMain(assignment: HotkeyAssignment) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            debugHandler.post { fireTapOnMain(assignment) }
+            return
+        }
+        if (!isUserReachable()) return
+        val svc = CaptureService.instance ?: return
         when (assignment) {
-            HotkeyAssignment.TRANSLATION_TAP, HotkeyAssignment.FURIGANA_TAP ->
-                toggleAutoModeOnMain(assignment.mode)
-            HotkeyAssignment.CAPTURE_TAP -> captureScreenOnMain()
-            HotkeyAssignment.CHANGE_GAME_LANGUAGE_TAP -> changeGameLanguageOnMain()
-            HotkeyAssignment.TAP_TO_LOOKUP_TAP -> tapToLookupOnMain()
-            HotkeyAssignment.TRANSLATION_HOLD, HotkeyAssignment.FURIGANA_HOLD -> Unit
-        }
-    }
-
-    /**
-     * Toggle the auto/live session for [mode], on the main thread. Hotkey
-     * callbacks can fire off the main thread (onKeyEvent — see
-     * [HotkeySetupDialog]), but the live-mode path asserts main
-     * ([CaptureService.setLiveDisplays]). Re-checks [isUserReachable] at run
-     * time so a press landing after the icon is hidden / app backgrounded
-     * doesn't fire a ghost toggle — mirroring the activation gate in
-     * [decideHotkeyAction].
-     */
-    private fun toggleAutoModeOnMain(mode: OverlayMode) {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            debugHandler.post { toggleAutoModeOnMain(mode) }
-            return
-        }
-        if (isUserReachable()) {
-            (CaptureBackendResolver.activeOverlayUi ?: overlayUiController).toggleAutoMode(mode)
-        }
-    }
-
-    /**
-     * Run the "Capture screen" hotkey on the main thread. Like
-     * [toggleAutoModeOnMain], hotkey callbacks can fire off the main thread but
-     * the capture path shows an overlay and must run on main; and it re-checks
-     * [isUserReachable] so a press landing after the icon is hidden / app
-     * backgrounded doesn't fire a ghost capture. Targets the primary game
-     * display (the user's last-interacted display when several are selected),
-     * matching where the hotkey one-shots and the in-app panel already land.
-     */
-    private fun captureScreenOnMain() {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            debugHandler.post { captureScreenOnMain() }
-            return
-        }
-        if (!isUserReachable()) return
-        val displayId = CaptureService.instance?.primaryGameDisplayId() ?: Display.DEFAULT_DISPLAY
-        (CaptureBackendResolver.activeOverlayUi ?: overlayUiController)
-            .toggleCaptureScreenForDisplay(displayId)
-    }
-
-    /**
-     * Run the "Change game language" hotkey on the main thread: the floating
-     * icon's gesture of that name, on the display [captureScreenOnMain]
-     * targets (the primary game display), which gets its pill, or its picker
-     * when that opens over the game. Main thread and the [isUserReachable]
-     * re-check for the same reasons as [captureScreenOnMain].
-     */
-    private fun changeGameLanguageOnMain() {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            debugHandler.post { changeGameLanguageOnMain() }
-            return
-        }
-        if (!isUserReachable()) return
-        val displayId = CaptureService.instance?.primaryGameDisplayId() ?: Display.DEFAULT_DISPLAY
-        (CaptureBackendResolver.activeOverlayUi ?: overlayUiController)
-            .changeGameLanguageForDisplay(displayId)
-    }
-
-    /**
-     * The "Enable tap-to-lookup" hotkey on the main thread: the floating
-     * icon's action of that name on the display [captureScreenOnMain]
-     * targets (the primary game display), a capture in Definitions that a
-     * second press closes ([OverlayUiController.toggleTapToLookupForDisplay]).
-     * Main thread and the [isUserReachable] re-check for the same reasons
-     * as [captureScreenOnMain].
-     */
-    private fun tapToLookupOnMain() {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            debugHandler.post { tapToLookupOnMain() }
-            return
-        }
-        if (!isUserReachable()) return
-        val displayId = CaptureService.instance?.primaryGameDisplayId() ?: Display.DEFAULT_DISPLAY
-        (CaptureBackendResolver.activeOverlayUi ?: overlayUiController)
-            .toggleTapToLookupForDisplay(displayId)
-    }
-
-    /**
-     * One-shot dump of every connected [InputDevice] at service connect. Fires
-     * once per bind. Field reports of controller / D-pad / IME issues hinge on
-     * how the device's HID is classified (source mask, keyboard type, vendor /
-     * product); without this dump we have to ask the reporter to run adb.
-     */
-    private fun logInputDeviceCensus() {
-        val im = getSystemService(InputManager::class.java) ?: return
-        val ids = im.inputDeviceIds
-        Log.i(TAG, "InputDevice census: ${ids.size} device(s)")
-        for (id in ids) {
-            val d = im.getInputDevice(id) ?: continue
-            Log.i(
-                TAG,
-                "InputDevice id=$id name='${d.name}' " +
-                    "sources=0x${d.sources.toString(16)} " +
-                    "vendor=0x${d.vendorId.toString(16)} product=0x${d.productId.toString(16)} " +
-                    "keyboardType=${d.keyboardType} virtual=${d.isVirtual} external=${d.isExternal}"
-            )
+            HotkeyAssignment.TRANSLATION_TAP -> svc.toggleLive()
+            HotkeyAssignment.CAPTURE_TAP -> svc.translateNow()
+            HotkeyAssignment.TRANSLATION_HOLD -> Unit
         }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         Log.w(TAG, "onUnbind: tearing down overlays and cancelling scope", Throwable("onUnbind callsite"))
         try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
-        (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
-            .unregisterDisplayListener(displayListener)
         stopInputMonitoring()
         stopDebugOcrLoop()
         overlayUiController.destroy()
@@ -367,7 +189,6 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         PlayTranslateTileService.TileSync.refresh(this)
         return super.onUnbind(intent)
     }
-
 
     // ── Overlay window registry ──────────────────────────────────────────
     //
@@ -653,7 +474,6 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         }
     }
 
-
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {
         Log.w(TAG, "onInterrupt")
@@ -662,19 +482,10 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
     /** Temporary listener for key event capture (e.g., hotkey setup dialog). Takes priority over normal handling. */
     var onKeyEventListener: ((KeyEvent) -> Boolean)? = null
 
-    /**
-     * True when the user has some visible indication the app is listening:
-     * either the floating controls are on screen (the icon, or the detached
-     * window) or MainActivity is foregrounded.
-     * Used to gate hotkey activation so a user who has hidden the controls and
-     * backgrounded the app doesn't get "ghost" hotkey triggers with no
-     * feedback. Differs from the foreground-notification rule
-     * ([CaptureService.updateForegroundState]) which intentionally omits
-     * `foregrounded` — the notification is redundant while the app is on
-     * screen, but hotkeys obviously must still work then.
-     */
+    /** Los atajos sólo actúan mientras Traductor está en uso: con su pantalla
+     *  delante o con el servicio de captura vivo. */
     fun isUserReachable(): Boolean =
-        overlayUiController.hasControlsOnScreen || MainActivity.isInForeground
+        MainActivity.isInForeground || CaptureService.instance != null
 
     // ── Hotkey combo detection ──────────────────────────────────────────
 
@@ -731,29 +542,18 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         // Re-check reachability: the gate may have closed during the
         // deferral window (user backgrounded the app while mid-chord).
         if (!isUserReachable()) {
-            android.util.Log.d("HotkeyDbg", "DEFERRED cancelled (gate closed): $assignment")
             return@Runnable
         }
         activeHotkeyAssignment = assignment
-        android.util.Log.d("HotkeyDbg", "ACTIVATED (deferred): $assignment")
         onHotkeyActivated?.invoke(assignment)
     }
 
-    /** The active hotkey combos for the *current* source language: read from
-     *  prefs, unset ones dropped, and — matching the Hotkeys page / digest —
-     *  the Furigana/Pinyin combos excluded when the source has no reading hint,
-     *  so a stale binding from a prior language can't fire invisibly. */
     private fun currentHotkeyCombos(): List<HotkeyCombo> {
         val prefs = Prefs(this)
         return buildHotkeyCombos(
             translationHold = prefs.hotkeyTranslation,
-            furiganaHold = prefs.hotkeyFurigana,
             translationTap = prefs.hotkeyTranslationTap,
-            furiganaTap = prefs.hotkeyFuriganaTap,
             captureTap = prefs.hotkeyCaptureTap,
-            changeGameLanguageTap = prefs.hotkeyChangeGameLanguageTap,
-            tapToLookupTap = prefs.hotkeyTapToLookupTap,
-            hasReadingHint = SourceLanguageProfiles[prefs.sourceLangId].hintTextKind != HintTextKind.NONE,
         )
     }
 
@@ -766,11 +566,6 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
             state = state,
             combos = combos,
             reachable = isUserReachable(),
-        )
-
-        android.util.Log.d(
-            "HotkeyDbg",
-            "checkCombos: held=$heldKeyCodes combos=$combos state=$state → $action"
         )
 
         when (action) {
@@ -786,27 +581,18 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
                 val activatedKeys = combos.firstOrNull { it.assignment == action.assignment }?.keys.orEmpty()
                 activeHotkeyAssignment =
                     if (shouldLatchActive(activatedKeys, heldKeyCodes)) action.assignment else null
-                android.util.Log.d(
-                    "HotkeyDbg",
-                    "ACTIVATED: ${action.assignment} (latched=${activeHotkeyAssignment != null})"
-                )
                 onHotkeyActivated?.invoke(action.assignment)
             }
 
             is HotkeyAction.DeferActivation -> {
                 debugHandler.removeCallbacks(pendingActivationRunnable)
                 pendingActivationAssignment = action.assignment
-                android.util.Log.d(
-                    "HotkeyDbg",
-                    "DEFERRED: ${action.assignment} (waiting ${HOTKEY_COMBO_WINDOW_MS}ms for possible superset)"
-                )
                 debugHandler.postDelayed(pendingActivationRunnable, HOTKEY_COMBO_WINDOW_MS)
             }
 
             HotkeyAction.Release -> {
                 val released = activeHotkeyAssignment
                 activeHotkeyAssignment = null
-                android.util.Log.d("HotkeyDbg", "RELEASED: $released")
                 released?.let { onHotkeyReleased?.invoke(it) }
             }
 
@@ -814,13 +600,11 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
                 debugHandler.removeCallbacks(pendingActivationRunnable)
                 val cleared = pendingActivationAssignment
                 pendingActivationAssignment = null
-                android.util.Log.d("HotkeyDbg", "PENDING CLEARED: $cleared")
             }
         }
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        android.util.Log.d("HotkeyDbg", "onKeyEvent: keyCode=${event.keyCode} action=${event.action} source=0x${event.source.toString(16)}")
 
         // If a key event listener is active (e.g., hotkey setup), let it handle first
         onKeyEventListener?.let { listener ->
@@ -851,14 +635,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
                     // meant to select its pill (field-reproduced: A over a
                     // drag lookup removed LensRoot in the same millisecond).
                     // Non-nav buttons keep the resume-play semantics.
-                    val lensOwned = overlayUiController.isAnyDragLookupConsumingController &&
-                        com.yumikata.app.ui.ControllerKeys.consumesForNav(event.keyCode)
-                    if (!lensOwned) {
-                        if (overlayUiController.isAnyDragLookupPopupShowing) {
-                            overlayUiController.dismissAllDragLookupPopups()
-                        }
-                        fireOnGameInput()
-                    }
+                    fireOnGameInput()
                 }
                 checkHotkeyCombos()
             }
@@ -974,23 +751,11 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
             true
         }
 
-        /** Single source of truth for "PlayTranslate is going inactive". Writes
-         *  the pref, stops live mode if running, hides the floating icon, and
-         *  refreshes the QS tile. Safe to call when the service isn't bound —
-         *  the icon-hide is a no-op (no icon to hide). */
+        /** Detiene por completo la sesión. El permiso de accesibilidad sigue
+         *  concedido: revocarlo es decisión de la persona en Ajustes. */
         fun disable(ctx: Context, reason: String) {
-            Prefs(ctx).showOverlayIcon = false
-            CaptureService.instance?.let { if (it.isLive) it.stopLive() }
-            CaptureBackendResolver.activeOverlayUi?.hideFloatingIcon(reason, endsCapture = true)
+            CaptureService.instance?.stopCaptureSession(reason)
             PlayTranslateTileService.TileSync.refresh(ctx)
-            // Every Turn Off path ends here (menu, tile, Settings, the
-            // lifecycle's deactivate). The icon removal above cleared the
-            // persisted session record when there was an icon; this covers
-            // a Turn Off before any icon is up in this process, where the
-            // record is still a dead process's and a restore may still be
-            // pending.
-            com.yumikata.app.capture.SessionMarker.consumeCutShort()
-            com.yumikata.app.capture.SessionMarker.markOff(ctx)
         }
     }
 }

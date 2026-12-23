@@ -421,7 +421,6 @@ class MediaProjectionController(private val service: CaptureService) {
             this.resultCode = resultCode
             this.resultData = data
             if (!CaptureBackendResolver.active().requiresAccessibilityService) {
-                service.mediaProjectionActivated = true
                 // On the guarded firmware, build the session NOW, in the
                 // quiet gap after the consent flow, so no later gesture has
                 // to hold for it (a drag never goes quiet — see
@@ -437,10 +436,7 @@ class MediaProjectionController(private val service: CaptureService) {
         val gate = consentGate
         consentGate = null
         gate?.complete(granted)
-        // Every consent grant flows through here — MP-backend Turn On AND the
-        // accessibility live-start borrow — so this is the one push-point that
-        // covers "consent arrived" for the game-audio recorder.
-        if (granted) service.reconcileGameAudio()
+        service.publishSessionState()
     }
 
     /**
@@ -1467,37 +1463,12 @@ class MediaProjectionController(private val service: CaptureService) {
         _contentSize.value = null
     }
 
-    /** The projection is gone — stopped by the system or the user (a
-     *  status-bar-chip revoke, an Android 15 lock-screen auto-stop), or
-     *  [getMediaProjection] / createVirtualDisplay failed to turn a held
-     *  consent token into a session. Not our own [destroy]. Tear the session
-     *  down and drop its overlays — hideAll, because a drag/lookup in flight
-     *  at the moment of loss can otherwise leave the magnifier lens, region
-     *  indicator, translation boxes, or floating menu orphaned on screen —
-     *  then reconcile the floating controls back up: projection loss is NOT
-     *  deactivation. [CaptureService.mediaProjectionActivated] is only
-     *  cleared by an explicit Turn Off, so the icon survives the revoke and
-     *  the next capture-requiring action re-prompts for the now-burned
-     *  single-use consent (requestClean and startLive both route through
-     *  [ensureConsent]; a running live mode is stopped by its loop's
-     *  checkConsentLost). The reinstall re-runs updateForegroundState, which
-     *  drops the mediaProjection FGS type back to SPECIAL_USE now that
-     *  consent is gone. Same hideAll → reconcile idiom as a backend swap
-     *  ([CaptureBackendResolver.reresolve]). Always invoked on the main
-     *  thread (the projection callback posts to [mainHandler]; the failure
-     *  path is the capture path), so the main-thread-only overlay work is
-     *  safe. */
+    /** El sistema o la persona cortaron la proyección (indicador de la barra de
+     *  estado, bloqueo de pantalla) o no se pudo crear. Siempre es una parada
+     *  completa: sin proyección no hay sesión que mostrar como activa. */
     private fun onProjectionLost() {
         teardown()
-        CaptureBackendResolver.activeOverlayUi?.apply {
-            hideAll()
-            // freshAppearance=false: the icon was just swept and comes
-            // straight back — to the user it never left, so no sonar-ping
-            // replay and no game-audio consent prompt (this is how a
-            // status-bar-chip stop lands; re-asking would nag right after a
-            // deliberate no).
-            reconcileFloatingIcons(freshAppearance = false)
-        }
+        service.stopCaptureSession("projection_lost")
         PlayTranslateTileService.TileSync.refresh(service.applicationContext)
     }
 

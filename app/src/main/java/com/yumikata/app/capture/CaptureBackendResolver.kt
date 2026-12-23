@@ -91,32 +91,10 @@ object CaptureBackendResolver {
             (!PlayTranslateAccessibilityService.isEnabled(context) &&
                 Settings.canDrawOverlays(context))
         if (want == useMediaProjection) return
-        CaptureService.instance?.let { svc ->
-            if (svc.isLive) svc.stopLive()
-            // A backend swap is a fresh capture start in BOTH directions.
-            // Outgoing MediaProjection: release the session (consent token,
-            // VirtualDisplay, ImageReader) so a stale projection doesn't
-            // linger — and keep the service foreground — under the now-
-            // inactive backend. Outgoing accessibility: the same destroy
-            // drops any BORROWED stream session (startLive's
-            // wantMpStreamConsent) — a warm borrowed token surviving into
-            // the incoming MediaProjection backend would let captures run
-            // without ever re-prompting while the lifecycle reads Off
-            // (adversarial-review round 3). The activation flag clears with
-            // it: swapping back to MediaProjection later requires an
-            // explicit Turn On (round 1). teardown() is the release
-            // onDestroy / the off switch use, and a no-op when no session
-            // exists; stopLive() above already stopped any capture loops.
-            svc.mediaProjectionActivated = false
-            svc.mediaProjectionController.destroy()
-        }
+        // Cambiar de método de captura termina la sesión: ninguna captura ni
+        // superposición del método anterior puede sobrevivir al cambio.
+        CaptureService.instance?.stopCaptureSession("backend_changed")
         active().overlayUi?.hideAll()
         useMediaProjection = want
-        active().overlayUi?.reconcileFloatingIcons()
-        // Backend swap: the controller.destroy() above already stopped the
-        // game-audio recorder via its teardown listener; re-evaluate under
-        // the incoming backend (it restarts only once that backend is active
-        // with fresh consent).
-        CaptureService.instance?.reconcileGameAudio()
     }
 }

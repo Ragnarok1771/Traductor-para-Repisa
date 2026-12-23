@@ -23,28 +23,16 @@ android {
         applicationId = "com.yumikata.app"
         minSdk = 29
         targetSdk = 36
-        // versionCode must stay >= the language-pack catalog's appMinVersion
-        // (9 on the upstream catalog). Yumikata starts at 100; increment by 1
-        // for each new build.
-        versionCode = 102
-        versionName = "0.3.0"
+        // Se incrementa en cada compilación entregada: Android rechaza actualizar a un número menor.
+        versionCode = 103
+        versionName = "0.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // arm64-v8a + armeabi-v7a. arm64 is the real target — every
-        // post-2019 Play-Store-eligible device is arm64. armeabi-v7a is the
-        // compatibility tier (ML Kit translation works on 32-bit devices),
-        // but :mnn intentionally ships arm64 only, so on a 32-bit slice
-        // there are NO MNN libs at all and the Settings UI hides the MNN
-        // backend rows via OnDeviceLlmBackend.supportsRequiredAbi(). x86_64
-        // dropped — re-add for emulator testing if needed.
         ndk {
-            // Yumikata 0.2.0: ARM64 only by default (AYN Thor is arm64).
-            // Pass -PyumikataAllAbis to add the 32-bit compatibility slice,
-            // or -PyumikataEmulator to add x86_64 for emulator testing.
+            // El objetivo es ARM64 (AYN Thor). x86_64 solo sirve para el emulador.
             abiFilters += listOf("arm64-v8a")
-            if (project.hasProperty("yumikataAllAbis")) abiFilters += "armeabi-v7a"
-            if (project.hasProperty("yumikataEmulator")) abiFilters += "x86_64"
+            if (project.hasProperty("emulador")) abiFilters += "x86_64"
         }
 
         buildConfigField("String", "DEEPL_API_KEY",
@@ -87,16 +75,6 @@ android {
         buildConfig = true
     }
 
-    sourceSets {
-        getByName("androidTest") {
-            // OCR grouping corpus — a separate private repo checked out at
-            // ocr-grouping/ (gitignored; the docs/ pattern). Mounting its
-            // assets/ bundles the seeds into the test APK; an absent checkout
-            // just yields an empty corpus (OcrGroupingHarnessTest skips loudly).
-            assets.srcDir(rootProject.file("ocr-grouping/assets"))
-        }
-    }
-
     androidResources {
         // Generate res/xml/localeConfig from the values-* folders and wire
         // android:localeConfig into the merged manifest, so the app appears
@@ -118,38 +96,6 @@ android {
             excludes += "/META-INF/CONTRIBUTORS.md"
             excludes += "/META-INF/LICENSE"
             excludes += "/META-INF/NOTICE"
-            // KOMORAN model. Now shipped inside the KO source pack (see
-            // scripts/build_latin_dict.py --komoran-jar); KoreanEngine
-            // constructs Komoran(String modelPath) pointed at the
-            // installed pack dir. Strip both LIGHT (~1.75 MB, what we
-            // ship in the pack) and FULL (~4.2 MB, unused) models.
-            excludes += "models_light/**"
-            excludes += "models_full/**"
-            // HanLP portable data/. Now shipped inside the ZH source
-            // pack (see scripts/build_zh_dict.py --hanlp-jar);
-            // ChineseEngine installs a PackAwareHanlpAdapter that
-            // redirects HanLP's file reads to the pack's tokenizer/
-            // dir. Strips ~22 MB of HanLP classpath resources.
-            //
-            // CAUTION: opencc4j ALSO ships dictionaries under data/dictionary/
-            // (~1.1 MB of OpenCC STPhrases/TWVariants/HKVariants/… flat *.txt
-            // files it loads via getResourceAsStream at runtime). A blanket
-            // `data/dictionary/**` exclude strips those too and crashes the
-            // Traditional-Chinese converter (ExceptionInInitializerError → null
-            // resource stream in STPhraseData.<clinit>). So strip HanLP's entries
-            // by name and let opencc4j's OpenCC tables survive. Both deps are
-            // version-pinned, so this file list is stable; revisit on upgrade.
-            excludes += "data/dictionary/CoreNatureDictionary*"
-            excludes += "data/dictionary/stopwords.txt.bin"
-            excludes += "data/dictionary/custom/**"
-            excludes += "data/dictionary/organization/**"
-            excludes += "data/dictionary/other/**"
-            excludes += "data/dictionary/person/**"
-            excludes += "data/dictionary/pinyin/**"
-            excludes += "data/dictionary/place/**"
-            excludes += "data/dictionary/synonym/**"
-            excludes += "data/dictionary/tc/**"
-            excludes += "data/model/**"
         }
     }
 
@@ -165,23 +111,6 @@ android {
 // fetches and caches a JDK 17 under ~/.gradle/jdks if one is not installed.
 kotlin {
     jvmToolchain(17)
-}
-
-// Every release artifact first holds the live pack redirect layer to the
-// catalog: scripts/verify_catalog_urls.py asks packs.playtranslate.com for
-// every langpack_catalog.json URL and expects the 302 scripts/pack_urls.py
-// predicts, then a 206 of the catalog's size from the upstream. The catalog
-// ships inside the APK, so a misrouted rule or a deleted upstream asset has
-// to stop the build here rather than a user's install. A live check, so it
-// is never up to date; debug builds never run it.
-val verifyCatalogUrls = tasks.register<Exec>("verifyCatalogUrls") {
-    group = "verification"
-    description = "Checks the live pack redirect layer against every langpack_catalog.json URL."
-    workingDir = rootDir
-    commandLine("python3", rootProject.file("scripts/verify_catalog_urls.py").path)
-    inputs.file(layout.projectDirectory.file("src/main/assets/langpack_catalog.json"))
-    inputs.files(rootProject.file("scripts/verify_catalog_urls.py"), rootProject.file("scripts/pack_urls.py"))
-    outputs.upToDateWhen { false }
 }
 
 // Every APK this module builds is checked for ARM libraries that define ELF
@@ -204,9 +133,6 @@ androidComponents {
         // the obfuscated build, assemble, install, bundle or the bare minify
         // task, leaves the mapping behind, up to date or not.
         if (variant.buildType == "release") {
-            tasks.matching { it.name == "assemble$variantName" || it.name == "bundle$variantName" }
-                .configureEach { dependsOn(verifyCatalogUrls) }
-
             val output = variant.outputs.first()
             val archive = tasks.register<ArchiveMappingTask>("archive${variantName}Mapping") {
                 mappingFile.set(variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE))
@@ -223,7 +149,6 @@ androidComponents {
 dependencies {
     implementation(project(":mnn"))
     implementation(project(":bergamot"))
-    implementation(project(":audioprobe"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -247,24 +172,7 @@ dependencies {
 
     // Networking
     implementation(libs.okhttp)
-    implementation(libs.gson)                       // streaming Yomitan bank parsers only
     implementation(libs.kotlinx.serialization.json) // reflective DTO (de)serialization
-
-    // Japanese morphological analysis: Sudachi/UniDic (see docs/sudachi-spike-report.md);
-    // replaced the abandoned kuromoji-ipadic (2007 IPADIC).
-    implementation(libs.sudachi)
-
-    // Lucene Snowball stemmer (Phase 3: Latin/English stemming)
-    implementation(libs.lucene.analyzers.common)
-
-    // KOMORAN (Korean morphological analyzer — TRIE + statistical OOV).
-    // Used instead of Lucene Nori because Nori's AttributeFactory touches
-    // java.lang.ClassValue, which Android ART does not ship. KOMORAN is
-    // pure Java and Android-compatible.
-    implementation(libs.komoran)
-
-    // HanLP CRF segmenter (Phase 4: Chinese word segmentation)
-    implementation(libs.hanlp)
 
     // OpenCC (opencc4j): render-time Simplified->Traditional Chinese conversion
     // for Traditional target output (s2t / s2tw phrase-level / s2hk glyph-level).
@@ -282,18 +190,9 @@ dependencies {
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.kotlinx.coroutines.test)
 
-    // PaddleOCR: OpenCV for DBNet postprocessing + crop rectification.
-    // Promoted from androidTest to a main dependency for the debug-only
-    // in-app PaddleOCR toggle (DebugUsePaddleOcr) — ships OpenCV native .so
-    // into the app APK. Experimental / debug-gated; not a shipped feature.
-    // See docs/paddleocr-spike-report.md (verdict: NO-GO for production).
+    // OpenCV: posprocesado DBNet y rectificación de recortes para PaddleOCR y Meiki.
     implementation(libs.opencv)
 
-    // CameraX for the camera tool (Settings → Tools → Camera).
-    implementation(libs.camerax.core)
-    implementation(libs.camerax.camera2)
-    implementation(libs.camerax.lifecycle)
-    implementation(libs.camerax.view)
 }
 
 /**

@@ -387,13 +387,8 @@ class ReconcilerLiveMode(
         // under a running instance (the app coming forward on a second
         // screen takes the results to its own page with no rebuild).
         val contaminated = !presenter.rendersOverlays && mgr.framesIncludeSystemUi
-        val inWindowPage = contaminated && service.liveSurface() == LiveSurface.WINDOW_PAGE
-        if (inWindowPage && WindowChurnGate.hasUncompositedGhostOn(displayId)) {
-            engine.forceNext()
-            return GHOST_WAIT_MS
-        }
         val frame = service.withFirstGrabCardBlink(displayId, mgr) {
-            if (contaminated && !inWindowPage) {
+            if (contaminated) {
                 mgr.requestClean(displayId)
             } else {
                 mgr.requestRaw(displayId)
@@ -678,19 +673,6 @@ class ReconcilerLiveMode(
             }
             cachedBoxes = kept + finalAnchors
             showBoxes(kept + finalAnchors, groups)
-            if (!presenter.rendersOverlays &&
-                service.liveSurface() == LiveSurface.WINDOW_PAGE &&
-                service.livePausedOn(displayId)
-            ) {
-                // The translation above can take seconds, and the user
-                // opened something from the detached window meanwhile (or
-                // moves it, or types in it): its page is not rewritten
-                // under that. The result is kept and owed ([deliveryOwed]);
-                // the forced cycle runs as soon as the window is free.
-                deliveryOwed = true
-                engine.forceNext()
-                return 100L
-            }
             presenter.emitApplied(
                 kept + finalAnchors, pipeline?.ocrResult,
                 frame.includesSystemUi, frame.includesOwnOverlays,
@@ -771,7 +753,6 @@ class ReconcilerLiveMode(
         }
         return true
     }
-
 
     private companion object {
         const val TAG = "ReconcilerLive"

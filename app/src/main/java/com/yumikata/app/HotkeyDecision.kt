@@ -124,33 +124,15 @@ private infix fun Int.hasSource(mask: Int): Boolean = this and mask == mask
 /** How a hotkey combo is triggered. */
 enum class HotkeyTrigger { HOLD, TAP }
 
-/**
- * The configurable hotkeys. Each binds a key combo to an overlay [mode]
- * and a [trigger] style:
- *  - HOLD combos show the overlay only while held (momentary preview).
- *  - TAP combos toggle the persistent auto/live session in [mode].
- *  - [CAPTURE_TAP], [CHANGE_GAME_LANGUAGE_TAP] and [TAP_TO_LOOKUP_TAP] are
- *    the exceptions: TAP-triggered actions tied to no overlay mode, so their
- *    [mode] is nominal and unused — the caller dispatches them by identity,
- *    not by mode/trigger (see PlayTranslateAccessibilityService.fireTapOnMain).
- *    [CAPTURE_TAP] is the one-shot "Capture screen" (the same action as the
- *    floating-icon Capture button), which respects the *current* overlay mode;
- *    [CHANGE_GAME_LANGUAGE_TAP] is the floating icon's "Change game language"
- *    gesture; [TAP_TO_LOOKUP_TAP] is its "Enable tap-to-lookup", as a toggle.
- *    Modelling them as TAPs lets them reuse the state machine's tap timing
- *    unchanged (fire on press, fire on quick-release of a shadowed combo).
- *
- * Used as the combo identity throughout the state machine — [OverlayMode]
- * alone can't tell the hold and tap bindings for the same mode apart.
- */
-enum class HotkeyAssignment(val mode: OverlayMode, val trigger: HotkeyTrigger) {
-    TRANSLATION_HOLD(OverlayMode.TRANSLATION, HotkeyTrigger.HOLD),
-    FURIGANA_HOLD(OverlayMode.FURIGANA, HotkeyTrigger.HOLD),
-    TRANSLATION_TAP(OverlayMode.TRANSLATION, HotkeyTrigger.TAP),
-    FURIGANA_TAP(OverlayMode.FURIGANA, HotkeyTrigger.TAP),
-    CAPTURE_TAP(OverlayMode.TRANSLATION, HotkeyTrigger.TAP),
-    CHANGE_GAME_LANGUAGE_TAP(OverlayMode.TRANSLATION, HotkeyTrigger.TAP),
-    TAP_TO_LOOKUP_TAP(OverlayMode.TRANSLATION, HotkeyTrigger.TAP),
+/** Lo que puede hacer un atajo físico. El orden no importa: gana la
+ *  combinación más larga que esté pulsada. */
+enum class HotkeyAssignment(val trigger: HotkeyTrigger) {
+    /** Mantener pulsado: traduce mientras se sostiene. */
+    TRANSLATION_HOLD(HotkeyTrigger.HOLD),
+    /** Pulsar: inicia o pausa la traducción en vivo. */
+    TRANSLATION_TAP(HotkeyTrigger.TAP),
+    /** Pulsar: una única captura. */
+    CAPTURE_TAP(HotkeyTrigger.TAP),
 }
 
 /** A configured hotkey: a set of keycodes bound to an [assignment]. */
@@ -165,45 +147,15 @@ fun parseHotkeyCombo(stored: String): Set<Int> {
     return stored.split("+").mapNotNull { it.toIntOrNull() }.toSet()
 }
 
-/**
- * Assemble the live combo list from the stored bindings, dropping unset
- * (empty) ones. When [hasReadingHint] is false the Furigana/Pinyin combos —
- * both hold and tap — are excluded entirely: a source language with no hint
- * layer hides those rows on the Hotkeys page, so a stale binding left over
- * from a prior language must not fire invisibly (the tap variant is worse than
- * the hold, since it would silently start an auto session). Mirrors the
- * `hintTextKind != NONE` gate used by the Hotkeys page and the settings digest.
- *
- * [captureTap] (the "Capture screen" one-shot), [changeGameLanguageTap] and
- * [tapToLookupTap] are offered on every source language — none is a
- * reading-hint feature — so they are included regardless of
- * [hasReadingHint], exactly like the translation combos.
- *
- * Holds are listed before taps so a combo bound to both a hold and a tap of the
- * same key-set resolves to the hold in [decideHotkeyAction] (maxByOrNull returns
- * the first of equal-size matches), preserving instant-hold + tap-on-release;
- * [CAPTURE_TAP], [CHANGE_GAME_LANGUAGE_TAP] and [TAP_TO_LOOKUP_TAP] are listed
- * last so a hold still wins that tie over them.
- */
+/** Combinaciones configuradas; las vacías se descartan. */
 fun buildHotkeyCombos(
     translationHold: String,
-    furiganaHold: String,
     translationTap: String,
-    furiganaTap: String,
     captureTap: String,
-    changeGameLanguageTap: String,
-    tapToLookupTap: String,
-    hasReadingHint: Boolean,
-): List<HotkeyCombo> = listOfNotNull(
+): List<HotkeyCombo> = listOf(
     HotkeyCombo(parseHotkeyCombo(translationHold), HotkeyAssignment.TRANSLATION_HOLD),
-    if (hasReadingHint)
-        HotkeyCombo(parseHotkeyCombo(furiganaHold), HotkeyAssignment.FURIGANA_HOLD) else null,
     HotkeyCombo(parseHotkeyCombo(translationTap), HotkeyAssignment.TRANSLATION_TAP),
-    if (hasReadingHint)
-        HotkeyCombo(parseHotkeyCombo(furiganaTap), HotkeyAssignment.FURIGANA_TAP) else null,
     HotkeyCombo(parseHotkeyCombo(captureTap), HotkeyAssignment.CAPTURE_TAP),
-    HotkeyCombo(parseHotkeyCombo(changeGameLanguageTap), HotkeyAssignment.CHANGE_GAME_LANGUAGE_TAP),
-    HotkeyCombo(parseHotkeyCombo(tapToLookupTap), HotkeyAssignment.TAP_TO_LOOKUP_TAP),
 ).filter { it.keys.isNotEmpty() }
 
 /** Snapshot of mutable hotkey state, used as input to [decideHotkeyAction]. */

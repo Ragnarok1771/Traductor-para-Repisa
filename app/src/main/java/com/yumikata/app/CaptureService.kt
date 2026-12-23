@@ -79,24 +79,15 @@ import java.util.Locale
 import android.hardware.display.DisplayManager
 import com.yumikata.app.capture.CaptureBackend
 import com.yumikata.app.capture.CaptureBackendResolver
-import com.yumikata.app.capture.SessionMarker
-import com.yumikata.app.capture.GameAudioGate
-import com.yumikata.app.capture.CaptureLifecycle
-import com.yumikata.app.capture.GameAudioRecorder
 import com.yumikata.app.capture.MediaProjectionCaptureBackend
 import com.yumikata.app.capture.MediaProjectionCaptureSource
 import com.yumikata.app.capture.MediaProjectionController
 import com.yumikata.app.capture.StreamKind
-import com.yumikata.app.dictionary.DictionaryManager
 import com.yumikata.app.overlay.OverlayHost
-import com.yumikata.app.language.HintTextKind
-import com.yumikata.app.language.LanguagePackStore
 import com.yumikata.app.language.SourceLangId
-import com.yumikata.app.language.SourceLanguageEngines
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.translation.TranslationBackendRegistry
 import com.yumikata.app.ui.DegradedWarningKind
-import com.yumikata.app.ui.FuriganaMetrics
 import com.yumikata.app.ui.GrowthLimits
 import com.yumikata.app.ui.OverlayRenderConfig
 import com.yumikata.app.ui.TextBox
@@ -105,13 +96,13 @@ import com.yumikata.app.overlay.OwnWindows
 
 private const val TAG = "CaptureService"
 private const val NOTIF_ID = 1001
-private const val CHANNEL_ID = "playtranslate_capture"
+private const val CHANNEL_ID = "traductor_sesion"
 
 /** A one-shot session's Failed message when [CaptureService.isConfigured] is
  *  false. [CaptureService.runCaptureCycle] checks before it captures anything;
  *  [CaptureService.runFrameCycle] checks on entry, so a frame handed to it is
  *  still released. */
-private const val NOT_CONFIGURED_MESSAGE = "Not configured — tap Translate to set up"
+private const val NOT_CONFIGURED_MESSAGE = "Sin configurar"
 
 /**
  * Foreground service that owns the OCR + translation pipeline.
@@ -150,12 +141,7 @@ class CaptureService : Service() {
 
     // ── Pipeline ──────────────────────────────────────────────────────────
 
-    /** TextPaint for measuring relative character widths (furigana positioning). */
-    /** Measures furigana the way the overlay draws it ([FuriganaMetrics]). */
-    internal val furiganaPaint by lazy { FuriganaMetrics.measuringPaint(resources.displayMetrics.density) }
-
     internal val ocrManager get() = OcrManager.instance
-
 
     /**
      * The set of displays the user has selected to translate. P1 introduces
@@ -411,8 +397,6 @@ class CaptureService : Service() {
         degradationState.postValue(kind)
         // Post to main thread: setDegraded is called from background coroutines,
         // and syncIconState sets View properties. Posting also ensures the
-        // postValue update has been applied before syncIconState reads it.
-        mainHandler.post { syncIconState() }
     }
 
     /** Sugar for "no warning" — used by reset paths that don't care to spell
@@ -424,136 +408,6 @@ class CaptureService : Service() {
         )
     }
 
-    /** Whether a one-shot hold gesture is currently in flight: one of the two
-     *  things the floating icons' loading spinner shows ([iconsLoading]; the
-     *  other is an app read, [showReadOnIcons]). See [setHoldLoading]. */
-    private var holdLoading = false
-
-    /**
-     * Arm / disarm the hold's share of the floating icons' spinner
-     * ([iconsLoading]).
-     *
-     * Pushed straight at the icons rather than published on a flow the
-     * activity collects. The spinner is a sub-window of an overlay icon the
-     * service owns, and the gesture that arms it happens precisely when
-     * MainActivity is STOPPED — the user is holding the icon over a
-     * fullscreen game. A `repeatOnLifecycle(STARTED)` collector is cancelled
-     * in exactly that state, so routing this through the activity meant the
-     * spinner could only appear when the app itself was already on screen
-     * (dual-screen), and never in the single-screen case it exists for. The
-     * icons' live-mode and degraded colours have always been pushed from here
-     * ([syncIconState]) for the same reason; only this one had drifted onto
-     * the activity, when the service's outbound callbacks became flows.
-     *
-     * Main thread only — it ends in View mutation. Every caller already is:
-     * the icon's touch handlers, MainActivity, and [serviceScope] (which is
-     * Dispatchers.Main).
-     */
-    internal fun setHoldLoading(loading: Boolean) {
-        if (holdLoading == loading) return
-        holdLoading = loading
-        CaptureBackendResolver.activeOverlayUi?.setIconsLoading(iconsLoading)
-    }
-
-    /** The app's one-shot read whose first stage the floating icons' spinner
-     *  shows ([showReadOnIcons]); null with none. */
-    private var readOnIcons: CaptureSession? = null
-
-    /** The icons wear the spinner while a hold's one-shot runs or an app
-     *  read shown on them is in its first stage: the spinner's one truth,
-     *  pushed from every change of either and at [syncIconState]. */
-    private val iconsLoading: Boolean get() = holdLoading || readOnIcons != null
-
-    /**
-     * Show [session]'s read on the floating icons' spinner until it leaves
-     * its first stage ([CaptureState.InProgress]: the shot and the OCR), for
-     * the app's own captures on two screens, whose page is on the other
-     * screen: nothing on the game screen said a read was under way, and its
-     * result lands there. Whatever comes next (boxes up, the result, no
-     * text, a failure, a cancel) ends it; a newer read shown here replaces
-     * it, and the older one's end then leaves the spinner to the newer.
-     * Every session reaches a terminal state ([attachCancellationTerminal]),
-     * so the watch always ends. Main thread.
-     */
-    fun showReadOnIcons(session: CaptureSession) {
-        readOnIcons = session
-        CaptureBackendResolver.activeOverlayUi?.setIconsLoading(iconsLoading)
-        serviceScope.launch {
-            session.state.first { it !is CaptureState.InProgress }
-            if (readOnIcons !== session) return@launch
-            readOnIcons = null
-            CaptureBackendResolver.activeOverlayUi?.setIconsLoading(iconsLoading)
-        }
-    }
-
-    /** Push current service state to every floating icon. Called automatically
-     *  by [setLiveDisplays] (on the empty↔non-empty transition), [setDegraded],
-     *  when icons are installed or torn down (from
-     *  OverlayUiController.installFloatingIconForDisplay /
-     *  hideFloatingIconForDisplay), and by the game-audio reconcile
-     *  ([reconcileGameAudio] / GameAudioRecorder.reconcile) — every seam that
-     *  moves the audio gates the icon's glyph reads already funnels through
-     *  that reconcile. Main thread only. */
-    fun syncIconState() {
-        val ui = CaptureBackendResolver.activeOverlayUi ?: return
-        ui.setIconsLiveMode(isLive)
-        ui.setIconsDegraded(translationDegraded)
-        ui.setIconsLoading(iconsLoading)
-        ui.setIconsGlyph(
-            GameAudioGate.iconGlyph(
-                this,
-                mediaProjectionControllerIfInitialized,
-                gameAudioRecorderIfInitialized,
-                CaptureBackendResolver.active(),
-            ),
-        )
-    }
-
-    // ── Debug: MediaProjection mirror probe (Step-0 "D1" verification) ────
-    //
-    //   adb shell am broadcast -a com.yumikata.app.debug.MP_PROBE
-    //
-    // With accessibility live-mode overlays showing, obtains MediaProjection
-    // consent and dumps ONE raw mirrored frame to files/pinhole_dumps/, to
-    // answer whether the accessibility overlay window (and its pinhole mask)
-    // appears in the MP mirror at all — the premise the MP-capture-with-a11y
-    // plan stands on. Debug builds only; never registered in release.
-    private val mpProbeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            serviceScope.launch {
-                if (!mediaProjectionController.ensureConsent()) {
-                    DetectionLog.log("MP probe: consent declined")
-                    return@launch
-                }
-                DetectionLog.log(
-                    "MP probe: streamKind=${mediaProjectionController.streamKind} " +
-                        "contentSize=${mediaProjectionController.contentSize.value} " +
-                        "visible=${mediaProjectionController.contentVisible.value}"
-                )
-                // maskOwnWindows = false: a diagnostic dump of the mirror
-                // must show what the mirror actually carries.
-                val bmp = mediaProjectionCaptureSource
-                    .requestRaw(mediaProjectionController.projectedDisplayId, maskOwnWindows = false)
-                if (bmp == null) {
-                    DetectionLog.log("MP probe: capture failed")
-                    return@launch
-                }
-                val path = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val dir = File(getExternalFilesDir(null), "pinhole_dumps")
-                        dir.mkdirs()
-                        val f = File(dir, "mp_probe_${System.currentTimeMillis()}.png")
-                        FileOutputStream(f).use { bmp.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                        f.absolutePath
-                    }.getOrNull()
-                }
-                bmp.recycle()
-                Log.i(TAG, "MP probe: saved ${path ?: "FAILED"}")
-                DetectionLog.log("MP probe: ${path ?: "save failed"}")
-            }
-        }
-    }
-
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
     override fun onCreate() {
@@ -562,195 +416,41 @@ class CaptureService : Service() {
         instance = this
         createNotificationChannel()
         ContextCompat.registerReceiver(
-            this, stopSessionReceiver,
-            IntentFilter(ACTION_STOP_SESSION),
+            this, sessionReceiver,
+            IntentFilter().apply {
+                addAction(ACTION_STOP_SESSION)
+                addAction(ACTION_TRANSLATE_NOW)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-
-        if (BuildConfig.DEBUG) {
-            ContextCompat.registerReceiver(
-                this, mpProbeReceiver,
-                IntentFilter(ACTION_DEBUG_MP_PROBE),
-                ContextCompat.RECEIVER_EXPORTED,
-            )
-        }
-
-        // Register hotkey callbacks (whichever service started first)
         PlayTranslateAccessibilityService.instance?.registerHotkeyCallbacks()
-        // The accessibility backend's floating icon can pre-date this service
-        // — it is hosted by the accessibility service, and a cold app open
-        // installs it before the bind that creates us lands — while its glyph
-        // reads consent state only this service owns. Push it now rather than
-        // leaving the default filled arrow up until the next state change. Accessibility-gated on purpose: the MediaProjection icon is
-        // hosted by this service's own lazily-built overlay UI, which the sync
-        // would otherwise force-initialize here.
-        if (CaptureBackendResolver.active().requiresAccessibilityService) {
-            syncIconState()
-            // A fresh icon placement that found no service alive (that same
-            // cold app open) parked its game-audio consent prompt rather than
-            // cold-starting us from a passive path; fire it now that we exist.
-            CaptureBackendResolver.activeOverlayUi?.firePendingPlacementPrompt(this)
-        }
         observeSourceLanguage()
     }
 
+    /** Sin START_STICKY: una sesión que el sistema mató no debe volver a
+     *  capturar por su cuenta; la reinicia el usuario. */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Log.i(
-            TAG,
-            if (intent == null) "onStartCommand sticky restart"
-            else "onStartCommand action=${intent.action}"
-        )
-        // Android requires startForeground() within 5s of startForegroundService(),
-        // and every starter of this service calls startForegroundService, so a
-        // non-null intent always carries that obligation.
-        //
-        // A null intent is the platform's START_STICKY restart after our
-        // process died. It carries no such obligation, and none of the
-        // background-start allowance a starter's call brings: the restart
-        // runs with the app in the background, where API 31+ refuses
-        // startForeground() with ForegroundServiceStartNotAllowedException
-        // unless an exemption applies. At targetSdk 35+ on API 35+,
-        // SYSTEM_ALERT_WINDOW only exempts an app with a visible overlay
-        // window, and the fresh process has none (field crashes 2026-09-27
-        // and 09-30, Android 16, MediaProjection backend). Nothing that needs
-        // the foreground survives the death either: consent,
-        // mediaProjectionActivated, live mode and the overlay windows are
-        // in memory, and the accessibility icon stays suppressed until a
-        // user summon. So a restart leaves promotion to updateForegroundState
-        // below, which finds nothing to hold unless the exempted restore
-        // below put the icon back. START_STICKY stays: the restart is what
-        // re-wires the accessibility backend's hotkeys after a process death
-        // (registerHotkeyCallbacks needs this service's instance), and what
-        // carries that restore.
-        //
-        // ACTION_MP_ACTIVATE entry: on a cold-start tile click, enterForeground
-        // below is invoked synchronously with no live overlay window and no
-        // held consent. enterForeground promotes to FOREGROUND_SERVICE_TYPE_
-        // SPECIAL_USE (NOT mediaProjection — that type would assert consent
-        // we don't yet have). API 35+ verification on emulator confirms this
-        // succeeds under the tile-onclick tempAllowList grant; the
-        // SPECIAL_USE → SPECIAL_USE|MEDIA_PROJECTION promotion happens later
-        // in ensureMediaProjectionForegroundType once the user has granted.
-        // Every starter but one calls startForegroundService from a context
-        // the platform credits (a foreground activity, the tile's temporary
-        // allowance), which both obliges and allows this promotion.
-        // ACTION_PLAIN_START is a plain start from the accessibility side: no
-        // obligation, and an allowance that depends on the device being
-        // awake, so it goes through the gate in updateForegroundState.
-        if (intent != null && intent.action != ACTION_PLAIN_START) enterForeground()
-        // A process that replaced one killed with the controls on comes
-        // back activated at MainActivity's start (a plain intent, no
-        // action): before the evaluation below, so the promotion holds.
-        // The sticky restart restores too, with no app open, but only for
-        // an app the user has exempted from battery optimisation. That
-        // exemption (the device-idle user allowlist; AOSP read 2026-10-06)
-        // is what lets a background process promote
-        // (ActiveServices.isAllowlistedForFgsStartLOSP) and what keeps a
-        // restarted started service from the app-idle stop
-        // (appServicesRestrictedInBackgroundLOSP) that ended the Moto's
-        // restarted process at +60 s. Without it the icon would come up
-        // behind the keyguard, the promotion would be refused, and the idle
-        // stop would take the icon down and erase the record, losing the
-        // app-open restore as well; so the restart leaves it alone.
-        //
-        // The exemption is a prediction of the platform's answer, and the
-        // restore commits everything (the record consumed, the icon up and
-        // stamped with this process) before that answer is heard, so the
-        // restart asks first: promote with nothing yet to hold, and restore
-        // only once promoted. A ROM that refuses despite the allowlist
-        // (Codex 2026-10-06) then leaves the restart as it was: nothing
-        // held, demoted below, the record intact for the app-open restore.
-        if (intent != null && intent.action == null) {
-            CaptureLifecycle.restoreMediaProjectionSessionIfCutShort(this)
-        } else if (intent == null && isBatteryExempt() &&
-            CaptureLifecycle.mediaProjectionRestorePending()
-        ) {
-            promoteOrDefer()
-            if (promoted) CaptureLifecycle.restoreMediaProjectionSessionIfCutShort(this)
-        }
-        // Immediately evaluate — may stopForeground if no game-screen presence yet
-        updateForegroundState()
-        if (intent?.action == ACTION_MP_ACTIVATE) {
-            // QS tile turn-on in MediaProjection mode — routed
-            // through the service so it works even from a cold start.
-            serviceScope.launch { CaptureLifecycle.activateMediaProjection() }
-        }
-        if (intent?.action == ACTION_STOP_SESSION) {
-            stopCaptureSession("action_stop")
-        }
-        return START_STICKY
+        if (intent?.action == ACTION_STOP_SESSION) stopCaptureSession("intent")
+        return START_NOT_STICKY
     }
 
+    /** Quitar la app de recientes es salir: la sesión termina con ella. */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        Log.w(TAG, "onTaskRemoved")
         super.onTaskRemoved(rootIntent)
-        // The icons go with the task; capture itself carries on, and so do
-        // the translation-error pills.
-        CaptureBackendResolver.activeOverlayUi?.hideFloatingIcon("task_removed", endsCapture = false)
+        stopCaptureSession("task_removed")
+        stopSelf()
     }
 
     override fun onDestroy() {
-        Log.w(TAG, "onDestroy")
-        if (BuildConfig.DEBUG) runCatching { unregisterReceiver(mpProbeReceiver) }
-        runCatching { unregisterReceiver(stopSessionReceiver) }
-        cancelDeferredPromotion()
-        // Tear down live modes FIRST — while [instance] is still set, so
-        // CaptureBackendResolver.activeOverlayUi can still resolve to this
-        // service's MediaProjection overlay UI and the cleanup chain (each
-        // LiveMode.stop, stopAllInputMonitoring, hideTranslationOverlay)
-        // actually finds the overlays/sentinels to remove. Nulling [instance]
-        // before this is what would leak the MP floating icon / translation
-        // window / touch sentinels — the resolver would return null and the
-        // chain would no-op.
-        stopLive()
-        // Hide the MediaProjection floating icon and any region UI — a
-        // separate concern from live-mode overlays (which stopLive handled
-        // above). Gated on whether the overlay UI was ever touched so an
-        // accessibility-only session doesn't force-initialize it.
-        if (mediaProjectionOverlayUiLazy.isInitialized()) {
-            mediaProjectionOverlayUi.destroy()
-        }
-        // Stop the game-audio recorder BEFORE the projection teardown below,
-        // so its AudioRecord releases against a still-live projection.
-        if (gameAudioRecorderLazy.isInitialized()) {
-            gameAudioRecorder.destroy()
-        }
-        // Release the MediaProjection capture source (its poll loops; also the
-        // session, via the controller destroy inside source.destroy()). Same
-        // lazy-gate pattern — sessions that never captured skip this instead
-        // of force-initializing the MP backend just to tear it down.
-        if (mediaProjectionCaptureSourceLazy.isInitialized()) {
-            mediaProjectionCaptureSource.destroy()
-        }
-        // The projection session itself is owned by the CONTROLLER, and the
-        // source gate above is not proof it was released: the game-audio
-        // recorder realizes the controller — and promotes held consent into a
-        // live projection — without ever touching the capture source. Whoever
-        // owns the projection dies with the service; nothing else releases
-        // those native resources. Redundant after source.destroy() above —
-        // teardown() no-ops on a dead session.
+        Log.i(TAG, "onDestroy")
+        stopCaptureSession("service_destroyed")
+        runCatching { unregisterReceiver(sessionReceiver) }
+        if (mediaProjectionOverlayUiLazy.isInitialized()) mediaProjectionOverlayUi.destroy()
+        if (mediaProjectionCaptureSourceLazy.isInitialized()) mediaProjectionCaptureSource.destroy()
         mediaProjectionControllerIfInitialized?.destroy()
-        // The icons' spinner is this service's to clear: the accessibility
-        // backend's icons outlive it, and a hold or a read still showing on
-        // them would spin until the next instance syncs them (the read's
-        // watch dies with serviceScope below). The MediaProjection icons
-        // went with their overlay UI above; gated as onCreate's sync is.
-        holdLoading = false
-        readOnIcons = null
-        if (CaptureBackendResolver.active().requiresAccessibilityService) {
-            CaptureBackendResolver.activeOverlayUi?.setIconsLoading(false)
-        }
         instance = null
         serviceScope.cancel()
-        // The TranslationBackendRegistry is owned at app scope (built in
-        // PlayTranslateApplication.onCreate) and outlives this service —
-        // MainActivity may rebind, and tearing down backends here would
-        // force every CaptureService re-creation to rebuild HTTP clients
-        // and re-acquire ML Kit model handles. Registry teardown happens
-        // implicitly at process death.
-        // Outbound event flows hold no Activity references; collectors
-        // attach with their own lifecycle scope and detach naturally.
-        // No callback nulling needed here anymore.
         PlayTranslateAccessibilityService.instance?.onHotkeyActivated = null
         PlayTranslateAccessibilityService.instance?.onHotkeyReleased = null
         super.onDestroy()
@@ -807,8 +507,6 @@ class CaptureService : Service() {
         val ui = CaptureBackendResolver.activeOverlayUi
         ui?.hideRegionIndicator()
         for (id in changedDisplayIds) ui?.hideTranslationOverlayForDisplay(id)
-        for (id in changedDisplayIds) ui?.onCaptureRegionChanged(id)
-        oneShotCaptureJob?.cancel()
         oneShotManager.cancel()
         if (isLive) {
             // Region change — only the changed displays' modes need to
@@ -950,76 +648,6 @@ class CaptureService : Service() {
      *  select-to-translate hold their own over the same cache. */
     internal val translator by lazy { GroupTranslator(this, TranslationCache.shared, ::setDegraded) }
 
-    /** Start a one-shot capture cycle on [displayId]. Caller observes the
-     *  returned [CaptureSession]'s [CaptureSession.state] for
-     *  progress/result. Cancels any prior one-shot session.
-     *  [allowDeferTranslation] is a per-call-site opt-in for the deferred
-     *  path (skip MT while the translation section is hidden — see
-     *  [PendingTranslation]); a surface that will paint translated boxes
-     *  immediately must not opt in. [deferWhileParked] widens the opt-in to a
-     *  capture whose panel opens parked with the section visible: nothing
-     *  shows the translation until the panel comes up, so MT waits for that
-     *  (the sheet's deferred-completion funnel runs it). */
-    fun captureOnce(
-        displayId: Int = primaryGameDisplayId(),
-        allowDeferTranslation: Boolean = false,
-        deferWhileParked: Boolean = false,
-    ): CaptureSession {
-        oneShotCaptureJob?.cancel()
-        val state = MutableStateFlow<CaptureState>(
-            CaptureState.InProgress(getString(R.string.status_capturing))
-        )
-        val job = serviceScope.launch {
-            runCaptureCycle(displayId, state, allowDeferTranslation, deferWhileParked)
-        }
-        attachCancellationTerminal(job, state)
-        oneShotCaptureJob = job
-        return CaptureSession(state.asStateFlow(), job)
-    }
-
-    /**
-     * Processes a pre-captured screenshot bitmap instead of taking a new one.
-     * Used when the screenshot must be taken before an activity appears on screen
-     * (e.g. single-screen region capture from the floating menu).
-     *
-     * Re-OCR callers (override-carrying calls) keep [allowDeferTranslation]
-     * false — deliberately: a re-OCR records no History rows (see the gate in
-     * [runFrameCycle]), so a deferred re-OCR would have nothing to attach
-     * its late translation to.
-     *
-     * [deviceOnly] is the caller's statement to the reader router that this
-     * read stays on the device whatever the settings say
-     * ([com.yumikata.app.ocr.FrameReaders.readerFor]): a re-OCR on a device
-     * engine the user picked passes true; a re-OCR on the OCR picker's cloud
-     * entry, and every fresh frame, pass false and follow the router. It is
-     * a fact of its own, not derived from the overrides: whether a frame is a
-     * re-OCR decides what is recorded, and which reader it goes to is the
-     * user's pick.
-     */
-    fun processScreenshot(
-        frame: com.yumikata.app.capture.CapturedFrame,
-        displayId: Int = primaryGameDisplayId(),
-        regionOverride: RegionEntry? = null,
-        sourceLangIdOverride: SourceLangId? = null,
-        allowDeferTranslation: Boolean = false,
-        deviceOnly: Boolean = false,
-        deferWhileParked: Boolean = false,
-    ): CaptureSession {
-        oneShotCaptureJob?.cancel()
-        val state = MutableStateFlow<CaptureState>(
-            CaptureState.InProgress(getString(R.string.status_capturing))
-        )
-        val job = serviceScope.launch {
-            runProcessCycle(
-                frame, displayId, state, regionOverride, sourceLangIdOverride, allowDeferTranslation, deviceOnly,
-                deferWhileParked,
-            )
-        }
-        attachCancellationTerminal(job, state)
-        oneShotCaptureJob = job
-        return CaptureSession(state.asStateFlow(), job)
-    }
-
     // ── Cancellation correctness for one-shot sessions ────────────────────
     //
     // Cancellation must always end up at [CaptureState.Cancelled] — never
@@ -1072,73 +700,6 @@ class CaptureService : Service() {
     // this path (the full pipeline is too Android-heavy for unit tests),
     // so a regression here won't fail any current automated check.
 
-    /** Layer D from "Cancellation correctness" above: write
-     *  [CaptureState.Cancelled] when [job] completes with a
-     *  CancellationException while [state] is still NON-TERMINAL
-     *  (InProgress / Translating — translation is the slow window, so
-     *  cancellation here is routine, not hypothetical). Skipping terminal
-     *  states stays defensive against a race with the pipeline's own
-     *  terminal write. The decision lives in [cancelledStateOrNull] so the
-     *  contract is unit-tested away from the Android-heavy pipeline. */
-    private fun attachCancellationTerminal(
-        job: Job,
-        state: MutableStateFlow<CaptureState>,
-    ) {
-        job.invokeOnCompletion { cause ->
-            cancelledStateOrNull(cause, state.value)?.let { state.value = it }
-        }
-    }
-
-    /** Body of [processScreenshot]'s session: runs [runFrameCycle] on the
-     *  caller's pre-captured [frame] and walks [state] through Capturing →
-     *  OCR → Translating → final Done/NoText/Failed. Unlike [runCaptureCycle]
-     *  it shows the OCR status (the capture sheet's sliver renders it) and
-     *  flashes no region indicator. */
-    private suspend fun runProcessCycle(
-        frame: com.yumikata.app.capture.CapturedFrame,
-        displayId: Int,
-        state: MutableStateFlow<CaptureState>,
-        regionOverride: RegionEntry? = null,
-        sourceLangIdOverride: SourceLangId? = null,
-        allowDeferTranslation: Boolean = false,
-        deviceOnly: Boolean = false,
-        deferWhileParked: Boolean = false,
-    ) {
-        state.value = CaptureState.InProgress(getString(R.string.status_capturing))
-        // Source language + region come from current settings for a fresh capture,
-        // or from the pinned overrides when re-OCR'ing an existing capture (so the
-        // re-scan reads the SAME region/language that produced the result — only the
-        // reader changes). Override-carrying calls are exactly the re-OCRs, so
-        // they are what [runFrameCycle]'s recording gate keys on.
-        val srcId = sourceLangIdOverride ?: Prefs(this@CaptureService).sourceLangId
-        val isReOcr = regionOverride != null || sourceLangIdOverride != null
-        // A re-OCR the router may send to PlayTranslate Cloud (the picker's
-        // cloud entry) warms it here, the one place its three callers meet,
-        // ahead of the crop and the encode; a device pick never warms. A
-        // fresh frame is warmed by its caller before its screenshot
-        // (runCaptureCycle, the capture sheet) and must not warm twice.
-        if (isReOcr && !deviceOnly) FrameReaders.warm(srcId, deviceOnly = false)
-        val outcome = runFrameCycle(
-            frame, displayId,
-            region = regionOverride ?: activeRegionForDisplay(displayId),
-            srcId = srcId,
-            isReOcr = isReOcr,
-            deviceOnly = deviceOnly,
-            allowDeferTranslation = allowDeferTranslation,
-            deferWhileParked = deferWhileParked,
-            onOcrStart = { state.value = CaptureState.InProgress(getString(R.string.status_ocr)) },
-            onOcrReady = { originalText, segments, ocrProvenance, overlayData ->
-                state.value =
-                    CaptureState.Translating(originalText, segments, ocrProvenance, overlayData)
-            },
-            // More boxes translated before Done: the same Translating with
-            // only its boxes changed, which the collectors take as a box fill
-            // (CaptureState.Translating.fillsBoxesOf).
-            onBoxesFilled = { data -> state.update { (it as? CaptureState.Translating)?.copy(overlayData = data) ?: it } },
-        )
-        state.value = terminalStateFor(outcome, displayId)
-    }
-
     // ── Live mode ─────────────────────────────────────────────────────────
     //
     // Interaction-driven: capture once, show overlay, then wait for user
@@ -1180,27 +741,34 @@ class CaptureService : Service() {
     private val liveModes: MutableMap<Int, LiveMode> = mutableMapOf()
 
     private val oneShotManager = OneShotManager(this)
-    private var oneShotCaptureJob: Job? = null
-
     /** Guard for [stopCaptureSession] so a double stop (button + notification
      *  + tile at once) runs the teardown once. */
     private var sessionStopping = false
 
-    /** True while a capture session is active (live, projection or one-shot). */
     val hasActiveCaptureSession: Boolean
-        get() = isLive || mediaProjectionActivated ||
-            oneShotCaptureJob?.isActive == true || oneShotManager.hasActive()
+        get() = isLive || isLiveStartPending || mediaProjectionActivated || isCapturing
 
-    /** Single aggregate "a translation session is in progress" predicate: live
-     *  mode, the region/menu one-shot ([oneShotCaptureJob]), OR the
-     *  press-and-hold overlay ([oneShotManager]). The Yomitan auto-updater gates
-     *  its DB-mutating apply on this so an update never disrupts an in-progress
-     *  session. Defined once here so a future capture entry point can't silently
-     *  re-open the gate. Read cross-thread (these fields mutate on Main) —
-     *  best-effort by design; the ingest transaction's atomicity is the real
-     *  safety net. */
-    val isCapturing: Boolean
-        get() = isLive || oneShotCaptureJob?.isActive == true || oneShotManager.hasActive()
+    private val _sessionState = MutableStateFlow(SessionState.STOPPED)
+
+    /** Única fuente de verdad para la interfaz, la notificación y el mosaico. */
+    val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
+
+    enum class SessionState { STOPPED, STARTING, READY, CAPTURING, LIVE }
+
+    private fun publishSessionState() {
+        val next = when {
+            isLive -> SessionState.LIVE
+            isLiveStartPending -> SessionState.STARTING
+            isCapturing -> SessionState.CAPTURING
+            mediaProjectionActivated -> SessionState.READY
+            else -> SessionState.STOPPED
+        }
+        if (_sessionState.value == next) return
+        _sessionState.value = next
+        PlayTranslateTileService.TileSync.refresh(this)
+    }
+
+    val isCapturing: Boolean get() = isLive || oneShotManager.hasActive()
 
     // ── MediaProjection backend state ─────────────────────────────────────
     //
@@ -1208,25 +776,9 @@ class CaptureService : Service() {
     // active one. MediaProjectionCaptureBackend forwards to these, just as
     // the accessibility backend forwards to the accessibility service.
 
-    /** Owns the MediaProjection session (consent, VirtualDisplay, ImageReader).
-     *  Stored as an explicit [Lazy] because the capture source's initialization
-     *  state is NOT a proxy for "a projection may exist": the game-audio
-     *  recorder realizes the controller — and promotes held consent into a
-     *  live projection — without ever touching
-     *  [mediaProjectionCaptureSourceLazy]. Teardown paths ([onDestroy], the
-     *  accessibility branch of
-     *  [com.yumikata.app.capture.CaptureLifecycle.deactivate]) gate on THIS
-     *  lazy via [mediaProjectionControllerIfInitialized]. */
     private val mediaProjectionControllerLazy = lazy {
         MediaProjectionController(this).also { controller ->
-            // Consent loss ⇒ the floating icon's arrow goes outlined. Bound to
-            // the controller's own teardown notification (every consent-ending
-            // path fires it) rather than to each caller's downstream
-            // reconcile, so a path with no reconcile of its own
-            // (invalidateConsent on an FGS-type rejection) still repaints.
-            // Grants reach the icon through onConsentResult →
-            // reconcileGameAudio → syncIconState.
-            controller.addTeardownListener { syncIconState() }
+            controller.addTeardownListener { mainHandler.post { updateForegroundState() } }
         }
     }
     internal val mediaProjectionController: MediaProjectionController
@@ -1235,37 +787,9 @@ class CaptureService : Service() {
     internal val mediaProjectionControllerIfInitialized: MediaProjectionController?
         get() = if (mediaProjectionControllerLazy.isInitialized()) mediaProjectionController else null
 
-    /** Sticky MediaProjection-backend activation — the Turn On / Turn Off
-     *  state [com.yumikata.app.capture.CaptureLifecycle] reads, and (via
-     *  canShowControls) the gate for the floating controls. Deliberately NOT
-     *  the consent token: on API 34+ consent is single-use and dies with
-     *  every projection loss (status-bar-chip revoke, Android 15 lock
-     *  auto-stop), which must not read as "the user turned PlayTranslate
-     *  off" — the controls stay up and the next capture-requiring action
-     *  re-prompts (see [MediaProjectionController.onProjectionLost]).
-     *
-     *  Exactly three writers. SET on a consent grant landing while this
-     *  backend is the active one —
-     *  [MediaProjectionController.onConsentResult], the choke point all
-     *  grants flow through, so the lazy in-app prompts count as Turn On
-     *  too; a grant borrowed by an accessibility-backend live session does
-     *  NOT count (see onConsentResult's kdoc). CLEARED by Turn Off
-     *  ([com.yumikata.app.capture.CaptureLifecycle.deactivate]) and by ANY
-     *  backend swap
-     *  ([com.yumikata.app.capture.CaptureBackendResolver.reresolve]).
-     *  Invariant, per-backend: on the MediaProjection backend,
-     *  hasConsent ⇒ activated; the converse — activated without consent —
-     *  is the deliberate post-revoke state.
-     *  Runtime state: dies with the service, so a process restart still
-     *  comes up inactive, exactly as the old consent-derived "active" did.
-     *  @Volatile for parity with the consent fields this replaced as the
-     *  "active" source ([MediaProjectionController]'s resultCode/resultData
-     *  are @Volatile): reads and writes are not all main-confined —
-     *  [com.yumikata.app.capture.CaptureLifecycle.deactivate] is documented
-     *  safe-from-any-context, and the QS tile / Settings poll
-     *  [com.yumikata.app.capture.CaptureLifecycle.isActive] on their own
-     *  schedules. */
-    @Volatile
+    /** Hay permiso de captura vigente: el sistema puede entregarnos la pantalla. */
+    internal val mediaProjectionActivated: Boolean
+        get() = mediaProjectionControllerIfInitialized?.hasConsent == true
     internal var mediaProjectionActivated = false
 
     /** One-shot clean-capture source backed by [mediaProjectionController].
@@ -1277,77 +801,6 @@ class CaptureService : Service() {
     }
     internal val mediaProjectionCaptureSource: MediaProjectionCaptureSource
         by mediaProjectionCaptureSourceLazy
-
-    /** Rolling game-audio recording for Anki sentence cards (opt-in). Same
-     *  explicit-[Lazy] pattern — [reconcileGameAudio] checks the pref before
-     *  touching it, so users who never opt in never allocate an AudioRecord
-     *  or the ~16 MB ring. */
-    private val gameAudioRecorderLazy = lazy {
-        GameAudioRecorder(this, mediaProjectionController)
-    }
-    internal val gameAudioRecorder: GameAudioRecorder by gameAudioRecorderLazy
-    /** The recorder if it was ever realized — display surfaces read its
-     *  health through this so rendering never allocates the ring. */
-    internal val gameAudioRecorderIfInitialized: GameAudioRecorder?
-        get() = if (gameAudioRecorderLazy.isInitialized()) gameAudioRecorder else null
-
-    /** Re-evaluate whether the game-audio recorder should RUN — the single
-     *  push-point entry the consent/activate/deactivate/backend-swap/settings
-     *  and activity-lifecycle seams all call, mirroring [reconcileLiveModes].
-     *  Pref-gated BEFORE the lazy so the recorder is never force-initialized
-     *  just to be told to stop.
-     *
-     *  Run-state ONLY — session lifecycle (the audio-only release) belongs
-     *  to [setRecordGameAudio], the explicit transition site. This
-     *  push-point fires from every seam, including consent delivery itself
-     *  ([MediaProjectionController.onConsentResult]) and the consent
-     *  activity's own resume/pause, so a release here would burn a
-     *  just-granted token — the live-start stream borrow arrives exactly
-     *  there: granted, not yet live — in the same breath that granted it. */
-    /** The live half of [launchAudioCaptureConsent]: ask for the consent with
-     *  this service already running, so no foreground-service start is
-     *  involved — the only entry the passive icon-placement prompt may use
-     *  ([com.yumikata.app.OverlayUiController.firePendingPlacementPrompt]).
-     *  A grant reaches the recorder and the icon through
-     *  [MediaProjectionController.onConsentResult] → [reconcileGameAudio]; a
-     *  decline changes nothing. The dialog itself is an activity started from
-     *  a service; the caller owns the launch-context question. */
-    fun requestAudioCaptureConsent() {
-        serviceScope.launch { mediaProjectionController.ensureConsent() }
-    }
-
-    fun reconcileGameAudio() {
-        // A realized recorder always gets the reconcile, feature on or off:
-        // it reads the pref itself, and the off state must clear its health
-        // bit as well as stop it. Never-opted-in stays un-allocated (no ring
-        // just to be told to stop) and only the icon's glyph is pushed —
-        // main-routed like GameAudioRecorder.reconcile, since this
-        // push-point is documented safe from any context.
-        if (gameAudioRecorderLazy.isInitialized() || Prefs(this).recordGameAudio) {
-            gameAudioRecorder.reconcile()
-            return
-        }
-        if (Looper.myLooper() === Looper.getMainLooper()) syncIconState()
-        else mainHandler.post { syncIconState() }
-    }
-
-    /** Feature-off hygiene, reached only from [setRecordGameAudio] on
-     *  disable: on the accessibility backend the MediaProjection session
-     *  may exist only as audio's ride (screen capture is the service), and
-     *  once the user explicitly turns the feature off a kept-alive session
-     *  would glow the OS capture chip with no client drinking from it.
-     *  Tear it down — burns the single-use consent token, so re-enabling
-     *  re-prompts: state honesty over prompt avoidance, the same trade
-     *  Turn Off makes. Never on the MediaProjection backend (the
-     *  projection IS the capture backend), and not while live mode runs —
-     *  its borrowed MP stream ([startLive]'s wantMpStreamConsent) may be
-     *  riding the same session; that session then lives until Turn Off,
-     *  the standard warm-token policy for every borrow. */
-    private fun releaseAudioOnlyProjection() {
-        if (!CaptureBackendResolver.active().requiresAccessibilityService) return
-        if (isLive) return
-        mediaProjectionControllerIfInitialized?.destroy()
-    }
 
     /** Shared recording backend for Text History + LLM context (both prefs
      *  default off; the recorder no-ops per call while they stay off). Same
@@ -1376,9 +829,7 @@ class CaptureService : Service() {
      *  ever touched (via [Lazy.isInitialized]) — accessibility-only sessions
      *  never realize it and never need its teardown. */
     private val mediaProjectionOverlayUiLazy = lazy {
-        OverlayUiController(this, mediaProjectionOverlayHost) {
-            mediaProjectionActivated
-        }.also { it.attach() }
+        OverlayUiController(this, mediaProjectionOverlayHost).also { it.attach() }
     }
     internal val mediaProjectionOverlayUi: OverlayUiController
         by mediaProjectionOverlayUiLazy
@@ -1465,12 +916,8 @@ class CaptureService : Service() {
                 // setDegraded, belt-and-suspenders cleanup). Toast fires
                 // AFTER the teardown so the user-visible message lines up
                 // with the actual stopped state.
-                stopLive()
-                Toast.makeText(
-                    this@CaptureService,
-                    "Capture display disconnected. Live mode stopped.",
-                    Toast.LENGTH_LONG
-                ).show()
+                stopCaptureSession("display_disconnected")
+                Toast.makeText(this@CaptureService, R.string.stopped_display_disconnected, Toast.LENGTH_LONG).show()
                 return
             }
             if (displayId == lastInteractedDisplayId) {
@@ -1495,77 +942,17 @@ class CaptureService : Service() {
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             return
         }
-        oneShotCaptureJob?.cancel()
-        // Live start claims the game surface, as it does for the app's
-        // one-shot boxes (MainActivity.onLiveModeChanged): the over-game
-        // capture panel comes down, and a capture still in flight is
-        // cancelled before it can put one up over the session. The floating
-        // menu does this when it opens, but a start needn't come through the
-        // menu (the icon's toggle and swap, the tap hotkeys, the app).
-        // The session starting now is the restart the sheet's capture would
-        // have owed, so its record settles without one.
-        CaptureBackendResolver.activeOverlayUi?.endCaptures(CaptureTakeover.LIVE_START)
-        // A session whose results go to the detached window's page leaves
-        // the window as it is. Any other start (more than one captured
-        // display, the app in front on a second screen) paints over the game
-        // or feeds the app's page, and no overlay tier runs with a window
-        // up: controls left as the window go back to the icon first, whoever
-        // starts the session (a hotkey, the app).
-        if (liveSurface() != LiveSurface.WINDOW_PAGE) {
-            CaptureBackendResolver.activeOverlayUi?.dockWindowsForLiveStart()
-        }
 
-        // One feedback session per start — engine warm-up, startup chip,
-        // first-cycle gate, busy tracking ([LiveSessionFeedback]). The
-        // previous session dies atomically first, so nothing it scheduled
-        // (timers, chip, in-flight pass tokens) can leak into this one.
-        // Construction also starts the eager warm-up, in parallel with
-        // everything below (consent dialog, probe, virtual-display setup).
         liveFeedback?.dispose()
         dismissSlowOcrPrompt()
-        // The fast-path alert comes down for a live start too: a start with
-        // a fresh consent reads a pattern it draws on screen, which the
-        // alert's scrim must not cover ([runWhenNoLiveStartPending]). If it
-        // was up, the test behind it is taken again at the end of this
-        // function, to run once the start has settled.
-        val fastPathAlertTakenDown = dismissFastPathAlert()
         liveFeedback = LiveSessionFeedback(
             serviceScope, mediaProjectionController, sourceLang = { Prefs(this@CaptureService).sourceLangId },
             onSlowPass = { slowDisplayId -> maybeShowSlowOcrPrompt(slowDisplayId) },
         )
 
-        // Secure capture readiness — the MediaProjection screen-record consent
-        // token — BEFORE the live-mode loop and its touch sentinel exist. A
-        // consent dialog launched from inside the running loop has its Cancel
-        // tap caught by the 1×1 outside-touch sentinel as "game input", which
-        // restarts the loop and re-launches the dialog in an unbreakable
-        // cycle. canCaptureWithoutPrompting keeps the common already-ready
-        // case (consent held, or the accessibility backend) fully synchronous.
-        //
-        // TRANSLATION live mode additionally prefers the MediaProjection
-        // stream for CAPTURE even under the accessibility backend — the
-        // delivery-gated cycle runs on the mirror's frame signal — so attempt
-        // that consent up front too, best-effort: on decline, live mode
-        // proceeds on accessibility capture (CaptureBackendResolver
-        // .liveCaptureSourceFor falls back on !hasConsent). Re-prompts on
-        // every start that lacks a warm token by design (2026-07-07 decision:
-        // no remembered decline). Overlay hosting and input monitoring stay
-        // with the accessibility backend either way.
         val wantMpStreamConsent = backend.requiresAccessibilityService &&
             desiredFlavor() == OverlayFlavor.TRANSLATION &&
             !mediaProjectionController.hasConsent
-        // The consent dialog suspends this start for however long the user
-        // stares at it. If a stop lands meanwhile (display disconnect, QS
-        // tile off, device sleep), resuming must NOT resurrect live mode
-        // with a stale display set (review finding). Structured
-        // concurrency, not a flag: the pending start is a Job that
-        // stopLive() — and any newer start — cancels outright.
-        // API 34+ lets the consent dialog scope the stream to a single app;
-        // TRANSLATION live mode routes by what was actually granted (clean
-        // task stream vs whole display), so the stream kind must be resolved
-        // before the mode instances are constructed. UNKNOWN with consent
-        // held means "not probed this session" — divert through the async
-        // path even when capture itself is already ready.
         val needsStreamKind = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             mediaProjectionController.hasConsent &&
             mediaProjectionController.streamKind == StreamKind.UNKNOWN
@@ -1577,36 +964,15 @@ class CaptureService : Service() {
         } else {
             pendingLiveStart = serviceScope.launch {
                 if (wantMpStreamConsent) {
-                    // Result deliberately ignored — decline means the
-                    // accessibility capture path, not an error.
                     MediaProjectionCaptureBackend.ensureCaptureReady()
                 } else if (!backend.ensureCaptureReady()) {
                     emitError(getString(R.string.error_screen_capture_denied))
-                    // No session this start — its feedback dies with it.
                     liveFeedback?.dispose()
                     liveFeedback = null
                     return@launch
                 }
-                // A cancel that raced the await lands here at the next
-                // suspension boundary; ensureActive makes it explicit.
                 ensureActive()
-                // Consent may have just been granted above — re-check, then
-                // resolve the stream kind (cached per session; instant when
-                // already resolved or on API ≤ 33).
-                // Classify EVERY live session that will read MP frames —
-                // panel mode included. The verdict is not just overlay
-                // routing: it decides frame SEMANTICS for every consumer
-                // (the includesSystemUi stamp → status-bar crop, and the
-                // geometry refusal). An unclassified single-app grant would
-                // stamp task frames as full-display and crop game content
-                // off panel OCR (round-13 finding).
                 if (mediaProjectionController.hasConsent) {
-                    // One continuous status chip spans the probe AND the
-                    // engine warm-up already running in parallel. The checker
-                    // variant only when a probe will actually run this start;
-                    // resolveStreamKind draws its pattern into the chip
-                    // instead of a self-owned window that would vanish right
-                    // before the warm-up wait.
                     val willProbe =
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
                             mediaProjectionController.streamKind == StreamKind.UNKNOWN
@@ -1614,24 +980,12 @@ class CaptureService : Service() {
                     val kind = mediaProjectionController.resolveStreamKind(
                         liveFeedback?.probeSurface
                     )
-                    // Whatever it settled to, the pattern's job is done:
-                    // swap the grid for the spinner.
                     liveFeedback?.onVerdictSettled()
                     ensureActive()
-                    // A live session never RUNS on an unmeasured verdict
-                    // (2026-07-10 decision, replacing the UNKNOWN-session
-                    // handling): settle it — accessibility fallback, or ask
-                    // the user — or abandon this start.
                     if (kind == StreamKind.UNKNOWN && mediaProjectionController.hasConsent) {
-                        // The MP-only backend settles by ASKING — hide the
-                        // chip for the dialog's duration (an "Initializing…"
-                        // chip over a question wrongly says no action is
-                        // needed). The accessibility backend settles
-                        // silently; its chip stays up.
                         val asksUser = !backend.requiresAccessibilityService
                         if (asksUser) liveFeedback?.setChipVisible(false)
                         if (!settleUnknownStreamKind(backend)) {
-                            // Start abandoned — no session to narrate.
                             liveFeedback?.dispose()
                             liveFeedback = null
                             return@launch
@@ -1643,12 +997,6 @@ class CaptureService : Service() {
                 liveFeedback?.armChipGrace()
                 beginLiveCapture()
             }
-            // No completion-nulling: cancel() on a completed Job is a no-op,
-            // so a stale reference here is harmless by construction.
-        }
-        // After [pendingLiveStart] is set, so the request is held for it.
-        if (fastPathAlertTakenDown) {
-            gameAudioRecorderIfInitialized?.onFastPathAlertTakenDownForLiveStart()
         }
     }
 
@@ -1693,58 +1041,6 @@ class CaptureService : Service() {
     }
 
     // ── Fast-path alert ──────────────────────────────────────────────────
-
-    /**
-     * Run [action] now, or once the live start in progress has settled:
-     * finished, been abandoned, or been cancelled ([isLiveStartPending]).
-     * For the game-audio recorder's fast-path test and the alert it can put
-     * up ([com.yumikata.app.capture.FastPathWatch]).
-     *
-     * Why they wait: a live start with a fresh consent measures what its
-     * stream contains by drawing a pattern on screen and reading it back
-     * ([com.yumikata.app.capture.StreamKindProbe]), and an alert's scrim
-     * and card over the pattern leave frames without it, which that probe
-     * counts towards "our windows are not in this stream". Its notes say a
-     * wrong verdict of that kind has no runtime backstop and shows as
-     * overlay churn until live mode is restarted. The consent that begins
-     * such a start is also what starts the recorder, so the two land
-     * together.
-     *
-     * No clock: the wait is the pending start's own Job. Checked again when
-     * it completes, since a newer start may have taken its place, and that
-     * one is waited for in turn. Main thread, like every reader of
-     * [pendingLiveStart].
-     */
-    internal fun runWhenNoLiveStartPending(action: () -> Unit) {
-        val pending = pendingLiveStart?.takeIf { it.isActive }
-        if (pending == null) {
-            action()
-            return
-        }
-        pending.invokeOnCompletion {
-            // Completion runs on whichever thread ended the Job.
-            mainHandler.post { runWhenNoLiveStartPending(action) }
-        }
-    }
-
-    /**
-     * Put the fast-path alert up through the active backend's overlay
-     * controller; true when it is on screen afterwards. Not while a live
-     * start is in progress (see [runWhenNoLiveStartPending]): a reading that
-     * lands then is not shown, and the test is asked for again, which that
-     * same wait holds until the start has settled.
-     */
-    internal fun showFastPathAlert(): Boolean {
-        if (isLiveStartPending) {
-            gameAudioRecorderIfInitialized?.requestFastPathProbe()
-            return false
-        }
-        return CaptureBackendResolver.activeOverlayUi?.showFastPathAlert() == true
-    }
-
-    /** Take the fast-path alert down if it is up; true when it was. */
-    internal fun dismissFastPathAlert(): Boolean =
-        CaptureBackendResolver.activeOverlayUi?.dismissFastPathAlert() == true
 
     // ── Slow-OCR rescue prompt ───────────────────────────────────────────
 
@@ -1970,92 +1266,19 @@ class CaptureService : Service() {
         setLiveDisplays(activeIds)
     }
 
-    /**
-     * What [OverlayFlavor] a fresh live-mode instance should use right now,
-     * given current Prefs. Single source of truth for the mode-class gating
-     * that used to live inline in [startLive] and the (now-removed)
-     * `installLiveModeForDisplay` helper.
-     *
-     * Intentionally does not take a [displayId] — flavor is uniform across
-     * the active display set. Whether the results go to a page with nothing
-     * over the game is [liveSurface]'s answer, and both of its page answers
-     * hold for one captured display only (the app's page through
-     * [Prefs.shouldUseInAppOnlyMode], which gates on
-     * `captureDisplayIds.size <= 1`; the window's by its own rule). Callers
-     * that need the per-display target collapsing (force `{primary}` for
-     * InAppOnly) do so when computing the target set passed to the mutator.
-     */
-    private fun desiredFlavor(prefs: Prefs = Prefs(this)): OverlayFlavor {
-        if (liveSurface() != LiveSurface.OVERLAYS) return OverlayFlavor.IN_APP_ONLY
-        return when (prefs.overlayMode) {
-            OverlayMode.FURIGANA -> OverlayFlavor.FURIGANA
-            OverlayMode.TRANSLATION -> OverlayFlavor.TRANSLATION
-            // Never stored for auto-translate (Prefs.overlayMode reads them as
-            // Translation); named so a new mode must say what live does with it.
-            OverlayMode.DEFINITIONS, OverlayMode.NONE -> OverlayFlavor.TRANSLATION
-        }
-    }
+    /** Mostrar solo en la pantalla inferior es una elección del usuario;
+     *  lo normal es dibujar sobre el juego. */
+    private fun desiredFlavor(): OverlayFlavor =
+        if (Prefs.shouldUseInAppOnlyMode(this)) OverlayFlavor.IN_APP_ONLY else OverlayFlavor.TRANSLATION
 
-    /**
-     * Where auto-translate's results show now, or would if a session
-     * started now ([LiveSurface]; the rule is the pure [liveSurface] in
-     * ControlsForm.kt). The captured displays are resolved as a start
-     * resolves them (the selection through the backend's shim), so a stale
-     * selection that collapses to one display counts as one. Read at each
-     * use: its inputs (the saved form, the app coming forward on a second
-     * screen, the selection) change under a running session, and
-     * [onLiveSurfaceChanged] is what a change calls.
-     */
-    internal fun liveSurface(): LiveSurface {
-        val prefs = Prefs(this)
-        return liveSurface(
-            targets = CaptureBackendResolver.active()
-                .capturableTargets(this, gameDisplayIds.ifEmpty { setOf(primaryGameDisplayId()) }),
-            windowForm = { prefs.detachedStateForDisplay(it).form == ControlsForm.WINDOW },
-            effectivelyOneScreen = Prefs.effectivelySingleScreen(this),
-            appPageOnly = Prefs.shouldUseInAppOnlyMode(this),
-        )
-    }
-
-    /**
-     * The implementation class a fresh live-mode instance for [flavor] on
-     * [displayId] should have right now. The overlay flavors fork on the
-     * MediaProjection stream kind, scoped to the DEFAULT display only: the
-     * CLEAN verdict describes exactly one stream — the default display's
-     * ([MediaProjectionController.projectedDisplayId] is a constant) — while
-     * a secondary display's only possible frame source is accessibility
-     * screenshots, which DO contain our overlays, so it keeps the legacy
-     * tier unconditionally (shipped behavior). That is not a stopgap:
-     * MediaProjection cannot mirror a non-default display at all, and a
-     * dual-screen emulator's second-screen Presentation window is outside
-     * any task mirror — accessibility capture is the only path that can see
-     * those pixels. [setLiveDisplays] compares running instances against
-     * this, so a stream-kind change (new consent session, consent teardown)
-     * rebuilds through the same diff that handles flavor changes.
-     */
+    /** Con un flujo limpio (sin nuestras ventanas) se puede comparar la
+     *  pantalla directamente; si el flujo las incluye hace falta el modo de
+     *  agujeros, que detecta cambios a través de los propios recuadros. */
     private fun desiredModeClass(flavor: OverlayFlavor, displayId: Int): Class<out LiveMode> {
         val clean = displayId == Display.DEFAULT_DISPLAY &&
             mediaProjectionController.streamKind == StreamKind.CLEAN
-        return when (flavor) {
-            // Panel-only: the unified loop on ANY stream kind and backend — it
-            // paints nothing, so contamination is irrelevant (design record §7).
-            OverlayFlavor.IN_APP_ONLY -> ReconcilerLiveMode::class.java
-            // Furigana consolidated onto the legacy tier (2026-08-06): the
-            // reconciler's furigana path was a half-copy — frontier release,
-            // reveal pacing, and the settle hook each existed only on one
-            // side — and every mechanism had to be built twice. FuriganaMode
-            // carries the one full implementation on every stream kind, and
-            // keys its behavior off the frame's stamped facts: raw frames a
-            // CLEAN task mirror stamps overlay-free route straight to the
-            // clean path — the patch/compare machinery runs only on frames
-            // that actually contain rendered furigana (adversarial-review
-            // hole in the original flip: unconditional patching would have
-            // overwritten real clean-stream pixels with stale ref strips).
-            OverlayFlavor.FURIGANA -> FuriganaMode::class.java
-            OverlayFlavor.TRANSLATION ->
-                if (clean) ReconcilerLiveMode::class.java
-                else PinholeOverlayMode::class.java
-        }
+        return if (flavor == OverlayFlavor.IN_APP_ONLY || clean) ReconcilerLiveMode::class.java
+        else PinholeOverlayMode::class.java
     }
 
     /** The stream-kind verdict CHANGED under running live modes — reset by
@@ -2114,7 +1337,7 @@ class CaptureService : Service() {
                 "(got ${Thread.currentThread().name})"
         }
         val prefs = Prefs(this)
-        val flavor = desiredFlavor(prefs)
+        val flavor = desiredFlavor()
 
         // Resolve through the backend shim — capturable subset of [target]
         // with the backend's fallback display substituted when nothing in
@@ -2185,7 +1408,6 @@ class CaptureService : Service() {
             when (flavor) {
                 OverlayFlavor.IN_APP_ONLY ->
                     ReconcilerLiveMode(this, id, PanelPresenter(this, id))
-                OverlayFlavor.FURIGANA -> FuriganaMode(this, id)
                 OverlayFlavor.TRANSLATION ->
                     if (desiredClass == ReconcilerLiveMode::class.java)
                         ReconcilerLiveMode(this, id, TranslationPresenter(this, id))
@@ -2215,7 +1437,6 @@ class CaptureService : Service() {
         if (wasLive != willBeLive) {
             _liveModeState.value = willBeLive
             updateForegroundState()
-            syncIconState()
             // isLive feeds CaptureLifecycle.isActive, and the ACTIVE_TILE QS
             // tile only re-renders on an explicit push.
             PlayTranslateTileService.TileSync.refresh(this)
@@ -2276,7 +1497,6 @@ class CaptureService : Service() {
         if (wasLive) {
             _liveModeState.value = false
             updateForegroundState()
-            syncIconState()
             // Mirrors setLiveDisplays' flip block: isLive feeds
             // CaptureLifecycle.isActive, and the ACTIVE_TILE QS tile only
             // re-renders on an explicit push.
@@ -2348,51 +1568,6 @@ class CaptureService : Service() {
         setLiveDisplays(activeIds)
     }
 
-    /** True when any active live mode is In-App Only. By design all modes
-     *  share the same prefs.overlayMode + useInAppOnly gating, so this is
-     *  effectively "are we in InAppOnly mode" — but checking via [Any] avoids
-     *  silent assumptions if that invariant ever shifts. */
-    val isInAppOnly: Boolean
-        get() = isLive && liveModes.values.any { it.flavor == OverlayFlavor.IN_APP_ONLY }
-
-    /**
-     * Describes what a hold gesture will do in the current state. Mirrors the
-     * branching in [holdStart] + [OneShotManager.createProcessor] so the UI
-     * subtext can describe the actual behavior. Used by
-     * [MainActivity.updateRegionButton].
-     */
-    enum class HoldBehavior {
-        /** Live translation overlay is visible; hold peeks through. */
-        HIDE_TRANSLATIONS,
-        /** Live furigana overlay is visible; hold forces a translation one-shot. */
-        SHOW_TRANSLATIONS_OVER_FURIGANA,
-        /** Default: hold shows a translation one-shot (auto mode = translation). */
-        SHOW_TRANSLATIONS,
-        /** Default: hold shows a furigana one-shot (auto mode = furigana). */
-        SHOW_FURIGANA,
-    }
-
-    val holdBehavior: HoldBehavior
-        get() {
-            // All per-display modes share the same prefs.overlayMode, so any
-            // single mode's flavor is representative of the active mix.
-            val isFurigana = liveModes.values.any { it.flavor == OverlayFlavor.FURIGANA }
-            // Visible translation overlay → hold peeks through it
-            if (isLive && !isFurigana && !isInAppOnly) {
-                return HoldBehavior.HIDE_TRANSLATIONS
-            }
-            // Visible furigana overlay → hold forces a translation one-shot
-            if (isLive && isFurigana) {
-                return HoldBehavior.SHOW_TRANSLATIONS_OVER_FURIGANA
-            }
-            // Not live, or InAppOnly live → hold runs a one-shot in the
-            // user's currently-selected overlay mode
-            return when (Prefs(this).overlayMode) {
-                OverlayMode.FURIGANA -> HoldBehavior.SHOW_FURIGANA
-                else -> HoldBehavior.SHOW_TRANSLATIONS
-            }
-        }
-
     /**
      * Called from MainActivity.onMultiWindowModeChanged after the multi-window
      * companion var has been updated. The viewport-level predicate
@@ -2453,59 +1628,9 @@ class CaptureService : Service() {
         setLiveDisplays(activeIds)
     }
 
-    /**
-     * An input of [liveSurface] changed under a RUNNING live session: the
-     * controls' saved form (Detach, Minimize, the dock gesture, the window
-     * pulled out of the icon), or the app coming forward or going behind
-     * on a second screen or in split-screen. The same in-place swap as
-     * [onHideGameOverlaysChanged]: the flavor is re-derived and
-     * [setLiveDisplays] rebuilds the instances whose flavor no longer
-     * matches, so the session keeps running and only where it shows changes
-     * (the window's page ⇄ boxes over the game). Its two callers are the
-     * two places those inputs change: the controls' pass
-     * ([OverlayUiController.applyControlsForms], on every pass) and the
-     * app's foreground flag ([MainActivity.isInForeground]'s setter: the
-     * flag flips in the app's resume, after the pass its start ran, and
-     * [reconcileLiveModes] leaves a results-only session alone). So with
-     * nothing to swap it must cost nothing: no-op when not live, and
-     * [setLiveDisplays] returns at once with no structural change.
-     *
-     * After a swap the controls are told ([syncIconState]), which is how
-     * each window's page learns whether the session is still its own: the
-     * flag's flip is not always followed by a change of the controls (in
-     * split-screen the icon already stands in for the window).
-     *
-     * A session that lands in the window's page this way starts that page
-     * as a start does ([beginLiveCapture]): "Searching", and nothing
-     * remembered as delivered. The stream may hold whatever an earlier
-     * session left (the overlay tiers feed it only with the app's page in
-     * view), and the new instance's first result must not be dropped as a
-     * repeat of something the page never showed.
-     */
-    fun onLiveSurfaceChanged() {
-        if (!isLive) return
-        val activeIds = gameDisplayIds.ifEmpty { setOf(primaryGameDisplayId()) }
-        if (!setLiveDisplays(activeIds)) return
-        Log.d(TAG, "onLiveSurfaceChanged: rebuilt for surface=${liveSurface()}")
-        if (isLive && liveSurface() == LiveSurface.WINDOW_PAGE) {
-            _panelState.value = PanelState.Searching
-            livePanelRecord.clear()
-            panelEmissions.clear()
-        }
-        syncIconState()
-    }
-
     /** The game language [observeSourceLanguage] last saw. Main-confined. */
     private var appliedSourceLang: SourceLangId? = null
 
-    /**
-     * Apply every change of the game language, whoever makes it, for as
-     * long as the service lives ([onSourceLanguageChanged]). The first
-     * value is the language the service starts with: nothing to restart
-     * or warm, but a change made while no service ran was never applied,
-     * so the overlay mode is checked against it
-     * ([dropOverlayModeNotOffered]).
-     */
     private fun observeSourceLanguage() {
         val prefs = Prefs(this)
         serviceScope.launch {
@@ -2513,152 +1638,65 @@ class CaptureService : Service() {
                 val id = prefs.sourceLangId
                 val previous = appliedSourceLang
                 appliedSourceLang = id
-                when (previous) {
-                    null -> dropOverlayModeNotOffered(prefs, id)
-                    id -> Unit
-                    else -> onSourceLanguageChanged(prefs, id)
-                }
+                if (previous != null && previous != id) onSourceLanguageChanged(id)
             }
         }
     }
 
-    /**
-     * The game language changed to [id], whoever changed it: the floating
-     * icon's "Change game language", a language picker over the game or in
-     * the app, onboarding. One handler for every change (2026-09-28);
-     * the app's Settings used to be the only place that did this:
-     *  - a Furigana overlay mode drops to Translation on a language without
-     *    readings ([dropOverlayModeNotOffered]);
-     *  - a running auto-translate restarts in the new language. A normal
-     *    start, so the new language's OCR engine warms up before the first
-     *    pass, and a Translation session on the accessibility backend
-     *    without screen-record consent asks for it again, as every
-     *    Translation start there does (chosen over skipping the
-     *    ask on a restart). A start still pending (its consent dialog, its
-     *    stream probe) is not restarted: it goes ahead, and its first-cycle
-     *    gate warms the new language's engine before the first pass
-     *    ([LiveSessionFeedback.awaitFirstCycleClear]);
-     *  - every capture up on the game screen ends, giving back what it
-     *    stopped ([CaptureTakeover.LANGUAGE_CHANGE]): it belongs to the
-     *    language it was read in;
-     *  - the new language's engine warms up in the background.
-     */
-    private fun onSourceLanguageChanged(prefs: Prefs, id: SourceLangId) {
+    /** El idioma del juego decide el motor de OCR, así que una sesión en vivo
+     *  se reinicia con el nuevo, sin perder el permiso de captura. */
+    private fun onSourceLanguageChanged(id: SourceLangId) {
         Log.i(TAG, "game language changed to ${id.code} (isLive=$isLive)")
-        dropOverlayModeNotOffered(prefs, id)
-        // The sentence cache is keyed by text alone: the same text under the
-        // other Chinese variant would otherwise serve the rows built for the
-        // old one (the target picker clears it for the same reason).
-        com.yumikata.app.ui.LastSentenceCache.clear()
         if (isLive) {
             stopLive()
             startLive()
         }
-        // Every capture ends: after the restart above, which a session a
-        // capture stopped is not live for, so what it gives back starts once.
-        CaptureBackendResolver.activeOverlayUi?.endCaptures(CaptureTakeover.LANGUAGE_CHANGE)
-        if (LanguagePackStore.isInstalled(this, id)) {
-            serviceScope.launch(Dispatchers.IO) {
-                SourceLanguageEngines.preloadAndRecover(this@CaptureService, id)
-            }
-        }
-    }
-
-    /** The Furigana overlay mode needs a language with a reading hint
-     *  (furigana, pinyin); on one without, Translation is the only mode. */
-    private fun dropOverlayModeNotOffered(prefs: Prefs, id: SourceLangId) {
-        if (prefs.overlayMode == OverlayMode.FURIGANA &&
-            SourceLanguageProfiles[id].hintTextKind == HintTextKind.NONE
-        ) {
-            prefs.overlayMode = OverlayMode.TRANSLATION
-        }
     }
 
     /**
-     * Traductor 0.3.0: ONE safe stop for every control surface (stop button,
-     * notification action, tile, hotkey, explicit exit). Idempotent and
-     * re-entrant safe. Cancels every pending capture/translation, tears down
-     * live modes, releases MediaProjection, removes overlays, closes the
-     * foreground notification and leaves the service idle.
+     * Detiene la sesión de verdad: la captura, los trabajos y peticiones en
+     * curso, los recuadros, el permiso de proyección y la notificación. Nada
+     * de lo que quede en vuelo puede volver a dibujar: [stopLive] cancela los
+     * modos en vivo y `oneShotManager.cancel()` invalida su generación.
      */
     fun stopCaptureSession(reason: String) {
         if (sessionStopping) return
         sessionStopping = true
         try {
             Log.i(TAG, "stopCaptureSession($reason)")
-            pendingLiveStart?.cancel()
-            pendingLiveStart = null
-            oneShotCaptureJob?.cancel()
-            oneShotCaptureJob = null
-            stopLiveInternal()
-            // Release any held projection (VirtualDisplay, ImageReader, consent).
-            mediaProjectionActivated = false
+            holdActive = false
+            hotkeyActive = false
+            oneShotJob?.cancel()
+            oneShotJob = null
+            oneShotManager.cancel()
+            stopLive()
+            _panelState.value = PanelState.Idle
             mediaProjectionControllerIfInitialized?.destroy()
-            // Belt and suspenders: no loop, sentinel or overlay may survive.
-            CaptureBackendResolver.active().liveCaptureSource?.stopAllLoops()
-            CaptureBackendResolver.active().stopAllInputMonitoring()
             CaptureBackendResolver.activeOverlayUi?.hideAll()
-            reconcileGameAudio()
-            updateForegroundState()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            promoted = false
-            cancelDeferredPromotion()
-            PlayTranslateTileService.TileSync.refresh(applicationContext)
-            SessionMarker.markOff(this)
         } finally {
             sessionStopping = false
         }
+        updateForegroundState()
     }
 
-    /** Public Detener: always closes the whole capture session. */
+    /**
+     * Pausa la traducción automática sin cerrar la sesión: conserva el
+     * permiso de captura para poder reanudar sin volver a pedirlo. Lo que el
+     * usuario pide con «Detener» es [stopCaptureSession].
+     */
     fun stopLive() {
-        stopCaptureSession("stop")
-    }
-
-    /** Traductor 0.3.0: apply style changes (text size, vertical growth) to the
-     *  overlay that is already on screen without restarting capture or OCR. */
-    fun refreshOverlayStyle() {
-        CaptureBackendResolver.activeOverlayUi?.refreshTranslationStyle()
-    }
-
-    /** Internal restart helper (language/display change): stops the live loop
-     *  without tearing down the session or asking for consent again. */
-    internal fun stopLiveForRestart() {
-        stopLiveInternal()
-    }
-
-    private fun stopLiveInternal() {
-        // Abort any startLive suspended in its consent dialog — a stop must
-        // win against a start that resumes later (see pendingLiveStart).
         pendingLiveStart?.cancel()
         pendingLiveStart = null
-        // Session feedback dies with the session — every timer, the chip,
-        // and outstanding pass tokens, atomically ([LiveSessionFeedback]).
         liveFeedback?.dispose()
         liveFeedback = null
         dismissSlowOcrPrompt()
-        Log.i(TAG, "stopLive() called (isLive=$isLive, modes=${liveModes.keys})", Throwable("stopLive caller"))
-        // Stop bypasses setLiveDisplays: we genuinely want zero live modes,
-        // not "fall back to the backend's capturable default" — which is what
-        // setLiveDisplays(emptySet()) now resolves to via the capturableTargets
-        // shim (MediaProjection always reaches default). tearDownAllLiveModes
-        // mirrors setLiveDisplays' teardown branch (stop modes, fire LiveData
-        // false, unregister the display listener) without going through the
-        // shim.
         tearDownAllLiveModes()
-        // Session over for the recording backend: the LLM-context ring must
-        // not leak into the next play session (history persists by design).
         translationLogRecorderIfInitialized?.onLiveStopped()
         setDegraded(false)
-        // Belt-and-suspenders fan-out — each LiveMode.stop() should already
-        // have torn down its own loop / input / overlay, but historically these
-        // calls have caught misbehaving modes that left state behind.
         CaptureBackendResolver.active().liveCaptureSource?.stopAllLoops()
         CaptureBackendResolver.active().stopAllInputMonitoring()
         CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlay()
-        // Don't reset _panelState here — let the last live result
-        // linger so a STOP→START reattach still shows it. The VM's
-        // identity dedup keeps the replay from re-running lookups.
+        updateForegroundState()
     }
 
     // ── Unified loop handlers ─────────────────────────────────────────────
@@ -2696,100 +1734,54 @@ class CaptureService : Service() {
     /** True while a hold gesture or modal UI is active — suppresses overlay display in live mode. */
     var holdActive = false
 
-    /** Global live-cycle pause: a hold-preview in progress OR the slow-OCR
-     *  rescue alert on screen. The alert must pause cycles for two reasons:
-     *  it is itself a host-registered overlay, so whole-display mirrors
-     *  would capture and OCR its own text; and the device it appears on is
-     *  by definition choking — the decision UI should not compete with
-     *  another multi-second pass. Checked at every site that pauses cycles
-     *  for holds, as one derived property so the pause sources can never
-     *  drift apart.
-     *
-     *  The fast-path alert ([showFastPathAlert]) pauses them for the first
-     *  of those reasons. It is the active overlay controller's, which clears
-     *  its flag on every path that takes the alert's window down
-     *  ([OverlayUiController.fastPathAlertShowing]). */
     val livePaused: Boolean
-        get() = holdActive || slowOcrAlert != null ||
-            CaptureBackendResolver.activeOverlayUi?.fastPathAlertShowing == true
+        get() = holdActive || slowOcrAlert != null
 
-    /**
-     * [livePaused], or [displayId]'s session is one whose results show in
-     * the detached window's page and the window is busy
-     * ([OverlayUiController.windowBusy]: the icon standing in for it,
-     * something of ours open over the game, the window moving or typed
-     * in). What the results-only loop asks before every look
-     * ([ReconcilerLiveMode], and its delivery gate in [LiveCycleEngine]).
-     *
-     * Kept apart from [livePaused] on purpose: that one is global and every
-     * tier, the overlay painter and the region flash read it, and none of
-     * them has a window to wait for. Scoped to the window's surface too: a
-     * page left from a window (the app in front on a second screen, the
-     * icon standing in there) must not hold a session that now shows in the
-     * app or over the game.
-     */
-    internal fun livePausedOn(displayId: Int): Boolean =
-        livePaused || (
-            // The cheap read first: a loop held here polls this many times
-            // a second for as long as the user has something open.
-            CaptureBackendResolver.activeOverlayUi?.windowBusy(displayId) == true &&
-                liveSurface() == LiveSurface.WINDOW_PAGE
-            )
-
-    /**
-     * Common hold-to-preview begin sequence used by the floating icon's hold,
-     * the in-app button and the gamepad hotkey. Gates live display via
-     * [holdActive], stops the live capture loop, destroys the existing
-     * overlay view so the one-shot can render cleanly, and launches the
-     * one-shot.
-     *
-     * [holdActive] doubles as the pause signal for [PinholeOverlayMode] (its
-     * cycle polls the flag directly). Stopping the backend's live capture
-     * loop is needed for modes that drive capture through the loop
-     * (Furigana) — Pinhole calls `requestRaw` directly and would otherwise
-     * keep screenshotting.
-     * Hiding the existing overlay view up front is what prevents its visible
-     * content (e.g. furigana boxes) from being swapped in-place to shimmer
-     * placeholders during the one-shot, and also prevents the live loop's
-     * hide/restore cycle from racing with the one-shot's own clean capture.
-     */
-    private fun beginHoldPreview(mode: OverlayMode?, displayId: Int) {
-        beginHoldPreview(mode, setOf(displayId), displayId)
-    }
-
-    /** Multi-display variant — used by the in-app translate button hold and
-     *  the hotkey hold, both of which target every selected non-foreground
-     *  display. The floating-icon path still uses the single-display
-     *  overload so its hold stays scoped to the icon's own display. */
-    private fun beginHoldPreview(
-        mode: OverlayMode?,
-        displayIds: Set<Int>,
-        panelDisplayId: Int,
-    ) {
-        // Every hold-to-preview passes here (the icon's hold, the app's hold
-        // button, the hold hotkeys): a capture showing Definitions on a
-        // display it paints on ends first ([CaptureTakeover.HOLD_PREVIEW]).
-        // Before the live read below, which then sees an auto-translate that
-        // capture's close restarted and pauses it for the hold. (No capture
-        // is up while auto-translate runs, since a capture stops it and a
-        // start ends a capture, so the triggers' own reads of it before this
-        // never meet one.)
-        CaptureBackendResolver.activeOverlayUi?.endCaptures(CaptureTakeover.HOLD_PREVIEW, displayIds)
+    /** Vista previa mientras se mantiene pulsado el atajo. Las capturas en vivo
+     *  se detienen antes: un agujero sobre los recuadros de la vista previa
+     *  leería nuestro propio texto. */
+    private fun beginHoldPreview(displayIds: Set<Int>, panelDisplayId: Int) {
         holdActive = true
         if (isLive) {
-            // Hold pause is global — stop every per-display loop and hide
-            // every translation overlay. Each fan-out cycle then paints its
-            // own result on its own display.
             CaptureBackendResolver.active().liveCaptureSource?.stopAllLoops()
-            CaptureBackendResolver.activeOverlayUi
-                ?.hideTranslationOverlay()
+            CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlay()
         }
-        oneShotManager.runHoldOverlay(
-            forceMode = mode,
-            displayIds = displayIds,
-            panelDisplayId = panelDisplayId,
-        )
+        oneShotManager.run(displayIds, panelDisplayId)
     }
+
+    /**
+     * «Traducir ahora»: una sola captura, sus recuadros sobre el juego y el
+     * texto en la pantalla inferior. Los recuadros se retiran solos tras
+     * [Prefs.oneShotSeconds] (0 = hasta la siguiente captura o Detener).
+     */
+    fun translateNow() {
+        if (isLive) {
+            refreshLiveOverlay()
+            return
+        }
+        oneShotJob?.cancel()
+        oneShotJob = serviceScope.launch {
+            if (!CaptureBackendResolver.active().ensureCaptureReady()) {
+                emitError(getString(R.string.error_screen_capture_denied))
+                return@launch
+            }
+            configureSavedIfNeeded()
+            val targets = oneShotFanoutDisplayIds()
+            if (targets.isEmpty()) return@launch
+            _panelState.value = PanelState.Searching
+            publishSessionState()
+            oneShotManager.run(targets, oneShotPanelDisplayId(targets))
+            oneShotManager.join()
+            publishSessionState()
+            val seconds = Prefs(this@CaptureService).oneShotSeconds
+            if (seconds > 0) {
+                delay(seconds * 1000L)
+                oneShotManager.cancel()
+            }
+        }
+    }
+
+    private var oneShotJob: Job? = null
 
     /** Selected capture displays minus the ones we shouldn't capture
      *  right now. Used by the global one-shot triggers (hotkey, in-app
@@ -2863,125 +1855,23 @@ class CaptureService : Service() {
     private fun endHoldPreview() {
         oneShotManager.cancel()
         holdActive = false
-        setHoldLoading(false)
         if (isLive) {
             // Refresh every per-display mode — hold paused them all globally.
             liveModes.values.forEach { it.refresh() }
         }
     }
 
-    /**
-     * Single-display hold gesture for the floating icon — the icon's
-     * onHoldStart passes its own [displayId] so the one-shot only runs on
-     * that screen, even on multi-display setups where global triggers
-     * (hotkey, in-app button) would fan out.
-     */
-    fun holdStart(displayId: Int) {
-        lastInteractedDisplayId = displayId
-        configureSavedIfNeeded(displayId)
-        // If the floating menu is up, tear it down outright instead of
-        // letting the capture path alpha-cycle it. Avoids a class of
-        // post-capture layout glitches on the MediaProjection backend where
-        // the restored menu re-appeared at wrong coords, and matches the
-        // user's intent — they wanted a translation, not a half-broken
-        // menu to come back. Pass clearHoldActive=false so the dismissal
-        // doesn't flip holdActive off between here and the holdActive=true
-        // we're about to set in the live-peek branch / beginHoldPreview.
-        CaptureBackendResolver.activeOverlayUi
-            ?.dismissFloatingMenu(clearHoldActive = false)
-        // Pinhole / translation-overlay live modes: "peek" through the
-        // overlay at the game underneath, without running a one-shot.
-        // PinholeOverlayMode's cycle polls [holdActive] and pauses itself.
-        val isFurigana = liveModes.values.any { it.flavor == OverlayFlavor.FURIGANA }
-        if (isLive && !isFurigana && !isInAppOnly) {
-            holdActive = true
-            CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlay()
-            return
-        }
-        setHoldLoading(true)
-        val forced = if (isLive && isFurigana) {
-            OverlayMode.TRANSLATION
-        } else {
-            null
-        }
-        beginHoldPreview(forced, displayId)
-    }
-
-    /**
-     * Multi-display hold gesture used by the in-app translate button. Fans
-     * the one-shot out to every selected display except whichever one the
-     * activity is currently foregrounded on (the user is looking at game
-     * content on the OTHER screens). The panel-bound result comes from the
-     * primary non-foreground display so concurrent cycles don't race the
-     * panel.
-     */
-    fun holdStartFanout() {
-        configureSavedIfNeeded()
-        // Same rationale as holdStart: if the floating menu is up, tear it
-        // down outright so prepareForCleanCapture has nothing to restore.
-        CaptureBackendResolver.activeOverlayUi
-            ?.dismissFloatingMenu(clearHoldActive = false)
-        val isFurigana = liveModes.values.any { it.flavor == OverlayFlavor.FURIGANA }
-        if (isLive && !isFurigana && !isInAppOnly) {
-            // Live translation overlay peek — hide so user can see game
-            // underneath. Pure UI gesture, doesn't depend on fanout
-            // targets (fires even when multi-display + everything
-            // skip-eligible would otherwise no-op the capture path).
-            holdActive = true
-            CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlay()
-            return
-        }
-        val targets = oneShotFanoutDisplayIds()
-        if (targets.isEmpty()) return
-        val panelTarget = oneShotPanelDisplayId(targets)
-        lastInteractedDisplayId = panelTarget
-        setHoldLoading(true)
-        val forced = if (isLive && isFurigana) {
-            OverlayMode.TRANSLATION
-        } else {
-            null
-        }
-        beginHoldPreview(forced, targets, panelTarget)
-    }
-
-    /** End a hold-to-preview gesture (in-app translate button). */
-    fun holdEnd() {
-        endHoldPreview()
-    }
-
-    /**
-     * Cancel a hold gesture (e.g. user started dragging on the floating icon).
-     * Delegates to [endHoldPreview] so any in-flight one-shot (furigana live,
-     * in-app-only live, or not-live mode) is cancelled before it can repaint
-     * an overlay the user already dismissed, and so live mode is refreshed
-     * back to its normal render cycle.
-     */
-    fun holdCancel() {
-        endHoldPreview()
-    }
-
     // ── Hotkey hold ─────────────────────────────────────────────────────
 
     private var hotkeyActive = false
 
-    /** Begin a hotkey hold-to-preview with a forced overlay mode. Like the
-     *  in-app translate button, the hotkey is a "global" trigger — it fans
-     *  the one-shot out to every selected non-foreground display. The
-     *  panel-bound result comes from the primary so concurrent cycles
-     *  don't race the panel. */
-    fun hotkeyHoldStart(mode: OverlayMode) {
-        DetectionLog.log("Hotkey START: $mode (live=$isLive)")
-        Log.d("HotkeyDbg", "hotkeyHoldStart: mode=$mode isConfigured=$isConfigured isLive=$isLive")
+    fun hotkeyHoldStart() {
         if (hotkeyActive) return
         hotkeyActive = true
         configureSavedIfNeeded()
         val targets = oneShotFanoutDisplayIds()
-        // No fan-out target (multi-display + every selected display is
-        // skip-eligible). hotkeyActive is still set so the matching
-        // hotkeyHoldEnd unwinds cleanly via its own gate.
         if (targets.isEmpty()) return
-        val panelTarget = oneShotPanelDisplayId(targets)
-        beginHoldPreview(mode, targets, panelTarget)
+        beginHoldPreview(targets, oneShotPanelDisplayId(targets))
     }
 
     /** End a hotkey hold-to-preview. */
@@ -3380,13 +2270,13 @@ class CaptureService : Service() {
         // the rescue alert either — the backstop that keeps ANY live mode,
         // present or future, from painting beneath the modal. force remains
         // the deliberate escape hatch (hold-preview's own render).
-        if (!force && livePaused) { Log.w("FuriganaDbg", "showLiveOverlay BLOCKED: livePaused=true"); return }
+        if (!force && livePaused) { Log.w(TAG, "showLiveOverlay BLOCKED: livePaused=true"); return }
         val ui = CaptureBackendResolver.activeOverlayUi
-        if (ui == null) { Log.w("FuriganaDbg", "showLiveOverlay BLOCKED: overlayUi=null"); return }
+        if (ui == null) { Log.w(TAG, "showLiveOverlay BLOCKED: overlayUi=null"); return }
         val dm = getSystemService(DisplayManager::class.java)
         val display = dm.getDisplay(displayId)
-        if (display == null) { Log.w("FuriganaDbg", "showLiveOverlay BLOCKED: display=null for id=$displayId"); return }
-        Log.d("FuriganaDbg", "showLiveOverlay: ${boxes.size} boxes, crop=($cropLeft,$cropTop), screen=${screenshotW}x$screenshotH on display $displayId")
+        if (display == null) { Log.w(TAG, "showLiveOverlay BLOCKED: display=null for id=$displayId"); return }
+        Log.d(TAG, "showLiveOverlay: ${boxes.size} boxes, crop=($cropLeft,$cropTop), screen=${screenshotW}x$screenshotH on display $displayId")
         ui.showTranslationOverlay(
             display, boxes, cropLeft, cropTop, screenshotW, screenshotH,
             pinholeMode, oneShot,
@@ -3394,32 +2284,6 @@ class CaptureService : Service() {
             authoritativeBounds = authoritativeBounds,
             growthLimits = growthLimits,
         )
-    }
-
-    /** Capture a clean screenshot via the active capture backend. The
-     *  frame carries its capture-time facts ([CapturedFrame]), the display's
-     *  layout among them ([stampedWithRequestLayout]). */
-    internal suspend fun captureScreen(displayId: Int): com.yumikata.app.capture.CapturedFrame? =
-        stampedWithRequestLayout(displayId) {
-            CaptureBackendResolver.active().captureSource?.requestClean(displayId)
-        }
-
-    /** The frame [take] returns, stamped with the layout [displayId] had when
-     *  it was asked for ([CapturedFrame.geometry]). Not the layout it has once
-     *  the frame comes back: the screenshot is grabbed a while before that
-     *  (its buffer is copied into a bitmap first), and a turn in between
-     *  would label old pixels with the new layout, which
-     *  [OverlayUiController.presentCapture] accepts. Read first, a change
-     *  while the screenshot is taken leaves the frame with a layout the
-     *  display no longer has, so the capture stays on the page, even when the
-     *  turn came before the grab and the pixels are fine; only the display
-     *  going back to that layout before the result lands lets it up. */
-    internal suspend fun stampedWithRequestLayout(
-        displayId: Int,
-        take: suspend () -> com.yumikata.app.capture.CapturedFrame?,
-    ): com.yumikata.app.capture.CapturedFrame? {
-        val askedIn = displayGeometryOf(displayId)
-        return take()?.withGeometry(askedIn)
     }
 
     /** Persist [raw] to the screenshot cache via the active capture backend:
@@ -3524,112 +2388,14 @@ class CaptureService : Service() {
          *  without carrying anything of its content. */
         internal fun frameIdFor(displayId: Int): String = FrameReaders.frameId("d$displayId")
 
-        /** The ONE write path for [Prefs.recordGameAudio]: pref write +
-         *  recorder reconcile + the session's consent lifecycle at both
-         *  ends — on disable the audio-only session release, on enable the
-         *  ask for the consent the recorder rides on. Session lifecycle
-         *  rides the explicit user transition HERE, never the
-         *  [reconcileGameAudio] push-point — that push-point fires from
-         *  every seam, including consent delivery itself and the consent
-         *  activity's own resume/pause, where a release would burn a
-         *  just-granted token and an ask would re-prompt. At this seam no
-         *  consent can be mid-delivery; an explicit feature-off is the user
-         *  saying the session's audio client is gone for good, and an
-         *  explicit feature-on is the user asking for audio NOW — the
-         *  recorder never prompts, so without the ask here it would sit
-         *  unarmed until a fresh icon placement or a live start. The ask is
-         *  gated on [GameAudioGate.wouldRunGivenConsent]: consent must be
-         *  the one gate left, so enabling the feature never prompts for a
-         *  session that isn't running (on the MediaProjection backend a
-         *  grant there would double as Turn On). No service running ⇒
-         *  nothing to reconcile or release; the ask still goes out through
-         *  [launchAudioCaptureConsent]'s cold-start path when the gate is
-         *  open. */
-        fun setRecordGameAudio(ctx: Context, enabled: Boolean) {
-            Prefs(ctx).recordGameAudio = enabled
-            val svc = instance
-            svc?.reconcileGameAudio()
-            if (!enabled) {
-                svc?.releaseAudioOnlyProjection()
-                return
-            }
-            if (GameAudioGate.wouldRunGivenConsent(ctx, svc?.mediaProjectionControllerIfInitialized)) {
-                launchAudioCaptureConsent(ctx)
-            }
-        }
-
-        /** Ask for the MediaProjection consent game audio rides on — the one
-         *  audio verb, shared by the floating menu's "Record audio" bar and
-         *  [setRecordGameAudio]'s feature-on. (Settings' repair row keeps its
-         *  own awaiting variant, which refreshes its row when the dialog
-         *  settles; the icon-placement prompt goes through the instance's
-         *  [requestAudioCaptureConsent] directly — see there.)
-         *
-         *  USER-INITIATED CALLERS ONLY. With no service alive this cold-starts
-         *  one through [ACTION_MP_ACTIVATE], the tile's FGS-safe path (on the
-         *  accessibility backend activateMediaProjection degrades to exactly
-         *  ensureConsent + reconcile, since the a11y branch of
-         *  [com.yumikata.app.capture.MediaProjectionController.onConsentResult]
-         *  never writes MP lifecycle state) — and a foreground-service start
-         *  is legal only from a user-visible or user-interaction context: API
-         *  31+ throws ForegroundServiceStartNotAllowedException otherwise, the
-         *  2026-07-15 field-crash class documented in [updateForegroundState].
-         *  The feature-on toggle runs inside an activity (exempt). The menu
-         *  bar is a tap on our own overlay with no activity behind it, so its
-         *  start rides SYSTEM_ALERT_WINDOW / accessibility exemptions that
-         *  vary by device — the platform's refusal is caught and logged, and
-         *  the icon's outlined arrow plus Settings' repair row remain the
-         *  recovery. A PASSIVE trigger must never reach this: the placement
-         *  prompt parks itself in OverlayUiController and lets the service's
-         *  own onCreate fire it (Codex adversarial finding 2026-09-05). */
-        fun launchAudioCaptureConsent(ctx: Context) {
-            val svc = instance
-            if (svc != null) {
-                svc.requestAudioCaptureConsent()
-                return
-            }
-            try {
-                ContextCompat.startForegroundService(
-                    ctx.applicationContext,
-                    Intent(ctx.applicationContext, CaptureService::class.java)
-                        .setAction(ACTION_MP_ACTIVATE),
-                )
-            } catch (e: IllegalStateException) {
-                // ForegroundServiceStartNotAllowedException (API 31+) and its
-                // ServiceStartNotAllowedException parent are
-                // IllegalStateExceptions; caught by the parent so the
-                // reference compiles on every minSdk.
-                Log.w(TAG, "audio consent cold start refused (background FGS start): ${e.javaClass.simpleName}")
-            }
-        }
-
-        /** Action for an [onStartCommand] intent meaning "obtain MediaProjection
-         *  consent and bring the controls up" — sent by the Quick Settings tile,
-         *  which can't assume the service is already alive. */
-        const val ACTION_MP_ACTIVATE = "com.yumikata.app.action.MP_ACTIVATE"
-
-        /** A PLAIN start (Context.startService, never startForegroundService)
-         *  from the accessibility-hosted side: the re-bind restore, and a
-         *  floating-icon gesture that finds no service. It carries no
-         *  obligation to promote, so onStartCommand leaves the promotion to
-         *  the gate in [updateForegroundState] instead of promoting
-         *  unconditionally. See
-         *  [com.yumikata.app.capture.CaptureLifecycle.startCaptureServicePlain]. */
-        const val ACTION_PLAIN_START = "com.yumikata.app.action.PLAIN_START"
         const val ACTION_STOP_SESSION = "com.yumikata.app.action.STOP_SESSION"
-
-        /** Debug-build-only broadcast that dumps one raw MediaProjection
-         *  frame — see [mpProbeReceiver]. */
-        const val ACTION_DEBUG_MP_PROBE = "com.yumikata.app.debug.MP_PROBE"
+        const val ACTION_TRANSLATE_NOW = "com.yumikata.app.action.TRANSLATE_NOW"
 
         /** Empty-id, full-screen region used as the initial saved/active value
          *  before [configureSaved] runs and as the defensive fallback in
          *  [activeRegion]. Centralized so the literal isn't duplicated. */
         val DEFAULT_REGION = RegionEntry("", 0f, 1f)
 
-        /** Downscale factor for the one-shot color-sampling reference — the same
-         *  1/4 the press-and-hold path uses ([TranslationOneShotProcessor]). */
-        const val ONE_SHOT_COLOR_SCALE = 4
     }
 
     fun resetConfiguration() {
@@ -3658,435 +2424,6 @@ class CaptureService : Service() {
 
     // ── Capture cycle ─────────────────────────────────────────────────────
 
-    /** Outcome of [runFrameCycle]. The core writes no session state itself:
-     *  its two callers, [runProcessCycle] and [runCaptureCycle], turn this
-     *  into their session's terminal [CaptureState] via [terminalStateFor]. */
-    private sealed class PipelineOutcome {
-        /** [overlayData]: in-place overlay boxes for the capture panel's
-         *  "show on screen" presentation; null when nothing paintable. */
-        data class Success(
-            val result: TranslationResult,
-            val overlayData: OneShotOverlayData?,
-        ) : PipelineOutcome()
-        data class NoText(val ocrProvenance: OcrProvenance?, val screenshotPath: String?) : PipelineOutcome()
-        data class Failed(val message: String) : PipelineOutcome()
-    }
-
-    /**
-     * The capture-once core, the one implementation behind both one-shot
-     * entry points: [processScreenshot] (a frame the caller already took)
-     * and [captureOnce] (a frame [runCaptureCycle] takes now). Crops [frame]
-     * to [region], blacks our own chrome out of it, OCRs it in [srcId],
-     * reveals the source through [onOcrReady], translates per group, records
-     * the capture, and returns a [PipelineOutcome] for the caller to surface.
-     * The live modes and the press-and-hold overlay don't come here; they OCR
-     * through [runOcrRead] (the live tiers by way of [runLiveOcrRead]).
-     *
-     * Owns [frame] from entry: its bitmap, the crop made from it and the
-     * color reference are recycled in the `finally` on every exit, the
-     * not-configured early return included, so no caller releases anything.
-     *
-     * [region] and [srcId] are the caller's one snapshot, taken before OCR,
-     * so OCR, translation, recording and provenance can't disagree even if
-     * settings change mid-cycle. [isReOcr] marks a re-OCR of an existing
-     * capture, which records nothing (see the gate below); [deviceOnly] is
-     * the caller's statement to the reader router that the read stays on the
-     * device (a re-OCR on a device engine the user picked), a fact of its own
-     * ([processScreenshot]). [onOcrStart] runs
-     * just before OCR; [onOcrReady] once OCR found text, before the (slower)
-     * translation, with the boxes as they stand then (some may already be
-     * translated, by the reader with its OCR or from the cache); [onBoxesFilled]
-     * each time more of those boxes are translated before the cycle ends (a
-     * reader's translations arriving group by group).
-     */
-    private suspend fun runFrameCycle(
-        frame: com.yumikata.app.capture.CapturedFrame,
-        displayId: Int,
-        region: RegionEntry,
-        srcId: SourceLangId,
-        isReOcr: Boolean,
-        deviceOnly: Boolean,
-        allowDeferTranslation: Boolean,
-        deferWhileParked: Boolean,
-        onOcrStart: (() -> Unit)?,
-        onOcrReady: ((
-            originalText: String,
-            segments: List<TextSegment>,
-            ocrProvenance: OcrProvenance?,
-            overlayData: OneShotOverlayData?,
-        ) -> Unit)?,
-        onBoxesFilled: ((OneShotOverlayData) -> Unit)?,
-    ): PipelineOutcome {
-        val raw = frame.bitmap
-        val frameIncludesSystemUi = frame.includesSystemUi
-        // The frame's capture moment as epoch ms (capturedAtMs is uptime;
-        // one conversion at the same instant). Passed as the result's
-        // createdAtMs so the game-audio anchor names the SHUTTER, not the
-        // post-translation construction — MT latency (seconds to tens on
-        // the slow tier) must not drift the trim seed.
-        val capturedAtWallMs = System.currentTimeMillis() -
-            (android.os.SystemClock.uptimeMillis() - frame.capturedAtMs)
-        var bitmap: Bitmap = raw
-        var colorRef: Bitmap? = null
-        // The reader's translations, when it produces any. Cancelled in the
-        // finally, so an exit that never awaits them (no text, a same-language
-        // pair, a deferral, a failure) leaves nothing running in the caller's
-        // job; a no-op once they have settled.
-        var readerTranslations: ReaderTranslations? = null
-        try {
-            if (!isConfigured) return PipelineOutcome.Failed(NOT_CONFIGURED_MESSAGE)
-            val screenshotPath = captureSaveToCache(raw, displayId, byCaptureJob = true)
-
-            val statusBarHeight = statusBarHeightForFrame(displayId, frameIncludesSystemUi)
-            val top    = maxOf((raw.height * region.top).toInt(), statusBarHeight)
-            val left   = (raw.width  * region.left).toInt()
-            val bottom = (raw.height * region.bottom).toInt()
-            val right  = (raw.width  * region.right).toInt()
-            val rawW = raw.width
-            val rawH = raw.height
-            // Snapshot the color-sampling reference now — cropBitmap recycles raw.
-            colorRef = oneShotColorRef(raw)
-            bitmap = cropBitmap(raw, top, bottom, left, right)
-
-            // Black our chrome (floating icon, pills) out of a frame stamped as
-            // possibly containing our own overlay windows before OCR reads it
-            // as text. A re-OCR of a cached live raw frame carries the stamp;
-            // captureOnce's requestClean frames don't (a no-op today), and
-            // keying on the stamp rather than the path means a routing change
-            // can't silently reopen it. In-place only when cropBitmap produced
-            // a fresh copy; a no-op crop leaves `bitmap === raw`, and the frame
-            // must never be drawn into (uniform rule — here the cache write and
-            // colorRef snapshot already happened, but the safety must not
-            // depend on that ordering). Cleanup of `bitmap` is the finally's job.
-            if (frame.includesOwnOverlays) {
-                val chrome =
-                    CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
-                val blacked = OverlayToolkit.blackoutRects(
-                    bitmap, left, top, chrome,
-                    allowInPlace = bitmap !== raw,
-                )
-                if (blacked !== bitmap) {
-                    bitmap.recycle()
-                    bitmap = blacked
-                }
-            }
-            onOcrStart?.invoke()
-            // The caller's statement: a re-OCR on a device engine the user
-            // picked from the result's OCR gear stays on the device; a re-OCR
-            // on the picker's cloud entry, and every fresh frame, follow the
-            // router.
-            val reading = FrameReaders.readerFor(srcId, deviceOnly = deviceOnly).read(
-                bitmap,
-                ReadRequest(
-                    srcId,
-                    screenshotWidth = rawW,
-                    targetLang = Prefs(this@CaptureService).targetLang,
-                    frameId = frameIdFor(displayId),
-                ),
-            )
-            readerTranslations = reading.translations
-            val ocrResult = reading.ocr
-            if (BuildConfig.DEBUG && Prefs(this@CaptureService).debugSaveOcrSeed) {
-                OcrSeedWriter.writeSeed(this@CaptureService, bitmap, ocrResult)
-            }
-            // Who read the frame, text or not: the reader decides, so a no-text
-            // look names the engine that looked and a result the engine that
-            // produced it.
-            val ocrProvenance = ocrProvenanceFor(
-                reading.attribution, displayId, region, srcId, frameIncludesSystemUi,
-                frame.includesOwnOverlays, frame.geometry,
-            )
-
-            // No text, nothing to translate: the finally cancels the reader's
-            // translations, if it started any.
-            if (ocrResult == null) return PipelineOutcome.NoText(ocrProvenance, screenshotPath)
-
-            // Pin translation to the SAME source language OCR used (srcId), not current
-            // Prefs — for a re-OCR after a source-language change they'd otherwise disagree,
-            // sending the recognized text through the wrong source/target cache key and
-            // translator. For a fresh capture it keeps translation on the language OCR
-            // ran in even if the setting changes mid-cycle.
-            // Per-group (same batch [translateGroups] wraps) so the on-screen overlay
-            // boxes get their per-group texts; the panel text is the same join.
-            // Recording target captured BEFORE the translate call — a
-            // mid-flight language change must not relabel these rows
-            // (srcId is already pinned above).
-            val groupTexts = ocrResult.groups.map { it.text }
-            // Traductor 0.3.0: automatic source detection over already
-            // recognized text (ML Kit Language ID, offline). Ambiguous scenes
-            // keep the manual language; a confident result switches the
-            // translation source and is shown on the home panel.
-            var effectiveSrc = srcId
-            val prefsNow = Prefs(this@CaptureService)
-            if (!isReOcr && prefsNow.autoDetectLang) {
-                val det = com.yumikata.app.language.LanguageDetector.detect(groupTexts.joinToString(" "))
-                val chosen = if (det.indeterminate) null else det.code?.let {
-                    com.yumikata.app.language.LanguageDetector.toSourceLangId(it)
-                }
-                if (chosen != null && chosen != srcId) {
-                    effectiveSrc = chosen
-                    prefsNow.lastDetectedLang = chosen.code
-                } else if (chosen == null) {
-                    prefsNow.lastDetectedLang = "und"
-                } else {
-                    prefsNow.lastDetectedLang = chosen.code
-                }
-            }
-            val recordSrc = SourceLanguageProfiles[effectiveSrc].translationCode
-            val recordTgt = Prefs(this@CaptureService).targetLang
-            // A same-language pair takes nothing from the reader: its
-            // translations are never awaited (the finally cancels them).
-            val reader = readerTranslations.takeIf { recordSrc != recordTgt }
-            // Deferred path: the caller opted in and no consumer needs MT
-            // right now (the translation section is hidden, or the caller's
-            // panel opens parked, deferWhileParked), so skip the backend
-            // batch entirely. Rows record translation-less (they attach later
-            // via onCaptureTranslated) and Done carries a PendingTranslation
-            // with everything the completion needs. The free source==target
-            // bypass never defers. Re-OCR callers never opt in
-            // (allowDeferTranslation stays false at their call sites): their
-            // recording is gated off below, so a deferred re-OCR would have
-            // nothing to attach its late translation to.
-            val mayDefer = shouldDeferTranslation(
-                allowDeferTranslation,
-                sectionHidden = Prefs(this@CaptureService).hideTranslationSection,
-                deferWhileParked = deferWhileParked,
-                samePair = recordSrc == recordTgt,
-            )
-            // What can be shown at once, by group, under the pair OCR ran in:
-            // the reader's translations that came with its OCR (final, and
-            // cached here, so a deferred completion serves them from the
-            // cache), else the cache's entries.
-            val atOnce = translationsAtOnce(groupTexts, reader, effectiveSrc)
-
-            // Reveal the page on OCR: show the source now, translate in the section.
-            // The boxes ride along so a chips-preferred panel can collapse NOW and
-            // show them over the game while we translate: pulsing placeholders,
-            // except where a translation can be shown at once. A capture that
-            // may defer shows only placeholders until it decides, since a
-            // deferred Done keeps them.
-            val skeletonData = buildOneShotOverlayData(
-                ocrResult, colorRef, left, top, rawW, rawH,
-                cropWidth = right - left, cropHeight = bottom - top,
-                frameGeometry = frame.geometry,
-            )
-            val firstPaint =
-                if (mayDefer) skeletonData else partlyFillOneShotOverlayData(skeletonData, atOnce.map { it?.text })
-            onOcrReady?.invoke(ocrResult.fullText, ocrResult.segments, ocrProvenance, firstPaint)
-            // Who translates, by (source == target; the reader's translations;
-            // the section hidden and the caller allowing deferral), the same
-            // comparison translateGroupsSeparately's same-language shortcut uses.
-            // The final part is waited for only when a group the reader has
-            // yet to name has no cache entry (readerTranslationsToTake), and
-            // "the rest" below are the groups that did not arrive with the OCR:
-            //  - same language; any; any: no translation at all. The reader's
-            //    translations are never awaited (the finally cancels them), and
-            //    the shortcut passes the OCR text through.
-            //  - different; none (a reader that only reads, as the device
-            //    reader); not deferring: the first paint fills the groups the
-            //    cache has and leaves the rest placeholders, then the cache
-            //    and the waterfall translate every group at Done, as always.
-            //  - different; none; deferring: placeholders only (cached groups
-            //    included), deferred, a PendingTranslation.
-            //  - different; every group translated with the OCR; not
-            //    deferring: every box translated in the first paint, nothing
-            //    waited for, no waterfall, the degraded state untouched.
-            //  - different; every group translated with the OCR; deferring:
-            //    placeholders only, then not deferred (nothing is left to pay
-            //    for, and the later reveal would only read the cache), every
-            //    box filled at Done.
-            //  - different; some groups (or none) with the OCR, the cache
-            //    having every one of the rest; not deferring: the first paint
-            //    is final (the OCR's translations and the cache's entries),
-            //    nothing waited for, no waterfall, and Done follows at once
-            //    with the same text (the final part's wording instead, if it
-            //    has already arrived); the item lines and the final part are
-            //    otherwise dropped (the finally cancels them).
-            //  - the same; deferring: placeholders only, then deferred at
-            //    once, nothing waited for, the OCR's translations already in
-            //    the cache. Not deferred only when the reader has already
-            //    settled naming every group (its final word is then taken
-            //    without a wait).
-            //  - different; some groups with the OCR, the rest in item lines
-            //    and an ok final part, the cache lacking one of the rest; not
-            //    deferring: the first paint fills the first ones and the
-            //    cache's entries for the others, each item fills its box in
-            //    place on top of that (onBoxesFilled), and the final part's
-            //    wording wins at Done, both over a cache fill too. A group the
-            //    final part leaves blank goes through the cache and the
-            //    waterfall.
-            //  - different; some groups with the OCR, the rest by the final
-            //    part, the cache lacking one of the rest; deferring:
-            //    placeholders only while the final part is awaited (no fills),
-            //    then not deferred when it named every group, deferred as
-            //    always when it did not.
-            //  - different; some groups with the OCR, then a final part that
-            //    fails (deferred, failed, the read ended), the cache lacking
-            //    one of the rest; not deferring: the first paint fills the
-            //    first ones and the cache's entries for the others, any item
-            //    drawn stays until Done, and Done keeps the OCR's translations
-            //    and has the cache and the waterfall translate the rest.
-            //    Deferring: deferred once the final part fails, the OCR's
-            //    translations already in the cache.
-            //  - different; translations for another pair (the target changed
-            //    during the read): as no reader, nothing taken or cached from
-            //    them.
-            // Deferred unless the reader, for this pair, named every group,
-            // by the translate call's own wait rule, so a capture that may
-            // defer waits for the final part exactly when its translate call
-            // would.
-            val deferTranslation = mayDefer &&
-                !(reader != null && reader.isFor(recordSrc, recordTgt) &&
-                    translator.readerTranslationsToTake(groupTexts, reader, effectiveSrc, onProgress = null)
-                        .let { named -> groupTexts.indices.all { it in named } })
-            // Each delivery fills on top of the first paint, so a box it does
-            // not name keeps what the first paint gave it.
-            val perGroup = if (deferTranslation) null
-                else translateGroupsSeparately(groupTexts, effectiveSrc, reader) { delivered ->
-                    partlyFillOneShotOverlayData(firstPaint, delivered.map { it?.text })
-                        ?.let { onBoxesFilled?.invoke(it) }
-                }
-
-            // Deliberate capture → recording backend, FRESH captures only, one
-            // capture session per invocation (per-group pairs with rects; the
-            // recorder no-ops unless a log feature is enabled): a re-OCR
-            // refines an already-recorded capture (engine change from the
-            // results surface) and must not mint a second session's worth of
-            // rows. Deferred rows record with a null translation; the normal
-            // path keeps skipping rows whose translation came back blank.
-            // Logging eligibility snapshotted WITH the recording — deferral
-            // splits translate+record across time, and what the completion
-            // may write later is what the user had opted into NOW, not at
-            // reveal time (an opted-out capture must stay unrecorded even if
-            // the pref is enabled before the reveal).
-            val historyEligible = Prefs(this@CaptureService).translationHistoryEnabled
-            val contextEligible = Prefs(this@CaptureService).llmContextEnabled
-            var captureSessionId: String? = null
-            if (!isReOcr) {
-                val token = translationLogRecorder.beginCaptureSession()
-                captureSessionId = token.sessionId.takeIf { historyEligible }
-                ocrResult.groups.forEachIndexed { i, g ->
-                    val tr = perGroup?.getOrNull(i)?.text.orEmpty()
-                    if (deferTranslation || tr.isNotEmpty()) translationLogRecorder.onCaptureShown(
-                        token, g.text, tr.takeIf { it.isNotEmpty() }, g.bounds, effectiveSrc, recordTgt,
-                        com.yumikata.app.translationlog.TranslationHistoryStore.PROVENANCE_ONE_SHOT,
-                        perGroup?.getOrNull(i)?.backendDisplayName,
-                        captureImage = screenshotPath?.let {
-                            com.yumikata.app.translationlog.HistoryImageStore.Source.FromPath(it)
-                        },
-                    )
-                }
-            }
-
-            val timestamp = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-            return PipelineOutcome.Success(
-                TranslationResult(
-                    originalText        = ocrResult.fullText,
-                    segments            = ocrResult.segments,
-                    translatedText      = perGroup?.joinToString("\n\n") { it.text }.orEmpty(),
-                    timestamp           = timestamp,
-                    screenshotPath      = screenshotPath,
-                    note                = perGroup?.mapNotNull { it.note }?.firstOrNull(),
-                    backendDisplayName  = perGroup?.mapNotNull { it.backendDisplayName }?.firstOrNull(),
-                    ocrProvenance       = ocrProvenance,
-                    pendingTranslation  = if (deferTranslation) PendingTranslation(
-                        groupTexts = groupTexts,
-                        sourceLangId = effectiveSrc,
-                        targetLang = recordTgt,
-                        isCapture = true,
-                        historySessionId = captureSessionId,
-                        historyEligible = historyEligible,
-                        contextEligible = contextEligible,
-                    ) else null,
-                    langContext         = Prefs(this@CaptureService).langContext(effectiveSrc),
-                    createdAtMs         = capturedAtWallMs,
-                    groupTexts          = groupTexts,
-                ),
-                // Deferred: keep the SKELETONS — the deferred completion fills
-                // them when the translation finally runs.
-                overlayData = if (perGroup != null)
-                    fillOneShotOverlayData(skeletonData, perGroup.map { it.text })
-                else skeletonData,
-            )
-        } catch (e: CancellationException) {
-            // Don't swallow cancellation — let it propagate so the
-            // launched coroutine completes with cancellation, and the
-            // session's invokeOnCompletion writes CaptureState.Cancelled
-            // instead of surfacing it as a user-visible Failed.
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Capture cycle failed: ${e.message}", e)
-            return PipelineOutcome.Failed(e.message ?: "Unknown error")
-        } finally {
-            readerTranslations?.cancel()
-            colorRef?.recycle()
-            if (!bitmap.isRecycled) bitmap.recycle()
-        }
-    }
-
-    /** Body of [captureOnce]'s session: takes a clean screenshot of
-     *  [displayId], flashes its region indicator, and runs [runFrameCycle]
-     *  on the frame with the display's current region and source language,
-     *  walking [state] through Capturing → Translating → final
-     *  Done/NoText/Failed. [isConfigured] is checked before anything is
-     *  captured. Shows no OCR status. */
-    private suspend fun runCaptureCycle(
-        displayId: Int,
-        state: MutableStateFlow<CaptureState>,
-        allowDeferTranslation: Boolean = false,
-        deferWhileParked: Boolean = false,
-    ) {
-        if (!isConfigured) {
-            state.value = CaptureState.Failed(NOT_CONFIGURED_MESSAGE)
-            return
-        }
-        state.value = CaptureState.InProgress(getString(R.string.status_capturing))
-        // Warm PlayTranslate Cloud for the read below: runFrameCycle reads in
-        // the source language from the same pref, and never device-only (this
-        // is not a re-OCR).
-        FrameReaders.warm(Prefs(this@CaptureService).sourceLangId, deviceOnly = false)
-        // The frame carries its own capture-time facts (CapturedFrame);
-        // downstream reads them from the frame, never re-derives them from
-        // mutable state.
-        val frame = captureScreen(displayId) ?: run {
-            state.value = CaptureState.Failed(
-                "Screenshot failed for display $displayId. Try a different display in Settings."
-            )
-            return
-        }
-        flashRegionIndicator(displayId)
-        val outcome = runFrameCycle(
-            frame, displayId,
-            region = activeRegionForDisplay(displayId),
-            srcId = Prefs(this@CaptureService).sourceLangId,
-            isReOcr = false,
-            deviceOnly = false,
-            allowDeferTranslation = allowDeferTranslation,
-            deferWhileParked = deferWhileParked,
-            onOcrStart = null,
-            // Reveal the source as soon as OCR finishes; translation lands on Done.
-            onOcrReady = { originalText, segments, ocrProvenance, overlayData ->
-                state.value =
-                    CaptureState.Translating(originalText, segments, ocrProvenance, overlayData)
-            },
-            // More boxes translated before Done: the same Translating with
-            // only its boxes changed, which the collectors take as a box fill
-            // (CaptureState.Translating.fillsBoxesOf).
-            onBoxesFilled = { data -> state.update { (it as? CaptureState.Translating)?.copy(overlayData = data) ?: it } },
-        )
-        state.value = terminalStateFor(outcome, displayId)
-    }
-
-    /** The terminal [CaptureState] a one-shot session on [displayId] ends
-     *  on for [outcome]; shared by [runProcessCycle] and [runCaptureCycle]. */
-    private fun terminalStateFor(outcome: PipelineOutcome, displayId: Int): CaptureState =
-        when (outcome) {
-            is PipelineOutcome.Success -> CaptureState.Done(outcome.result, outcome.overlayData)
-            is PipelineOutcome.NoText ->
-                CaptureState.NoText(noTextMessage(displayId), outcome.ocrProvenance, outcome.screenshotPath)
-            is PipelineOutcome.Failed -> CaptureState.Failed(outcome.message)
-        }
-
     /** Synchronous cache lookup for previously translated text under the
      *  current pair ([GroupTranslator.cachedTranslation]). */
     internal fun getCachedTranslation(sourceText: String): GroupTranslation? =
@@ -4106,133 +2443,6 @@ class CaptureService : Service() {
         reader: ReaderTranslations?,
         sourceOverride: SourceLangId? = null,
     ): List<GroupTranslation?> = translator.translationsAtOnce(groupTexts, reader, sourceOverride)
-
-    /** Downscaled copy of [raw] for [OverlayToolkit.sampleGroupColors], at
-     *  1/[ONE_SHOT_COLOR_SCALE]. Taken BEFORE [cropBitmap] — which recycles the
-     *  raw frame when it crops — so [runFrameCycle] can still color-sample
-     *  overlay boxes after OCR + translation. Best-effort: null on ANY
-     *  allocation failure, including [OutOfMemoryError] (an Error, which the
-     *  core's `catch (Exception)` would NOT contain) — the on-screen
-     *  presentation is optional and must never fail a capture that OCR +
-     *  translation could complete. Caller recycles. */
-    private fun oneShotColorRef(raw: Bitmap): Bitmap? = try {
-        Bitmap.createScaledBitmap(
-            raw,
-            (raw.width / ONE_SHOT_COLOR_SCALE).coerceAtLeast(1),
-            (raw.height / ONE_SHOT_COLOR_SCALE).coerceAtLeast(1),
-            false,
-        )
-    } catch (e: Exception) {
-        Log.w(TAG, "one-shot color ref failed — capture continues without overlay boxes", e)
-        null
-    } catch (e: OutOfMemoryError) {
-        Log.w(TAG, "one-shot color ref OOM — capture continues without overlay boxes")
-        null
-    }
-
-    /** Build the SKELETON in-place overlay boxes for a one-shot capture, the same
-     *  color-matched placeholders the press-and-hold preview starts from
-     *  ([TranslationOneShotProcessor]): empty text (the overlay
-     *  view renders pulsing skeleton lines for those), sampled colors, OCR bounds.
-     *  One box per OCR group, index-aligned, so [partlyFillOneShotOverlayData]
-     *  (as translations arrive) and [fillOneShotOverlayData] (once they are
-     *  final) can zip the per-group translations in later. Null when there are
-     *  no groups; without a color reference (its allocation is best-effort, see
-     *  [oneShotColorRef]) the boxes take the default pair, since the groups
-     *  themselves serve the furigana and word-box presentations. */
-    private fun buildOneShotOverlayData(
-        ocrResult: OcrManager.OcrResult,
-        colorRef: Bitmap?,
-        cropLeft: Int, cropTop: Int,
-        screenshotW: Int, screenshotH: Int,
-        cropWidth: Int, cropHeight: Int,
-        frameGeometry: DisplayGeometry?,
-    ): OneShotOverlayData? {
-        if (ocrResult.groups.isEmpty()) return null
-        val colors = if (colorRef == null) emptyList() else OverlayToolkit.sampleGroupColors(
-            colorRef, ocrResult.groups.map { it.bounds }, cropLeft, cropTop, ONE_SHOT_COLOR_SCALE,
-            adaptBg = Prefs(this).overlayAdaptBgColors,
-            adaptText = Prefs(this).overlayAdaptTextColors,
-        )
-        val boxes = ocrResult.groups.mapIndexed { idx, g ->
-            val (bgColor, textColor) = colors.getOrElse(idx) {
-                Pair(Color.argb(200, 0, 0, 0), Color.WHITE)
-            }
-            com.yumikata.app.ui.TextBox(
-                "", g.bounds, bgColor, textColor, g.lines.size,
-                orientation = g.orientation, alignment = g.alignment,
-                angleDeg = g.angleDeg, orientedWidth = g.orientedWidth, orientedHeight = g.orientedHeight,
-                drawBounds = g.drawBounds,
-            )
-        }
-        return OneShotOverlayData(
-            boxes, cropLeft, cropTop, screenshotW, screenshotH, cropWidth, cropHeight,
-            text = ocrResult.groups.map { it.drawBounds },
-            groups = ocrResult.groups,
-            frameGeometry = frameGeometry,
-        )
-    }
-
-    /** On-demand translation for a single text string (used by edit overlay,
-     *  drag-sentence, etc.), in view of [screenText] where its caller carried
-     *  one beside it: [GroupTranslator.translateOnce]. */
-    internal suspend fun translateOnce(text: String, screenText: String? = null): GroupTranslation =
-        translator.translateOnce(text, screenText)
-
-    /** [translateOnce] under an EXPLICIT pair ([GroupTranslator.translateOnce]). */
-    internal suspend fun translateOnce(
-        text: String,
-        sourceLangId: SourceLangId,
-        targetLang: String,
-        screenText: String? = null,
-    ): GroupTranslation = translator.translateOnce(text, sourceLangId, targetLang, screenText)
-
-    /**
-     * Run the machine translation a deferred capture skipped ([PendingTranslation])
-     * and attach the results to the null-translation History rows recorded at
-     * capture time. Called from a surface's Main-scope the moment the translation
-     * is needed (eye reveal, bind-while-visible, "show on screen").
-     *
-     * The RECORD pair is snapshotted fresh here, not taken from the pending:
-     * [translateGroupsSeparately] translates into the CURRENT target, so rows
-     * must be labelled with that pair — a target change between capture and
-     * reveal must not write a new-target translation under the old label.
-     * The source stays pinned to the language the OCR ran as.
-     *
-     * LOGGING ELIGIBILITY, by contrast, is the pending's capture-time
-     * snapshot: History attaches only to the session recorded then
-     * (attach-only — never inserts), and the context ring is fed only when
-     * the user was opted in at capture time AND still is. The attach plan
-     * dedupes duplicate group texts (recorded as one row by the token's
-     * seen-set) so each row is offered its translation once.
-     */
-    internal suspend fun completeDeferredTranslation(
-        pending: PendingTranslation,
-    ): List<GroupTranslation> {
-        val recordSrc = SourceLanguageProfiles[pending.sourceLangId].translationCode
-        val perGroup = translateGroupsSeparately(pending.groupTexts, pending.sourceLangId)
-        // Pair staleness: the null History rows were recorded under the
-        // CAPTURE-time target. If the target changed before the reveal, the
-        // translation above is a different pair — and cross-pair translations
-        // are display-only, never attached (the deliberate flow's rule; see
-        // onHistoryEntryTranslated's KDoc). The capture rows deliberately
-        // stay translation-less, and attach-only means nothing records fresh
-        // under the new pair either. (The surfaces' langContext staleness
-        // sweeps clear most deferred results on a language change before a
-        // reveal can even happen — this is the boundary's own guard.)
-        val recordTgt = Prefs(this@CaptureService).targetLang
-        if (recordTgt != pending.targetLang) return perGroup
-        if (pending.historySessionId != null || pending.contextEligible) {
-            deferredAttachPlan(pending.groupTexts, perGroup, recordSrc).forEach { (source, tr, backend) ->
-                translationLogRecorder.onCaptureTranslated(
-                    pending.historySessionId, source, tr, pending.sourceLangId, recordTgt,
-                    pending.contextEligible, backend,
-                )
-            }
-        }
-        return perGroup
-    }
-
 
     /**
      * Active cooldown for the floating-icon pill while the degradation
@@ -4257,265 +2467,67 @@ class CaptureService : Service() {
         } catch (_: Exception) { 0 }
     }
 
-    /**
-     * Returns [raw] unchanged if it already matches the crop bounds, otherwise
-     * creates a cropped copy and recycles [raw]. This avoids duplicating the
-     * same conditional-crop block in both the one-shot and live capture paths.
-     */
-    private fun cropBitmap(raw: Bitmap, top: Int, bottom: Int, left: Int, right: Int): Bitmap {
-        val needsCrop = top > 0 || left > 0 || bottom < raw.height || right < raw.width
-        if (!needsCrop) return raw
-        val cropped = Bitmap.createBitmap(
-            raw, left, top,
-            (right - left).coerceAtLeast(1),
-            (bottom - top).coerceAtLeast(1)
-        )
-        raw.recycle()
-        return cropped
-    }
-
-
     // ── Notification ──────────────────────────────────────────────────────
 
     /**
-     * Evaluate whether the service needs foreground status and whether
-     * live mode should keep running based on current game-screen presence.
-     *
-     * Triggered automatically by:
-     *  - [setLiveDisplays] when the empty↔non-empty boolean transitions
-     *  - OverlayUiController's installs and removals of a display's
-     *    floating controls, the icon or the detached window (every
-     *    per-display add/remove; a change of form puts the new one up
-     *    before the old one goes, so it is never seen as none)
+     * La notificación permanente existe exactamente mientras haya sesión. Una
+     * sesión en vivo no depende de que la app esté visible: se controla desde
+     * la notificación, el mosaico y los atajos. La única excepción es el modo
+     * «solo pantalla inferior», que sin la app a la vista capturaría sin
+     * mostrar nada.
      */
     fun updateForegroundState() {
-        val controlsShowing = CaptureBackendResolver.activeOverlayUi?.hasControlsOnScreen == true
-
-        // Stop live mode if the user can no longer see or manage it.
-        if (isLive) {
-            val shouldStop = if (isInAppOnly && liveSurface() != LiveSurface.WINDOW_PAGE) {
-                // In-App Only: results only visible while app is in foreground
-                !MainActivity.isInForeground
-            } else {
-                // Overlay modes, and a results-only session whose page is
-                // the detached window's (the window, or the icon standing in
-                // for it, is its control surface): stop if there is no
-                // control surface at all (no icon, no window, no app).
-                !controlsShowing && !MainActivity.isInForeground
-            }
-            Log.v(TAG, "updateForegroundState: isLive=true controlsShowing=$controlsShowing isInForeground=${MainActivity.isInForeground} isInAppOnly=$isInAppOnly shouldStop=$shouldStop")
-            if (shouldStop) {
-                Log.w(TAG, "updateForegroundState: stopping live (no visible surface)")
-                stopLive()
-                // stopLive() routes through setLiveDisplays(emptySet()), which
-                // flips the LiveData and re-enters this method via syncIconState
-                // / updateForegroundState — at which point isLive is false and
-                // we fall through to the stopForeground branch below.
-                return
-            }
-        }
-
-        // A held MediaProjection must stay backed by a running mediaProjection
-        // foreground service (Android 14+). A one-shot capture
-        // (MediaProjectionCaptureSource.requestClean) can acquire consent and
-        // leave the projection warm with neither live mode nor a floating icon
-        // up — controlsShowing || isLive alone would then stopForeground() out
-        // from under an active projection and the system would tear it down.
-        //
-        // mediaProjectionActivated: foreground status follows the SESSION, not
-        // the transient window state. onProjectionLost's hideAll → reconcile
-        // sweep re-enters this method through the per-icon hide hook at an
-        // instant where icons, live, and consent are all momentarily gone;
-        // demoting there turns the reinstall's startForeground milliseconds
-        // later into a background FGS start, which is fatal on API 31+ when
-        // the revoke came from the status-bar chip with the app backgrounded
-        // (ForegroundServiceStartNotAllowedException — field crashes
-        // 2026-07-15). Foreground is a ratchet the app can always release but
-        // can only re-acquire while exempt, so never release it mid-session.
-        // Turn Off ([CaptureLifecycle.deactivate]) and backend swap
-        // ([CaptureBackendResolver.reresolve]) both clear the flag BEFORE
-        // their hide cascades, so the genuine end-of-session demote still
-        // reaches stopForeground.
-        if (controlsShowing || isLive || mediaProjectionController.hasConsent ||
-            mediaProjectionActivated
-        ) {
-            promoteOrDefer()
-        } else {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            promoted = false
-            cancelDeferredPromotion()
-        }
-    }
-
-    /** True from a successful startForeground until the next
-     *  stopForeground: the ratchet. The platform keeps the allowance it
-     *  granted that first call for every later startForeground on the same
-     *  foreground run (ActiveServices.setFgsRestrictionLocked recomputes
-     *  only when the stored allowance is DENIED, and resets it on
-     *  stopForeground and on the service's destruction, AOSP), so a
-     *  promoted service may change type or re-promote from anywhere. */
-    private var promoted = false
-
-    /** A promotion the platform refused is retried at the next signal that
-     *  can change its answer: the screen turning on, a screensaver ending,
-     *  any later [updateForegroundState], or MainActivity's next start,
-     *  whose credited startForegroundService promotes outright. */
-    private var promotionDeferred = false
-
-    private val deferredPromotionReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (!promotionDeferred) return
-            Log.i(TAG, "deferred promotion: re-evaluating on ${intent.action}")
-            updateForegroundState()
-        }
-    }
-
-    /** Whether the user has set this app's battery usage to Unrestricted
-     *  (the Fix disappearing icon page's request), which puts it on the
-     *  device-idle user allowlist: see [onStartCommand]. */
-    private fun isBatteryExempt(): Boolean =
-        getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(packageName) == true
-
-    /**
-     * The one uncredited promotion path, for calls to [updateForegroundState]
-     * that no startForegroundService obliges: a sticky restart that finds an
-     * icon up (the accessibility re-bind restore, or the exempted
-     * MediaProjection restore in [onStartCommand]), a projection-loss
-     * reinstall, a window being added or removed, the type change before a
-     * capture. Android 12+ refuses startForeground from the background
-     * unless an exemption applies, and the refusal is
-     * ForegroundServiceStartNotAllowedException (field crashes 2026-07-15,
-     * 2026-09-27/30).
-     *
-     * The call is MADE, and the platform's answer is the signal. Predicting
-     * the answer was tried and under-counted the allowed cases (Codex
-     * 2026-10-06: the tile's MediaProjection activation promotes after the
-     * consent activity has finished, allowed by the five-second activity
-     * grace period and the tile's temporary allowance, neither of which a
-     * local rule modelled, so the session ran without its foreground
-     * service). The allowed set is the platform's: top state, a recently
-     * visible activity, the tile's allowance, a visible app overlay on
-     * Android 15+, the accessibility binding while awake, the battery
-     * exemption, and whatever a ROM adds; the set that refuses is the
-     * complement, and both differ by version and vendor. A refusal costs a
-     * deferral, never the process: the promotion is retried at the next
-     * signal that can change the answer (the screen turning on, a
-     * screensaver ending, any later call here, or MainActivity's next
-     * start, whose credited startForegroundService promotes outright).
-     */
-    private fun promoteOrDefer() {
-        try {
-            enterForeground()
-            cancelDeferredPromotion()
-        } catch (e: IllegalStateException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                e is android.app.ForegroundServiceStartNotAllowedException
-            ) {
-                Log.w(TAG, "promotion refused by the platform, deferring", e)
-                deferPromotion("refused")
-            } else {
-                throw e
-            }
-        }
-    }
-
-    private fun deferPromotion(why: String) {
-        if (promotionDeferred) return
-        promotionDeferred = true
-        Log.i(TAG, "promotion deferred ($why)")
-        // Protected system broadcasts: no export flag needed for a filter
-        // that holds only those (the accessibility service's SCREEN_OFF
-        // receiver is the precedent).
-        registerReceiver(
-            deferredPromotionReceiver,
-            IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_DREAMING_STOPPED)
-            },
-        )
-    }
-
-    private fun cancelDeferredPromotion() {
-        if (!promotionDeferred) return
-        promotionDeferred = false
-        runCatching { unregisterReceiver(deferredPromotionReceiver) }
-    }
-
-    /** Promote the foreground service to include the mediaProjection type.
-     *  MUST run before MediaProjectionManager.getMediaProjection() on API
-     *  34+. Routes through [enterForeground], which derives the type from
-     *  [MediaProjectionController.hasConsent] — the call carries the
-     *  mediaProjection type whenever consent is held, and drops it back to
-     *  SPECIAL_USE only once consent goes away. A refusal (an uncredited
-     *  call from the background) is deferred rather than thrown, and the
-     *  getMediaProjection that follows then fails as a lost projection
-     *  instead of this crashing. */
-    internal fun ensureMediaProjectionForegroundType() {
-        promoteOrDefer()
-    }
-
-    /** startForeground with the correct service type(s).
-     *
-     *  Pre-34: foreground-service types are declarative-only — no per-type
-     *  permission enforcement, no mediaProjection token rule — so the 2-arg
-     *  call (which applies the manifest-declared type) is all that's needed.
-     *  It is also the exact call v2.2.0 shipped, field-proven across OEMs at
-     *  minSdk 30; the explicit 3-arg + specialUse-int form below is new on
-     *  this branch, so pre-34 deliberately stays on the proven path.
-     *
-     *  API 34+: the type must be passed explicitly, and must include the
-     *  mediaProjection type exactly when [MediaProjectionController.hasConsent]
-     *  is true — single source of truth, no separate flag to drift out of
-     *  sync with the consent token. The catch handles the platform rejecting
-     *  the MP type by invalidating the consent that claimed it, so a
-     *  subsequent ensureProjection short-circuits on null resultData (no
-     *  doomed getMediaProjection) and the user re-prompts on the next
-     *  capture attempt. */
-    private fun enterForeground() {
-        // Pre-34 has none of the FGS-type machinery below — one proven call.
-        if (Build.VERSION.SDK_INT < 34) {
-            startForeground(NOTIF_ID, buildNotification())
-            promoted = true
+        if (sessionStopping) return
+        val panelOnly = liveModes.values.any { it.flavor == OverlayFlavor.IN_APP_ONLY }
+        if (panelOnly && !MainActivity.isInForeground) {
+            stopLive()
             return
         }
-        if (mediaProjectionController.hasConsent) {
-            try {
-                startForeground(
-                    NOTIF_ID, buildNotification(),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
-                )
-                promoted = true
-                return
-            } catch (e: SecurityException) {
-                // The mediaProjection FGS type is only valid while a live
-                // screen-record token is held. The token can lapse out from
-                // under us (single-use on API 34+, or the system stopping
-                // the projection) and the platform then rejects this start
-                // with a SecurityException. Invalidate the consent so
-                // hasConsent reflects reality; the SPECIAL_USE fall-through
-                // below still gets the service to the foreground. Only that
-                // exception: a background-start refusal is an
-                // IllegalStateException, which must reach the caller's
-                // deferral (promoteOrDefer) with the consent intact.
-                Log.w(TAG, "enterForeground: mediaProjection FGS type rejected, " +
-                    "falling back to SPECIAL_USE — ${e.message}")
-                mediaProjectionController.invalidateConsent()
-            }
+        if (isLive || isLiveStartPending || mediaProjectionActivated) {
+            enterForeground()
+        } else {
+            stopForeground(STOP_FOREGROUND_REMOVE)
         }
-        // SPECIAL_USE only — the no-consent (or rejected-MP-type) state.
-        startForeground(
-            NOTIF_ID, buildNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-        )
-        promoted = true
+        publishSessionState()
     }
 
-    /** Notification "Detener" action: closes the session without starting a service. */
-    private val stopSessionReceiver = object : BroadcastReceiver() {
+    /** Android 14 exige el tipo `mediaProjection` antes de abrir la proyección. */
+    internal fun ensureMediaProjectionForegroundType() = enterForeground()
+
+    private fun enterForeground() {
+        if (Build.VERSION.SDK_INT < 34) {
+            startForeground(NOTIF_ID, buildNotification())
+            return
+        }
+        try {
+            if (mediaProjectionController.hasConsent) {
+                try {
+                    startForeground(
+                        NOTIF_ID, buildNotification(),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                    )
+                    return
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "mediaProjection FGS type rejected: ${e.message}")
+                    mediaProjectionController.invalidateConsent()
+                }
+            }
+            startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } catch (e: IllegalStateException) {
+            // Arranque en segundo plano no permitido (atajo con el juego delante):
+            // con el servicio de accesibilidad activo la captura funciona igual.
+            Log.w(TAG, "foreground promotion refused", e)
+        }
+    }
+
+    private val sessionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == ACTION_STOP_SESSION) stopCaptureSession("notification_stop")
+            when (intent.action) {
+                ACTION_STOP_SESSION -> stopCaptureSession("notification")
+                ACTION_TRANSLATE_NOW -> translateNow()
+                Intent.ACTION_SCREEN_OFF -> stopCaptureSession("screen_off")
+            }
         }
     }
 
@@ -4523,53 +2535,30 @@ class CaptureService : Service() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notif_channel_name),
-            NotificationManager.IMPORTANCE_MIN
+            NotificationManager.IMPORTANCE_LOW
         ).apply { setShowBadge(false) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     private fun buildNotification(): Notification {
-        val pendingIntent = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE
+        fun action(code: Int, name: String) = PendingIntent.getBroadcast(
+            this, code, Intent(name).setPackage(packageName),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val stopIntent = PendingIntent.getBroadcast(
-            this, 1,
-            Intent(ACTION_STOP_SESSION).setPackage(packageName),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notif_title))
-            .setContentText(getString(R.string.notif_text))
+            .setContentText(getString(if (isLive) R.string.notif_text_live else R.string.notif_text_ready))
             .setSmallIcon(R.drawable.ic_qs_tile)
-            .setContentIntent(pendingIntent)
-            .addAction(R.drawable.ic_pause, getString(R.string.notif_action_stop), stopIntent)
+            .setContentIntent(open)
+            .addAction(0, getString(R.string.notif_action_translate), action(1, ACTION_TRANSLATE_NOW))
+            .addAction(0, getString(R.string.notif_action_stop), action(2, ACTION_STOP_SESSION))
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
 }
 
-/** The attach plan for a deferred capture's completion: one (source,
- *  translation, backend) triple per DISTINCT normalized key with a non-blank
- *  translation. The capture recorded duplicate group texts as a single row
- *  (the token's seen-set), so each row is offered its translation exactly
- *  once — a repeat for the same key would just burn a store hop on ALREADY.
- *  Pure, so the contract is unit-tested without the Android-heavy service. */
-internal fun deferredAttachPlan(
-    groupTexts: List<String>,
-    translations: List<GroupTranslation>,
-    recordSrc: String,
-): List<Triple<String, String, String?>> {
-    val attached = HashSet<String>()
-    val plan = mutableListOf<Triple<String, String, String?>>()
-    groupTexts.forEachIndexed { i, source ->
-        val tr = translations.getOrNull(i)?.text.orEmpty()
-        if (tr.isEmpty()) return@forEachIndexed
-        val key = com.yumikata.app.translationlog.LogWriteGate.normalizedKey(source, recordSrc)
-        if (key.isEmpty() || !attached.add(key)) return@forEachIndexed
-        plan.add(Triple(source, tr, translations.getOrNull(i)?.backendDisplayName))
-    }
-    return plan
-}

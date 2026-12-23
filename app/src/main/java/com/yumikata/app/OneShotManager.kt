@@ -32,15 +32,7 @@ import kotlinx.coroutines.launch
  */
 class OneShotManager(private val service: CaptureService) {
 
-    /** Immutable per-cycle state. Captured at [runHoldOverlay] time and
-     *  threaded through [runCycle] so each cycle observes its own
-     *  parameters even when a later [runHoldOverlay] has incremented
-     *  [currentGeneration] and overwritten the next cycle's params. */
-    private data class Cycle(
-        val forceMode: OverlayMode?,
-        val panelDisplayId: Int,
-        val generation: Long,
-    )
+    private data class Cycle(val panelDisplayId: Int, val generation: Long)
 
     private val activeJobs: MutableMap<Int, Job> = mutableMapOf()
     /** Monotonic generation counter. Incremented by [runHoldOverlay] (new
@@ -56,34 +48,17 @@ class OneShotManager(private val service: CaptureService) {
      *  liveness rather than map emptiness. Feeds [CaptureService.isCapturing]. */
     fun hasActive(): Boolean = activeJobs.values.any { it.isActive }
 
-    /** Single-display variant retained for the floating-icon path, where
-     *  hold should only run on the icon's display. */
-    fun runHoldOverlay(
-        forceMode: OverlayMode? = null,
-        displayId: Int = service.primaryGameDisplayId(),
-    ) {
-        runHoldOverlay(forceMode, setOf(displayId), displayId)
-    }
-
-    /** Multi-display variant. Cancels any prior cycles, then launches one
-     *  cycle per id in [displayIds]. [panelDisplayId] picks which cycle is
-     *  responsible for the in-app panel update. */
-    fun runHoldOverlay(
-        forceMode: OverlayMode?,
-        displayIds: Set<Int>,
-        panelDisplayId: Int,
-    ) {
+    /** Lanza un ciclo por pantalla; el anterior queda invalidado. */
+    fun run(displayIds: Set<Int>, panelDisplayId: Int) {
         currentGeneration += 1
-        val cycle = Cycle(
-            forceMode = forceMode,
-            panelDisplayId = panelDisplayId,
-            generation = currentGeneration,
-        )
+        val cycle = Cycle(panelDisplayId, currentGeneration)
         supersede(displayIds)
         for (id in displayIds) {
             activeJobs[id] = service.serviceScope.launch { runCycle(id, cycle) }
         }
     }
+
+    suspend fun join() = activeJobs.values.toList().forEach { it.join() }
 
     /** End the gesture entirely (user lifted finger). Cancels every
      *  in-flight cycle and hides every overlay it might still be painting.
@@ -111,7 +86,6 @@ class OneShotManager(private val service: CaptureService) {
         val overlayUi = CaptureBackendResolver.activeOverlayUi ?: return
         for (id in toHide) overlayUi.hideTranslationOverlayForDisplay(id)
     }
-
 
     /** Terminal state of one hold cycle. Every cycle ends in exactly one of
      *  these, and [runCycle]'s single terminal `when` guarantees each one
@@ -145,19 +119,16 @@ class OneShotManager(private val service: CaptureService) {
             is HoldOutcome.Superseded -> Unit
             is HoldOutcome.NoText -> {
                 if (displayId == cycle.panelDisplayId) {
-                    service.setHoldLoading(false)
                     service.emitLiveNoText(displayId, outcome.attribution)
                 }
                 showNoTextPill(displayId)
             }
             is HoldOutcome.Failed -> {
                 DetectionLog.log("hold cycle FAILED on D$displayId: ${outcome.why}")
-                if (displayId == cycle.panelDisplayId) service.setHoldLoading(false)
-                showFailurePill(displayId, "Screenshot failed")
+                showFailurePill(displayId, service.getString(R.string.capture_failed))
             }
             is HoldOutcome.TranslationFailed -> {
                 DetectionLog.log("hold cycle TRANSLATION FAILED on D$displayId: ${outcome.why}")
-                if (displayId == cycle.panelDisplayId) service.setHoldLoading(false)
                 CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
                 showFailurePill(displayId, service.getString(R.string.hold_translation_failed))
             }
@@ -170,9 +141,6 @@ class OneShotManager(private val service: CaptureService) {
         // reaches this outcome and its pill.
         if (!service.isConfigured) return HoldOutcome.Failed("service not configured")
         if (cycle.generation != currentGeneration) return HoldOutcome.Superseded
-        // The hold's mode, read once: it picks both the reader (stage 3) and
-        // the box builder (stage 5).
-        val mode = cycle.forceMode ?: Prefs(service).overlayMode
 
         // Warm PlayTranslate Cloud for the stage 3 read, in the source language
         // runOcrRead reads from the same pref, stating what that read states:
@@ -218,7 +186,6 @@ class OneShotManager(private val service: CaptureService) {
                 raw, displayId,
                 frameIncludesSystemUi = frameIncludesUi,
                 frameIncludesOwnOverlays = frame.includesOwnOverlays,
-                translate = mode != OverlayMode.FURIGANA,
             )
             val pipeline = read.result
             translations = pipeline?.translations
@@ -256,7 +223,7 @@ class OneShotManager(private val service: CaptureService) {
             // cached). A furigana hold's read carries no translations and it
             // builds no translation boxes.
             val atOnce = service.translationsAtOnce(ocrResult.groups.map { it.text }, pipeline.translations)
-            val processor = createProcessor(mode, atOnce) { texts, onProgress ->
+            val processor = TranslationOneShotProcessor(atOnce) { texts, onProgress ->
                 service.translateGroupsSeparately(texts, reader = pipeline.translations, onProgress = onProgress)
                     .also { perGroup = it }
             }
@@ -302,7 +269,7 @@ class OneShotManager(private val service: CaptureService) {
             // display, each its own frame). Boxes are index-aligned with
             // ocrResult.groups (buildBoxes zips per-group results); the
             // processor type gates out furigana one-shots.
-            if (processor is TranslationOneShotProcessor) {
+            run {
                 val token = service.translationLogRecorder.beginCaptureSession()
                 boxes.forEachIndexed { i, box ->
                     val group = ocrResult.groups.getOrNull(i) ?: return@forEachIndexed
@@ -348,24 +315,6 @@ class OneShotManager(private val service: CaptureService) {
             translations?.cancel()
             if (!raw.isRecycled) raw.recycle()
         }
-    }
-
-    private fun createProcessor(
-        mode: OverlayMode,
-        atOnce: List<GroupTranslation?>,
-        translate: suspend (
-            List<String>,
-            suspend (List<GroupTranslation?>) -> Unit,
-        ) -> List<GroupTranslation>,
-    ): OneShotProcessor = when (mode) {
-        OverlayMode.FURIGANA -> {
-            val engine = SourceLanguageEngines.get(service, Prefs(service).sourceLangId)
-            FuriganaOneShotProcessor(engine, service.furiganaPaint)
-        }
-        // The hold reads auto-translate's mode, which stores neither of these,
-        // and its hotkeys force Translation or Furigana.
-        OverlayMode.TRANSLATION, OverlayMode.DEFINITIONS, OverlayMode.NONE ->
-            TranslationOneShotProcessor(atOnce, translate)
     }
 
     private fun showNoTextPill(displayId: Int) {

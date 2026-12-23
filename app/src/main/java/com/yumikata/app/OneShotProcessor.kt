@@ -1,42 +1,9 @@
 package com.yumikata.app
 
 import android.graphics.Bitmap
-import android.text.TextPaint
-import com.yumikata.app.language.SourceLanguageEngine
 import com.yumikata.app.translation.GroupTranslation
 import com.yumikata.app.ui.TextBox
 import androidx.core.graphics.scale
-
-/**
- * Builds overlay boxes from a single OCR result.
- * The variant logic in the one-shot pipeline — furigana vs translation
- * produce different box types via different processing.
- */
-interface OneShotProcessor {
-    suspend fun buildBoxes(
-        ocrResult: OcrManager.OcrResult,
-        raw: Bitmap,
-        cropLeft: Int, cropTop: Int,
-        screenshotW: Int, screenshotH: Int,
-        showOverlay: (List<TextBox>) -> Unit
-    ): List<TextBox>
-}
-
-/** Builds furigana/pinyin reading boxes. Instant — no network, no shimmer. */
-class FuriganaOneShotProcessor(
-    private val engine: SourceLanguageEngine,
-    private val furiganaPaint: TextPaint
-) : OneShotProcessor {
-    override suspend fun buildBoxes(
-        ocrResult: OcrManager.OcrResult,
-        raw: Bitmap,
-        cropLeft: Int, cropTop: Int,
-        screenshotW: Int, screenshotH: Int,
-        showOverlay: (List<TextBox>) -> Unit
-    ): List<TextBox> {
-        return OverlayToolkit.buildFuriganaBoxes(ocrResult, engine, furiganaPaint)
-    }
-}
 
 /** Builds color-matched translation overlay boxes. The first paint is the
  *  shimmer placeholders with [atOnce] (what can be shown before any wait, by
@@ -54,8 +21,8 @@ internal class TranslationOneShotProcessor(
         List<String>,
         suspend (List<GroupTranslation?>) -> Unit,
     ) -> List<GroupTranslation>,
-) : OneShotProcessor {
-    override suspend fun buildBoxes(
+) {
+    suspend fun buildBoxes(
         ocrResult: OcrManager.OcrResult,
         raw: Bitmap,
         cropLeft: Int, cropTop: Int,
