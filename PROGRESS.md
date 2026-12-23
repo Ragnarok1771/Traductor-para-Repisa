@@ -1,5 +1,13 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.1 — 2026-12-23 (entrega para revisión)
+- Corregidos los 16 puntos de la auditoría de la 0.4.0 (`CHANGELOG.md`, `DECISIONS.md` D-039 a D-042).
+- APK: `releases/Traductor-0.4.1-arm64.apk` (arm64-v8a, optimizado, versionCode 104, 86.185.615 bytes, SHA-256 `bd5c640d05718b0ede897b03048341b9d7cca5c38bf17944d4e4d22d95052c87`). Misma clave de depuración que el APK de la 0.4.0: hay que refirmarlo igual (`docs/0.4.0/COMPILACION_Y_FIRMA.md`).
+- **Verificado con pruebas unitarias (JVM):** 1.681 pruebas, 0 fallos, 1 omitida. Son menos que en la 0.4.0 porque se borraron las del código retirado.
+- **Verificado en el servidor de compilación:** el APK optimizado compila y Gradle acepta una clave propia de fuera del repositorio.
+- **Emulador:** no se pudo comprobar esta versión. Android 11 se colgó dos veces al instalar el APK en el servidor, antes de abrir la aplicación. Lo verificado ahí en la 0.4.0 no se ha repetido.
+- **No verificado en ningún aparato real:** pruebas 1 a 24 de `docs/0.4.0/PRUEBAS_AYN_THOR.md`. En particular, el cambio de texto UTF-8 de los modelos grandes solo está compilado.
+
 ## 0.4.0 — 2026-12-23 (entrega para revisión)
 - Punto de recuperación de la 0.3.0: commit `eeca097`.
 - Informes: `docs/0.4.0/` (auditoría, modificaciones, motores, arquitectura, firma y pruebas en la Thor).
