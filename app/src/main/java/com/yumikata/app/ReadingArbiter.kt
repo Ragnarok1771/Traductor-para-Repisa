@@ -161,8 +161,4 @@ object ReadingArbiter {
     private val COMMON_PUNCT =
         (".,!?;:'\"()[]{}<>-–—…·%&/+*=~@#$«»“”‘’" +
             "。、．，！？：；「」『』（）〈〉《》【】・～‥々〇").toHashSet()
-
-    /** Compact snip for arbitration debug lines. */
-    fun snip(s: String): String =
-        if (s.length <= 12) s else "${s.take(7)}…${s.takeLast(4)}"
 }

@@ -35,9 +35,11 @@ object OnlineServiceMutations {
      * participation are baked at construction and both follow the preset,
      * which only a config save can change. Key/model/URL changes alter
      * translation output → cache clear.
+     *
+     * Falso, sin cambiar nada, si la clave no se pudo cifrar.
      */
-    fun saveConfig(context: Context, instance: OnlineServiceInstance, key: String) {
-        OnlineServiceStore.writeKey(instance.id, key)
+    fun saveConfig(context: Context, instance: OnlineServiceInstance, key: String): Boolean {
+        if (!OnlineServiceStore.writeKey(instance.id, key)) return false
         if (OnlineServiceStore.byId(instance.id) == null) {
             OnlineServiceStore.add(instance)
         } else {
@@ -54,6 +56,7 @@ object OnlineServiceMutations {
         // Through the backend just registered, where a new provider, model or
         // the service turned on leaves it without a report.
         ReportedThinkingRefresher.refreshIfNeeded(instance.id)
+        return true
     }
 
     /** Instant add with no config page (Lingva from the picker). */

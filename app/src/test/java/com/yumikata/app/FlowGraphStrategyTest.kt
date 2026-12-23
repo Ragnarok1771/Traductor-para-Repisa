@@ -32,7 +32,6 @@ class FlowGraphStrategyTest {
             screenshotWidthInRegionSpace = screenWidth,
             rtl = rtl,
             spacedScript = lang !in setOf("ja", "zh", "th"),
-            logDecisions = false,
         )
 
     private fun line(text: String, l: Int, t: Int, r: Int, b: Int,

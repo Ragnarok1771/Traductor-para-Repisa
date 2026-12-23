@@ -1,5 +1,26 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.1 — 2026-12-23 (entrega para revisión)
+Corrige los 16 puntos de la auditoría de la 0.4.0.
+
+**Corregido**
+- No se captura nada si las notificaciones de Traductor están apagadas: la app lo dice y no empieza. «Una captura» y el atajo mantenido también muestran ya la notificación mientras trabajan.
+- «Listo sin conexión» exige leer una muestra en los 26 idiomas de origen; en 16 se daba por bueno sin leer nada. Cambiar de lector de texto borra el resultado anterior.
+- Si Android no puede cifrar una clave de servicio en línea, la app avisa, no cierra la pantalla y conserva la clave anterior.
+- El historial deja ver todo lo guardado con «Ver más antiguas»; antes solo mostraba lo último.
+- Los modelos grandes podían cerrar la app con un emoji o con una respuesta cortada a mitad de un carácter.
+- «Cancelar» ya no aparece en una descarga de ML Kit que no se puede cancelar.
+- El aviso de modelo ausente nombra los idiomas en español, no sus códigos.
+
+**Retirado**
+- Seis opciones de depuración sin pantalla y sus grabadores de imagen y texto.
+- Funciones sin uso de traducción, historial y catálogo; dos dependencias, dos textos y los datos de prueba de lo educativo.
+
+**Pruebas y compilación**
+- Pruebas nuevas de Detener, notificaciones apagadas, filtro, idioma automático, muestras de lectura y claves.
+- La versión optimizada puede firmarse con una clave propia guardada fuera del repositorio.
+- versionCode 104.
+
 ## 0.4.0 — 2026-12-23 (entrega para revisión)
 Cambio de desarrollador, auditoría completa y puesta a punto. Detalle en
 `docs/0.4.0/MODIFICACIONES.md`.

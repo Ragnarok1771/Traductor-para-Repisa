@@ -32,35 +32,12 @@ import kotlinx.coroutines.withContext
  */
 class OcrManager private constructor() {
 
-    /** Debug-only: when true, the grouping kernel logs every candidate line's
-     *  MERGE/SPLIT decision to logcat under tag "DetectionLog". Pushed from
-     *  [PlayTranslateApplication] on start and from the SettingsRenderer toggle. */
-    @Volatile var debugLogGroupingEnabled: Boolean = false
-
-    /** Debug override for the producer angle noise gate (degrees); null = the
-     *  compiled [com.yumikata.app.ocr.core.OcrBox.ANGLE_NOISE_GATE_DEG].
-     *  The threshold-drop program's per-stage device validation forces the
-     *  target gate here, so the final drop only changes a default over
-     *  already-exercised code. */
-    @Volatile var debugAngleGateDeg: Float? = null
-
     /**
      * Pushed from [PlayTranslateApplication] on start and from the Capture and overlay screen's toggle;
      * read per recognise() call, so a toggle takes effect on the next OCR pass. Applied only to Japanese
      * sources at the call sites — the filter's script test is kana-based.
      */
     @Volatile var filterFuriganaEnabled: Boolean = true
-
-    /** Mirrors [debugLogGroupingEnabled]'s wiring (boot + settings toggle).
-     *  The setter injects/clears the AngleProbe sink — `ocr.core` cannot read
-     *  Prefs itself, so the app layer owns the gate (same injection pattern as
-     *  `OcrModelManager.appContext`). */
-    var debugAngleProbeEnabled: Boolean = false
-        set(value) {
-            field = value
-            com.yumikata.app.ocr.core.OrientedBoxGeometry.probeSink =
-                if (value) { msg -> android.util.Log.d("AngleProbe", msg) } else null
-        }
 
     /** Pushed from [com.yumikata.app.PlayTranslateApplication] on start and from the
      *  "Use MangaOCR" settings toggle. Gates the optional manga-ocr refinement
@@ -291,12 +268,9 @@ class OcrManager private constructor() {
             screenshotWidth = screenshotWidth,
             recipe = recipe,
             darkBackgroundProvider = { sampleIsDarkBackground(bitmap) },
-            logGrouping = debugLogGroupingEnabled,
             refineWithMangaOcr = shouldRefineMangaOcr(source),
             regionPreFilter = regionPreFilter,
             documentLayoutBias = documentLayoutBias,
-            angleNoiseGateDeg = debugAngleGateDeg
-                ?: com.yumikata.app.ocr.core.OcrBox.ANGLE_NOISE_GATE_DEG,
             filterRuby = filterFuriganaEnabled && source == SourceLangId.JA,
         ) ?: return null
 

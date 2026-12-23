@@ -222,7 +222,6 @@ object ScanlineReconciler {
         groups: List<OcrManager.OcrGroup>,
         boxes: List<TextBox>,
         sourceLang: String? = null,
-        debugSink: ((String) -> Unit)? = null,
     ): Verdicts {
         val groupClaimed = BooleanArray(groups.size)
         val boxGroup = arrayOfNulls<Int>(boxes.size)
@@ -331,11 +330,6 @@ object ScanlineReconciler {
                             ),
                             ReadingArbiter.Reading(g.text, chMin, chMean),
                             sourceLang,
-                        )
-                        debugSink?.invoke(
-                            "arb inc=«${ReadingArbiter.snip(box.sourceText)}»" +
-                                "(${box.sourceConfMin}/${box.sourceConfMean}) " +
-                                "ch=«${ReadingArbiter.snip(g.text)}»($chMin/$chMean) → $pref"
                         )
                         pref == ReadingArbiter.Preference.CHALLENGER
                     }

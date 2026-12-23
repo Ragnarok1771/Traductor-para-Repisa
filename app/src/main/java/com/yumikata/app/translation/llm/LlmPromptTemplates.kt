@@ -110,16 +110,10 @@ object LlmPromptTemplates {
     const val TOKEN_STRINGS = "{strings}"
 
     /** What the text is translated in view of, or "" when there is none or
-     *  the consumer is on-device ([onlineContext]). Two blocks, each
-     *  self-contained and ENDING IN "\n\n", so the default template renders
-     *  byte-identical to the pre-context prompt whenever both are absent:
-     *
-     *  - the recent source→translation pairs ([contextProvider]), while the
-     *    user's switch is on;
-     *  - the screen text a sentence was cut from
-     *    ([com.yumikata.app.translation.SentenceScreenText]), whatever the
-     *    switch says, on a call for that one sentence. A batch has none: a
-     *    capture's groups already travel together.
+     *  the consumer is on-device ([onlineContext]): the recent
+     *  source→translation pairs ([contextProvider]), while the user's switch
+     *  is on. Self-contained and ENDING IN "\n\n", so the default template
+     *  renders byte-identical to the pre-context prompt when it is absent.
      *
      *  **ONLINE ONLY — a latency invariant, not a preference.** The block lands
      *  in the USER turn, and the user turn is re-prefilled on every call:
@@ -136,10 +130,6 @@ object LlmPromptTemplates {
      *  is on, so it can neither silently inherit a cost it cannot afford nor
      *  silently lose the context it should have. */
     const val TOKEN_CONTEXT = "{context}"
-
-    private const val SCREEN_TEXT_HEADER =
-        "The text to translate appears on screen within the following text, " +
-            "which is for context only:\n"
 
     /** Advisory threshold — a template this long risks slowing (or
      *  overflowing the context of) the on-device models at prefill. */
@@ -215,26 +205,21 @@ object LlmPromptTemplates {
     @Volatile
     var overrideProvider: (PromptKind) -> String? = { null }
 
-    /** Composition-root hook for the recent-lines half of `{context}`
+    /** Composition-root hook for `{context}`
      *  (recent source→translation pairs), same static-seam rationale as
      *  [overrideProvider]. Reached ONLY through [onlineContext] — i.e. from
      *  the online backends; the on-device paths never call it at all (see
      *  [TOKEN_CONTEXT]). Re-read on every such call, from cloud-backend IO
      *  threads — implementations must be thread-safe. Must return "" (never
-     *  null) when nothing qualifies, and a "\n\n"-terminated block otherwise.
-     *
-     *  `screenText` is the screen text the same call carries, or null: a
-     *  recent line that text already holds is left out of the block, so the
-     *  screen is not sent twice and the block's few lines go to what came
-     *  before this screen. */
+     *  null) when nothing qualifies, and a "\n\n"-terminated block otherwise. */
     @Volatile
-    var contextProvider: (source: String, target: String, screenText: String?) -> String =
-        { _, _, _ -> "" }
+    var contextProvider: (source: String, target: String) -> String =
+        { _, _ -> "" }
 
     @VisibleForTesting
     fun resetOverrides() {
         overrideProvider = { null }
-        contextProvider = { _, _, _ -> "" }
+        contextProvider = { _, _ -> "" }
     }
 
     /** The raw template for [kind] — the user's override if saved, else the
@@ -251,21 +236,18 @@ object LlmPromptTemplates {
      *  resolves through [onlineContext] when [includeContext] is true and to
      *  "" otherwise; [includeContext] is un-defaulted on purpose (see
      *  [TOKEN_CONTEXT]) — the caller is the only thing that knows whether it can
-     *  afford the prefill. [screenText] is the screen text [text] was cut
-     *  from, where it was cut from one; it rides only an online call, as the
-     *  rest of `{context}` does. */
+     *  afford the prefill. */
     fun translationUserMessage(
         text: String,
         source: String,
         target: String,
         includeContext: Boolean,
-        screenText: String? = null,
     ): String =
         substitute(
             effectiveTemplate(PromptKind.TRANSLATION),
             languageValues(source, target) + mapOf(
                 TOKEN_TEXT to text,
-                TOKEN_CONTEXT to contextBlock(source, target, includeContext, screenText),
+                TOKEN_CONTEXT to contextBlock(source, target, includeContext),
             ),
         )
 
@@ -287,27 +269,10 @@ object LlmPromptTemplates {
         source: String,
         target: String,
         includeContext: Boolean,
-        screenText: String? = null,
-    ): String = if (includeContext) onlineContext(source, target, screenText) else ""
+    ): String = if (includeContext) onlineContext(source, target) else ""
 
-    /**
-     * The whole `{context}` value of an online call: the recent lines (the
-     * user's switch; [contextProvider]), then the screen text the call's one
-     * sentence was cut from ([screenText], no switch). In that order, so the
-     * text nearest the sentence stands nearest the instruction. "" when there
-     * is neither, and each block ends in a blank line, which keeps
-     * [TOKEN_CONTEXT]'s contract for both.
-
-     */
-    fun onlineContext(source: String, target: String, screenText: String? = null): String =
-        contextProvider(source, target, screenText) + screenTextBlock(screenText)
-
-    /** The on-screen half of `{context}`. The sentence to translate is part
-     *  of [screenText], so the heading says what the rest is for. Fixed
-     *  wording, as the recent lines' heading is: only the prompt around the
-     *  token is the user's to edit. */
-    private fun screenTextBlock(screenText: String?): String =
-        if (screenText.isNullOrBlank()) "" else "$SCREEN_TEXT_HEADER$screenText\n\n"
+    /** The whole `{context}` value of an online call: the recent lines, or "". */
+    fun onlineContext(source: String, target: String): String = contextProvider(source, target)
 
     /**
      * The cloud batch system message: editable persona + fixed contract.

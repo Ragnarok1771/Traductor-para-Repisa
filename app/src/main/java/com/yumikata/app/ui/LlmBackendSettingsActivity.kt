@@ -476,10 +476,12 @@ class LlmBackendSettingsActivity : AppCompatActivity() {
                     // 5xx, a custom endpoint without /models) so we let
                     // the user proceed; the next translate call surfaces
                     // any real issue.
-                    OnlineServiceMutations.saveConfig(
-                        this@LlmBackendSettingsActivity, pageInstance, key,
-                    )
-                    finish()
+                    if (OnlineServiceMutations.saveConfig(this@LlmBackendSettingsActivity, pageInstance, key)) {
+                        finish()
+                    } else {
+                        setLoading(false)
+                        toast(getString(R.string.error_key_not_saved))
+                    }
                 }
             }
         }

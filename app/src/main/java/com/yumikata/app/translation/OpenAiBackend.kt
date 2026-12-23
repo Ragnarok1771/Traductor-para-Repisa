@@ -142,7 +142,7 @@ class OpenAiBackend(
      *  return null/no-op and the registry's skip check never fires. */
     private val cooldownState: CooldownState? = null,
     private val client: OkHttpClient = defaultClient(),
-) : TranslationBackend, BatchTranslator, ScreenTextTranslator, ModelLister, KeyValidator,
+) : TranslationBackend, BatchTranslator, ModelLister, KeyValidator,
     Cooldownable, ThinkingReporter {
 
     override val requiresInternet: Boolean = true
@@ -249,19 +249,11 @@ class OpenAiBackend(
 
     override fun isSetUpFor(source: String, target: String): Boolean = credential() != null
 
-    override suspend fun translate(text: String, source: String, target: String): String =
-        translateText(text, source, target, screenText = null)
-
-    /** [ScreenTextTranslator]: [text] in view of the screen text it was cut
-     *  from, which joins the recent lines in the prompt's `{context}`. */
-    override suspend fun translate(text: String, source: String, target: String, screenText: String): String =
-        translateText(text, source, target, screenText)
-
-    private suspend fun translateText(text: String, source: String, target: String, screenText: String?): String {
+    override suspend fun translate(text: String, source: String, target: String): String {
         val system = QwenChatTemplate.systemPrompt(source, target)
         // Online backend: {context} is affordable here (server-side prefill)
         // and is gated off for the on-device tiers. See TOKEN_CONTEXT.
-        val user = QwenChatTemplate.userMessage(text, source, target, includeContext = true, screenText = screenText)
+        val user = QwenChatTemplate.userMessage(text, source, target, includeContext = true)
         return cleanLlmOutput(exchange(system, user, textCall))
     }
 

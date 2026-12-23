@@ -655,23 +655,6 @@ class TypewriterGateTest {
         assertEquals(0, out.held)
     }
 
-    @Test
-    fun releasedHold_appearsOnceInProbeSnapshot() {
-        val gate = TypewriterGate()
-        gate.fars(listOf(far("こんにち")), 0, 200)
-        gate.fars(listOf(far("こんにちは、旅の")), 1000, 1200) // grow-open
-        assertEquals(1, gate.quietProbeSnapshot().count { !it.released })
-        // Agreement release: the snapshot's entry is flagged released so
-        // the probe can run the final endpoint comparison.
-        gate.fars(listOf(far("こんにちは、旅の")), 1500, 1700)
-        val snap = gate.quietProbeSnapshot()
-        assertEquals(1, snap.size)
-        assertTrue(snap[0].released)
-        // Next batch: gone.
-        gate.fars(emptyList(), 2000, 2200)
-        assertTrue(gate.quietProbeSnapshot().isEmpty())
-    }
-
     // ── Contained split pieces and release ordering ───────────────────────
 
     @Test

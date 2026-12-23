@@ -492,30 +492,6 @@ fun classifyOcrResults(
                 LayoutAnalyzer.blockContinuesBelow(boxRect, boxLineCount, ocrFullRect, rtl)
             val matched = wholeBoxMatched || lastLineMatched || belowLineMatched
             if (matched && !overlapMatched) staledByAdjacency = true
-            if (OcrManager.instance.debugLogGroupingEnabled) {
-                val decision = LayoutAnalyzer.groupDecision(
-                    boxRect, ocrFullRect, orient,
-                    mode = LayoutAnalyzer.GroupingMode.CROSS_FRAME_SAME_REGION,
-                    aLineCount = aLn,
-                    bLineCount = bLn,
-                    rtl = rtl,
-                )
-                val verdict = when {
-                    noted && !matched && decision is LayoutAnalyzer.GroupDecision.Grouped -> "SKIP-note"
-                    lastLineMatched -> "MATCH-lastline"
-                    belowLineMatched -> "MATCH-belowline"
-                    matched -> "MATCH"
-                    else -> "MISS"
-                }
-                val boxSnippet = boxes[boxIdx].sourceText.take(24).replace('\n', ' ')
-                val ocrSnippet = ocrText.take(24).replace('\n', ' ')
-                android.util.Log.d(
-                    "DetectionLog",
-                    "[xf:${orient.name[0]}] $verdict box[$boxIdx]=${LayoutAnalyzer.rectStr(boxRect)} " +
-                        "\"$boxSnippet\" ocr[$ocrIdx]=${LayoutAnalyzer.rectStr(ocrFullRect)} " +
-                        "\"$ocrSnippet\" :: ${decision.reason}"
-                )
-            }
             if (matched) {
                 nearExisting = true
                 staleOverlayIndices.add(boxIdx)

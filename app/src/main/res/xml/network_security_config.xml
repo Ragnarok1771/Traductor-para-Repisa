@@ -1,20 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Cleartext (HTTP) is permitted app-wide. Yumikata's own services
-    (DeepL, Gemini, OpenAI, the language-pack CDN) are all HTTPS, but the
-    OpenAI online backend exposes a user-settable base URL (the ADVANCED
-    settings section) that can point at an arbitrary OpenAI-compatible
-    endpoint — including self-hosted servers (LM Studio / Ollama /
-    llama.cpp) reachable only over plain HTTP on a LAN address. Android's
-    network-security-config can only whitelist literal hosts, not IP
-    ranges, so per-host exceptions can't cover user-supplied LAN IPs;
-    permitting cleartext globally is the only way to support them.
-
-    Tradeoff: a user who enters an http:// URL sends their API key in
-    cleartext to that host. The settings validator
-    (LlmBackendSettingsActivity.validateBaseUrl) still requires a
-    well-formed http/https URL, and the field defaults to the canonical
-    HTTPS OpenAI endpoint.
+    HTTP se permite aquí porque Android no admite rangos de IP en este archivo
+    y un servidor propio de la red local (LM Studio, Ollama, llama.cpp) suele
+    responder solo por HTTP. Quien limita de verdad es
+    net/CustomEndpointPolicy.kt: HTTP solo hacia la propia consola o la red
+    local; hacia Internet, siempre HTTPS. Se aplica al guardar la dirección y
+    otra vez en cada petición (PtHttp).
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />

@@ -38,7 +38,7 @@ private const val TAG = "TranslationLogRecorder"
  * [contextBlockFor] and [recentSourceLinesFor] are the cross-thread reads
  * and are safe via the ring's snapshot semantics and live pref reads. Every entry point
  * swallows its own failures — a recorder bug must never reach a capture
- * loop (the LogTraceRecorder contract).
+ * loop.
  *
  * Two different lifetimes, on purpose — don't "unify" them:
  *  - [sessionId] is a row-grouping LABEL, re-minted at construction, on
@@ -69,18 +69,6 @@ class TranslationLogRecorder(
         ): Long
 
         suspend fun update(rowId: Long, sourceText: String, translation: String?, normKey: String)
-
-        suspend fun attachByKey(
-            normKey: String, translation: String,
-            sourceLang: String, sourceLangId: SourceLangId, targetLang: String, backendDisplayName: String?,
-        ): Int
-
-        suspend fun attachById(rowId: Long, translation: String, backendDisplayName: String?)
-
-        suspend fun attachCaptureTranslation(
-            sessionId: String, normKey: String, translation: String,
-            sourceLang: String, targetLang: String, backendDisplayName: String?,
-        ): TranslationHistoryStore.CaptureAttachOutcome
     }
 
     private class StoreSink(private val ctx: Context) : HistorySink {
@@ -95,24 +83,6 @@ class TranslationLogRecorder(
 
         override suspend fun update(rowId: Long, sourceText: String, translation: String?, normKey: String) =
             TranslationHistoryStore.update(ctx, rowId, sourceText, translation, normKey)
-
-        override suspend fun attachByKey(
-            normKey: String, translation: String,
-            sourceLang: String, sourceLangId: SourceLangId, targetLang: String, backendDisplayName: String?,
-        ): Int = TranslationHistoryStore.attachTranslationByKey(
-            ctx, normKey, translation, sourceLang, sourceLangId, targetLang, backendDisplayName,
-        )
-
-        override suspend fun attachById(rowId: Long, translation: String, backendDisplayName: String?) =
-            TranslationHistoryStore.attachTranslationById(ctx, rowId, translation, backendDisplayName)
-
-        override suspend fun attachCaptureTranslation(
-            sessionId: String, normKey: String, translation: String,
-            sourceLang: String, targetLang: String, backendDisplayName: String?,
-        ): TranslationHistoryStore.CaptureAttachOutcome =
-            TranslationHistoryStore.attachCaptureTranslation(
-                ctx, sessionId, normKey, translation, sourceLang, targetLang, backendDisplayName,
-            )
     }
 
     private val prefs = Prefs(appContext)
@@ -206,10 +176,7 @@ class TranslationLogRecorder(
     /**
      * Record one OCR group of a capture episode. Deliberately bypasses the
      * shared gate: no [rowIds] tracking, no cross-feature dedupe, no seeding
-     * of the auto stream's seen state. A capture normally carries its
-     * complete translation; a DEFERRED capture (translation section hidden)
-     * records `translation = null` and attaches later via
-     * [onCaptureTranslated] — by key at the store, never through [rowIds].
+     * of the auto stream's seen state.
      * [captureImage] is saved once per token, on the first appended row,
      * only when the user opted into [Prefs.captureImageHistoryEnabled] — so
      * a no-text capture never stores an image. Main only.
@@ -254,17 +221,11 @@ class TranslationLogRecorder(
     }
 
     /** The recent-lines block for [LlmPromptTemplates.contextProvider].
-     *  Called from translation-backend threads — thread-safe. [screenText]
-     *  is the screen text the same call carries, or null: a recent line it
-     *  already holds is left out ([ContextRing.block]), compared as the
-     *  lines' own keys are ([LogWriteGate.normalizedKey]). */
-    fun contextBlockFor(sourceLang: String, targetLang: String, screenText: String? = null): String {
+     *  Called from translation-backend threads — thread-safe. */
+    fun contextBlockFor(sourceLang: String, targetLang: String): String {
         return try {
             if (!prefs.llmContextEnabled) ""
-            else ring.block(
-                sourceLang, targetLang, System.currentTimeMillis(),
-                onScreenKey = screenText?.let { LogWriteGate.normalizedKey(it, sourceLang) },
-            )
+            else ring.block(sourceLang, targetLang, System.currentTimeMillis())
         } catch (e: Exception) {
             Log.w(TAG, "contextBlockFor failed: ${e.message}")
             ""
@@ -275,8 +236,8 @@ class TranslationLogRecorder(
      *  ([ContextRing.sourceLines]), for the service that sends context as
      *  plain text of the source language
      *  ([com.yumikata.app.translation.DeepLBackend]). The same switch, the
-     *  same ring, the same skip of what [screenText] holds; empty where
-     *  [contextBlockFor] is "". Thread-safe, as that is. */
+     *  same ring, minus what [screenText] already holds (compared by
+     *  [LogWriteGate.normalizedKey]); empty where [contextBlockFor] is "". Thread-safe, as that is. */
     fun recentSourceLinesFor(sourceLang: String, targetLang: String, screenText: String? = null): List<String> {
         return try {
             if (!prefs.llmContextEnabled) emptyList()

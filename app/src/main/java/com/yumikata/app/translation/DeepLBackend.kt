@@ -93,7 +93,7 @@ class DeepLBackend(
      *  call; must be thread-safe and must not throw. */
     private val recentLinesProvider: (source: String, target: String, screenText: String?) -> List<String> =
         { _, _, _ -> emptyList() },
-) : TranslationBackend, QuotaAware, BatchTranslator, ScreenTextTranslator, Cooldownable {
+) : TranslationBackend, QuotaAware, BatchTranslator, Cooldownable {
 
     override val requiresInternet: Boolean = true
     override val isDegradedFallback: Boolean = false
@@ -200,19 +200,11 @@ class DeepLBackend(
             // request; returning false lets the waterfall fall back cleanly.
             source != "th" && target != "th"
 
-    override suspend fun translate(text: String, source: String, target: String): String =
-        translateOne(text, source, target, screenText = null)
-
-    /** [ScreenTextTranslator]: [text] in view of the screen text it was cut
-     *  from, which goes in the request's `context` and is not translated. */
-    override suspend fun translate(text: String, source: String, target: String, screenText: String): String =
-        translateOne(text, source, target, screenText)
-
-    private suspend fun translateOne(text: String, source: String, target: String, screenText: String?): String {
+    override suspend fun translate(text: String, source: String, target: String): String {
         // Single-text path now delegates to the same request helper as
         // the batch path — keeps the body shape identical and avoids
         // drift between the two.
-        val out = postTranslate(listOf(text), source, target, screenText)
+        val out = postTranslate(listOf(text), source, target, screen = null)
         return out.firstOrNull() ?: throw StructuralFailureException(
             "No translation in DeepL response", BackendFailure.BAD_RESPONSE,
         )
@@ -342,8 +334,8 @@ class DeepLBackend(
     /**
      * A request's `context`, or null when there is nothing to send: the
      * recent lines ([recentLinesProvider], the user's switch), then
-     * [screen], the screen text the call's texts stand on (the text one
-     * sentence was cut from, or a batch's own texts), one line under the
+     * [screen], the screen text the call's texts stand on (a batch's own
+     * texts), one line under the
      * other, oldest first, so the text nearest the call's stands last.
      * Plain text and nothing else: the field is read as part of the
      * document, and a heading or an arrow would be read as that too.

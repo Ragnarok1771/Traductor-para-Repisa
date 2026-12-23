@@ -98,6 +98,17 @@ class PrefsSecretMigrationTest {
         assertTrue(sp().getBoolean(marker, false))
     }
 
+    @Test fun `a key that cannot be encrypted is reported and the old one stays`() {
+        val codec = FakeCodec()
+        val prefs = Prefs(ctx, codec)
+        assertTrue(prefs.writeInstanceSecret(openai, "sk-OLD"))
+
+        codec.encryptWorks = false
+        assertFalse(prefs.writeInstanceSecret(openai, "sk-NEW"))
+
+        assertEquals("sk-OLD", prefs.readInstanceSecret(openai))
+    }
+
     @Test fun `migration runs exactly once and never double-encrypts`() {
         seedPlaintext(gemini to "AIzaPLAIN")
 

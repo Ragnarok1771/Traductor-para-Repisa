@@ -201,8 +201,6 @@ internal class LiveCycleEngine(
 
     private suspend fun awaitCycleReason() {
         val signal = source()?.deliverySignal ?: return
-        val debug = Prefs(service).debugLiveMode
-        var parkedAtMs = 0L
         while (!forceNextCycle && !service.livePausedOn(displayId) &&
             signal.seqNow() <= signal.lastServedSeq
         ) {
@@ -213,24 +211,11 @@ internal class LiveCycleEngine(
                 forceNextCycle = true
                 break
             }
-            if (parkedAtMs == 0L) {
-                parkedAtMs = SystemClock.uptimeMillis()
-                if (debug) DetectionLog.log("D$displayId gate: parked at seq=${signal.seqNow()}")
-            }
             if (remainingMs != null) {
                 withTimeoutOrNull(remainingMs) { signal.awaitSeqAfter(signal.lastServedSeq) }
             } else {
                 signal.awaitSeqAfter(signal.lastServedSeq)
             }
-        }
-        if (parkedAtMs != 0L && debug) {
-            val why = when {
-                forceNextCycle -> "forced"
-                service.livePausedOn(displayId) -> "paused"
-                else -> "delivery seq=${signal.seqNow()}"
-            }
-            val ms = SystemClock.uptimeMillis() - parkedAtMs
-            DetectionLog.log("D$displayId gate: wake after ${ms}ms ($why)")
         }
     }
 }

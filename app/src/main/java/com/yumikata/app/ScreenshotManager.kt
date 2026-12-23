@@ -92,67 +92,6 @@ class ScreenshotManager(private val a11y: PlayTranslateAccessibilityService) : L
         pacing.poke(displayId, System.currentTimeMillis(), windowMs)
     }
 
-    // ── Capture diagnostics ──────────────────────────────────────────────
-    //
-    // Ported from MediaProjectionController's served/failed counters (the
-    // "a capture layer that fails silently costs days" lesson, 2026-07-10):
-    // individual failures already log inline, but a PERSISTENTLY failing
-    // takeScreenshot needs a trend line in a log export, not scattered
-    // one-off lines. Counts are per REQUEST, not per attempt — requestClean's
-    // internal retry is one request; the counters describe what consumers
-    // experienced. All counting sites run on the main-dispatched capture
-    // coroutines; @Volatile mirrors the MP counters for read visibility.
-
-    @Volatile private var cleanServedCount = 0L
-    @Volatile private var rawServedCount = 0L
-    @Volatile private var cleanFailedCount = 0L
-    @Volatile private var rawFailedCount = 0L
-    @Volatile private var lastFailReason = ""
-    private var summaryLastEmitMs = 0L
-    private var summaryLastTotal = 0L
-
-    /** Cadence of the counter summary — matches the MP stream summary. */
-    private val SUMMARY_INTERVAL_MS = 5_000L
-
-    private fun noteOutcome(clean: Boolean, served: Boolean) {
-        if (served) {
-            if (clean) cleanServedCount++ else rawServedCount++
-        } else {
-            if (clean) cleanFailedCount++ else rawFailedCount++
-        }
-        maybeEmitSummary()
-    }
-
-    /** Rate-limited counter summary, emitted from capture completions — a
-     *  pull source that isn't being asked to capture has nothing to report,
-     *  so there is no timer and no heartbeat (unlike the MP stream, where
-     *  silence itself is a signal). The window rolls even while
-     *  debugLiveMode is off so enabling it mid-session shows recent rates,
-     *  not a session-length backlog. Same line shape as the MP summary for
-     *  log tooling. */
-    private fun maybeEmitSummary() {
-        val now = System.currentTimeMillis()
-        if (summaryLastEmitMs == 0L) {
-            summaryLastEmitMs = now
-            return
-        }
-        if (now - summaryLastEmitMs < SUMMARY_INTERVAL_MS) return
-        val total = cleanServedCount + rawServedCount + cleanFailedCount + rawFailedCount
-        val delta = total - summaryLastTotal
-        val windowSecs = (now - summaryLastEmitMs) / 1000
-        summaryLastEmitMs = now
-        summaryLastTotal = total
-        if (!Prefs(a11y).debugLiveMode) return
-        val failed = cleanFailedCount + rawFailedCount
-        val failSuffix =
-            if (failed > 0) " failed=$rawFailedCount/$cleanFailedCount last=\"$lastFailReason\""
-            else ""
-        DetectionLog.log(
-            "A11y capture: +$delta captures/${windowSecs}s " +
-                "(rawServed=$rawServedCount cleanServed=$cleanServedCount$failSuffix)"
-        )
-    }
-
     /** Human-readable reason for a takeScreenshot [errorCode] — the API-30
      *  platform codes, by literal so no SDK constant dependency. */
     private fun failReason(errorCode: Int): String = when (errorCode) {
@@ -226,7 +165,6 @@ class ScreenshotManager(private val a11y: PlayTranslateAccessibilityService) : L
                 bitmap = retry
                 if (retry == null) DetectionLog.log("Clean capture retry also failed")
             }
-            noteOutcome(clean = true, served = bitmap != null)
             bitmap?.let { stamp(it, displayId, ownOverlaysBlanked = true, maskOwnWindows = maskOwnWindows) }
         } finally {
             // Belt-and-suspenders: the takeScreenshot callback can fail to
@@ -267,7 +205,6 @@ class ScreenshotManager(private val a11y: PlayTranslateAccessibilityService) : L
         awaitScreenshotInterval()
         val bitmap = doTakeScreenshot(displayId, onCaptured)
         if (bitmap == null) DetectionLog.log("Raw capture failed")
-        noteOutcome(clean = false, served = bitmap != null)
         bitmap?.let { stamp(it, displayId, ownOverlaysBlanked = false, maskOwnWindows = maskOwnWindows) }
     }
 
@@ -356,7 +293,6 @@ class ScreenshotManager(private val a11y: PlayTranslateAccessibilityService) : L
                             a11y.restoreAfterCapture(state)
                         }
                     }
-                    noteOutcome(clean = true, served = bitmap != null)
                     if (bitmap != null) {
                         DetectionLog.log("Loop[$displayId]: clean frame captured (${bitmap.width}x${bitmap.height})")
                         onCleanFrame(stamp(bitmap, displayId, ownOverlaysBlanked = true, maskOwnWindows = true))
@@ -368,7 +304,6 @@ class ScreenshotManager(private val a11y: PlayTranslateAccessibilityService) : L
                         awaitScreenshotInterval()
                         doTakeScreenshot(displayId)
                     }
-                    noteOutcome(clean = false, served = bitmap != null)
                     if (bitmap != null) {
                         onRawFrame(stamp(bitmap, displayId, ownOverlaysBlanked = false, maskOwnWindows = true))
                     }
@@ -459,7 +394,6 @@ class ScreenshotManager(private val a11y: PlayTranslateAccessibilityService) : L
             // "timed out (3s)" line also mislabeled onFailure errors as
             // timeouts.
             val reason = call?.failureCode?.let(::failReason) ?: "timeout (3s)"
-            lastFailReason = reason
             DetectionLog.log("Screenshot failed: $reason")
         }
         return bmp

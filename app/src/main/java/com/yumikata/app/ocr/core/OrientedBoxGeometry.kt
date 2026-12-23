@@ -23,11 +23,6 @@ import kotlin.math.hypot
  * [OcrBox.upright]; [OcrBox.isRotated] is definitionally `angleDeg != 0f`.
  * Near-axis quads (all real-world upright text) therefore leave today's
  * geometry byte-identical, at any gate value.
- *
- * ## Probe
- * When [probeSink] is non-null, every quad-bearing [boxFor] call reports its
- * measured pre-policy angle and deciding rung — the population instrument for
- * gate/tolerance tuning. Null (the default) skips even the string build.
  */
 internal object OrientedBoxGeometry {
 
@@ -126,24 +121,21 @@ internal object OrientedBoxGeometry {
     ): OcrBox {
         if (quad == null || quad.size != 4) return OcrBox.upright(aabb)
         val o = fromQuad(quad)
-        val rung: String
         val result: OcrBox
         when {
-            orientation == TextOrientation.VERTICAL -> { rung = "vertical"; result = OcrBox.upright(aabb) }
+            orientation == TextOrientation.VERTICAL -> result = OcrBox.upright(aabb)
             // Degenerate quad / near-square box: there WAS angle evidence but
             // it can't be resolved (no axis, or the axis direction is
             // unreliable) — an UNMEASURED upright, not a measured one, so
             // grouping may place the region by position instead of holding it
             // apart from slanted neighbors by a meaningless angle distance.
             o == null -> {
-                rung = "degenerate"
                 result = OcrBox.upright(aabb).copy(angleUnmeasured = true)
             }
             o.longSide < o.shortSide * MIN_AXIS_ASPECT -> {
-                rung = "near-square"
                 result = OcrBox.upright(aabb).copy(angleUnmeasured = true)
             }
-            abs(o.angleDeg) <= minSlantDeg -> { rung = "snap"; result = OcrBox.upright(aabb) }
+            abs(o.angleDeg) <= minSlantDeg -> result = OcrBox.upright(aabb)
             // The second gate term, from the corpus census (2026-08-07, 5891
             // known-upright measurements): angle noise scales INVERSELY with
             // line length — short lines read up to ~10° on straight text while
@@ -165,31 +157,11 @@ internal object OrientedBoxGeometry {
                 // measured/unmeasured output the NORM for mixed-length
                 // slanted text, so silently stamping 0 here would split such
                 // sentences permanently).
-                rung = "excursion"
                 result = OcrBox.upright(aabb).copy(angleUnmeasured = true)
             }
-            abs(o.angleDeg) > maxSlantDeg -> { rung = "band"; result = OcrBox.upright(aabb) }
-            else -> { rung = "rotated"; result = OcrBox(aabb, o.longSide, o.shortSide, o.angleDeg) }
-        }
-        // Population probe: measured pre-policy angle + deciding rung, every
-        // detection with a quad — the instrument that answers gate/tolerance
-        // questions from play-session distributions instead of single screens.
-        // The AABB origin is the cross-cycle join key for per-element jitter.
-        probeSink?.let { sink ->
-            sink(
-                "meas=" + (o?.angleDeg ?: Float.NaN) +
-                    " rung=" + rung +
-                    " aspect=" + (if (o != null) o.longSide / o.shortSide else Float.NaN) +
-                    " min=" + minSlantDeg + " max=" + maxSlantDeg +
-                    " aabb=(" + aabb.left + "," + aabb.top + " " + aabb.width() + "x" + aabb.height() + ")",
-            )
+            abs(o.angleDeg) > maxSlantDeg -> result = OcrBox.upright(aabb)
+            else -> result = OcrBox(aabb, o.longSide, o.shortSide, o.angleDeg)
         }
         return result
     }
-
-    /** Probe output, injected by the app layer (`ocr.core` has no Context/Prefs
-     *  access by design — same injection pattern as `OcrModelManager.appContext`).
-     *  Null = off = zero per-detection cost beyond this read. */
-    @Volatile
-    var probeSink: ((String) -> Unit)? = null
 }

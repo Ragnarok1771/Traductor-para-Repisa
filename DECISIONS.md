@@ -1,5 +1,17 @@
 # DECISIONS — Traductor (antes Yumikata)
 
+## D-039. Sin notificación no hay captura (0.4.1)
+Completa a D-030. Android permite apagar las notificaciones y seguir capturando; Traductor no: se niega a empezar y explica cómo activarlas. Vale para la traducción continua, «Una captura» y el atajo mantenido.
+
+## D-040. El historial se pagina, no se recorta (0.4.1)
+Se guardan hasta 5.000 líneas y solo se veían las últimas. Bajar el límite habría borrado historial ya guardado, así que se añadió «Ver más antiguas».
+
+## D-041. La clave propia, fuera del repositorio (0.4.1)
+Sustituye en parte a D-034. Gradle la lee de `traductor.keystore` y `traductor.keystore.password`; sin ellas firma con la clave de depuración del equipo. El desarrollador no la crea ni la guarda: es del propietario.
+
+## D-042. Las opciones de depuración ocultas se borran (0.4.1)
+Guardaban texto e imágenes del juego en el aparato y no había forma de verlas ni apagarlas desde la app. Quedan los contadores del informe de diagnóstico, sin texto del juego.
+
 ## D-026. Cambio de desarrollador (0.4.0)
 El código de 0.3.0 se conserva intacto en el commit `eeca097`. Lo retirado en 0.4.0 se recupera desde ahí.
 

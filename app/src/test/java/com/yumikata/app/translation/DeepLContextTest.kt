@@ -19,8 +19,7 @@ import org.junit.Test
 
 /**
  * What a DeepL request carries in its `context` field, for each kind of
- * call: one text alone, one sentence cut from a screen
- * ([ScreenTextTranslator]) and a capture's batch, each with and without
+ * call: one text alone and a capture's batch, each with and without
  * recent lines. The lines themselves (which are taken, under which switch)
  * are [com.yumikata.app.translationlog.ContextRingTest]'s and the
  * recorder's; here they are whatever the backend's provider returns.
@@ -28,7 +27,6 @@ import org.junit.Test
 class DeepLContextTest {
 
     private val sentence = "彼は来た。"
-    private val screen = "昨日のこと。彼は来た。"
     private val other = "別の文。"
 
     /** What the provider was asked with, one entry per request. */
@@ -78,18 +76,6 @@ class DeepLContextTest {
         backend(recent = listOf("line one", "line two")).translate(sentence, "ja", "en")
         assertEquals("line one\nline two", sent.single().context())
         assertEquals(listOf(sentence), sent.single().texts())
-    }
-
-    @Test fun `a sentence cut from a screen is sent with that screen, and comes back alone`() = runBlocking {
-        assertEquals("t0", backend().translate(sentence, "ja", "en", screen))
-        assertEquals(screen, sent.single().context())
-        assertEquals("the screen is not a text to translate", listOf(sentence), sent.single().texts())
-    }
-
-    @Test fun `the recent lines come before the screen, and the provider is handed the screen`() = runBlocking {
-        backend(recent = listOf("line one", "line two")).translate(sentence, "ja", "en", screen)
-        assertEquals("line one\nline two\n$screen", sent.single().context())
-        assertEquals(Triple("ja", "en", screen), asked.single())
     }
 
     @Test fun `a batch is sent with its own texts as the context of each`() = runBlocking {

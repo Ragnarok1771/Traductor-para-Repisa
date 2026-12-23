@@ -9,7 +9,6 @@
     <string name="notif_channel_name">Captura de pantalla</string>
     <string name="notif_title"><xliff:g id="app_name" example="Traductor">Traductor</xliff:g> está activo</string>
     <string name="a11y_restricted_settings_addendum">A partir de Android 13, si el interruptor aparece en gris, tócalo una vez y, después, abre la página “Información de la app” de <xliff:g id="app_name" example="Traductor">Traductor</xliff:g>, toca el menú ⋮ y selecciona “Permitir ajustes restringidos”.</string>
-    <string name="settings_title">Ajustes</string>
     <string name="lang_delete_pack">Eliminar paquete de idioma</string>
     <string name="hint_deepl_key">Pega aquí tu clave de API de <xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g></string>
     <string name="note_mlkit_no_internet">⚠ Sin conexión a internet: mostrando la traducción sin conexión (menor calidad).</string>
@@ -19,6 +18,8 @@
     <string name="note_mlkit_account_issue">⚠ Problema con la cuenta del servicio de traducción (facturación o crédito). Mostrando la traducción sin conexión (menor calidad). Revisa el servicio en Ajustes.</string>
     <string name="note_low_memory_fallback">⚠ Memoria insuficiente: mostrando la traducción sin conexión (menor calidad).</string>
     <string name="error_live_mode_unsupported_backend">El modo en vivo no está disponible con el método de captura de pantalla actual.</string>
+    <string name="error_notifications_off">Las notificaciones están apagadas. Sin ellas no verías que la captura sigue activa, así que no se inicia. Actívalas en Ajustes → Privacidad y permisos.</string>
+    <string name="error_key_not_saved">Android no pudo cifrar la clave, así que no se guardó nada. Inténtalo otra vez o reinicia la consola.</string>
     <string name="error_screen_capture_denied">Modo en vivo detenido: se denegó el permiso de captura de pantalla.</string>
     <string name="error_single_app_not_fullscreen">La traducción está en pausa: la app capturada no ocupa toda la pantalla. Se reanudará cuando la app vuelva a estar en pantalla completa.</string>
     <string name="error_capture_blocked_secure">No se puede leer nada. El contenido protegido bloquea la captura de pantalla.</string>
@@ -164,7 +165,6 @@
     <string name="translation_error_timeout"><xliff:g id="service" example="DeepSeek">%1$s</xliff:g>: no responde</string>
     <string name="translation_error_unreachable"><xliff:g id="service" example="Lingva">%1$s</xliff:g>: no se puede conectar</string>
     <string name="hold_translation_failed">No se pudo traducir</string>
-    <string name="btn_save">Guardar</string>
     <string name="btn_cancel">Cancelar</string>
     <string name="btn_clear">Borrar</string>
     <string name="btn_ok">OK</string>

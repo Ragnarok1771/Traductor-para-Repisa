@@ -5,7 +5,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.yumikata.app.Prefs
-import com.yumikata.app.R
 import com.yumikata.app.recursos.Kind
 import com.yumikata.app.recursos.Resource
 import com.yumikata.app.recursos.ResourceManager
@@ -92,7 +91,9 @@ class ResourcesActivity : PageActivity() {
         summary = if (busy.isEmpty()) null
         else (top as LinearLayout).getChildAt(top.childCount - 1) as android.widget.TextView
         if (busy.isNotEmpty()) {
-            button("Cancelar las descargas", primary = false) { busy.forEach(ResourceManager::cancel) }
+            val cancellable = busy.filter(ResourceManager::canCancel)
+            if (cancellable.isEmpty()) note(ML_KIT_RUNNING)
+            else button("Cancelar las descargas", primary = false) { cancellable.forEach(ResourceManager::cancel) }
         } else if (!checking) {
             button("Descargar lo que falta y probar") { prepare() }
             button("Solo probar", primary = false) { check() }
@@ -151,7 +152,7 @@ class ResourcesActivity : PageActivity() {
                 ) { lifecycleScope.launch { ResourceManager.delete(this@ResourcesActivity, r); load() } }
             }
             State.Waiting, State.Checking, is State.Downloading ->
-                confirm("¿Cancelar la descarga?", "Lo ya descargado se conserva para reanudar.", "Cancelar descarga") {
+                if (!ResourceManager.canCancel(r)) toast(ML_KIT_RUNNING) else confirm("¿Cancelar la descarga?", "Lo ya descargado se conserva para reanudar.", "Cancelar descarga") {
                     ResourceManager.cancel(r)
                 }
             State.NotInstalled, is State.Failed ->
@@ -205,6 +206,7 @@ class ResourcesActivity : PageActivity() {
     }
 
     private companion object {
+        const val ML_KIT_RUNNING = "Google termina sola la descarga de ML Kit: no se puede cancelar."
         val GROUPS = listOf(
             Kind.TRANSLATION to "Traducción", Kind.OCR to "Lectura de texto", Kind.ADVANCED to "Traducción avanzada (opcional)",
         )

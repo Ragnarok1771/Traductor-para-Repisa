@@ -9,7 +9,6 @@ import android.os.Bundle
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.diagnostics.CrashHandler
 import android.content.Context
-import android.util.Log
 import com.yumikata.app.translation.GemmaE2BMnnBackend
 import com.yumikata.app.translation.HyMt2Backend
 import com.yumikata.app.translation.BergamotBackend
@@ -55,31 +54,11 @@ class PlayTranslateApplication : Application() {
         // History capture images orphaned by FIFO prune / row deletes /
         // process death mid-copy — reconciled against surviving rows.
         com.yumikata.app.translationlog.HistoryImageStore.sweepAsync(this)
-        // Push the persisted grouping-debug flag into the process-wide
-        // OcrManager singleton before any OCR can run. The SettingsRenderer
-        // toggle also writes this on change, so the in-memory copy stays in
-        // sync with [Prefs.debugLogGrouping] without OcrManager holding a
-        // Context of its own. Gated on BuildConfig.DEBUG so a stale `true`
-        // value carried over from a debug build can't leak OCR text to
-        // logcat in a release upgrade — release builds also hide the Debug
-        // section, so there'd be no way to turn it back off.
         // Production OCR needs an app Context to resolve installed packs (the
         // registry + bridges are Context-free); push it before any capture runs.
         // Selection lives in Prefs; OcrModelManager resolves the chosen engine
         // per recognise() and the bridges own the native sessions.
         com.yumikata.app.ocr.registry.OcrModelManager.appContext = applicationContext
-        if (BuildConfig.DEBUG) {
-            OcrManager.instance.debugLogGroupingEnabled = Prefs(this).debugLogGrouping
-            // The AngleProbe rides the same toggle — one switch turns on all
-            // angle instrumentation (probe + ang= layout lines).
-            OcrManager.instance.debugAngleProbeEnabled = Prefs(this).debugLogGrouping
-            // Slant-gate rollback override survives restarts like the
-            // toggles above (ON = the pre-drop 10° gate).
-            if (Prefs(this).debugAngleGateAtTarget) {
-                OcrManager.instance.debugAngleGateDeg =
-                    com.yumikata.app.ocr.core.OcrBox.ANGLE_LEGACY_GATE_DEG
-            }
-        }
         OcrManager.instance.filterFuriganaEnabled = Prefs(this).filterFurigana
         // Push the "Use MangaOCR" toggle + installed-pack state into the OCR gate
         // (same Context-free reason as above — the refiner can't resolve the pack itself).
@@ -114,9 +93,9 @@ class PlayTranslateApplication : Application() {
         // force-inits the recorder (no context can exist before a first
         // commit anyway); called from backend threads — contextBlockFor is
         // thread-safe and returns "" whenever the feature is off.
-        com.yumikata.app.translation.llm.LlmPromptTemplates.contextProvider = { source, target, screenText ->
+        com.yumikata.app.translation.llm.LlmPromptTemplates.contextProvider = { source, target ->
             CaptureService.instance?.translationLogRecorderIfInitialized
-                ?.contextBlockFor(source, target, screenText) ?: ""
+                ?.contextBlockFor(source, target) ?: ""
         }
         val sharedPrefs = getSharedPreferences("yumikata_prefs", Context.MODE_PRIVATE)
         OnlineServiceStore.init(this)

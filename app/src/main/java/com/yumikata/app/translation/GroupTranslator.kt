@@ -1,7 +1,6 @@
 package com.yumikata.app.translation
 
 import android.content.Context
-import android.util.Log
 import com.yumikata.app.Prefs
 import com.yumikata.app.filter.TextFilter
 import com.yumikata.app.R
@@ -9,7 +8,6 @@ import com.yumikata.app.TranslationCache
 import com.yumikata.app.language.ChineseScriptVariant
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
-import com.yumikata.app.model.TranslationLangContext
 import com.yumikata.app.net.NetworkConnectivity
 import com.yumikata.app.ui.DegradedMessages
 
@@ -31,16 +29,11 @@ data class GroupTranslation(
  *
  * It holds the cache-first batched waterfall ([translateThroughCache]), the
  * cache-write policy, the same-language bypass, the degraded note, the
- * script-variant localization,and the cached fills ([cachedTranslations]).
+ * script-variant localization, and the cached fills ([cachedTranslations]).
  *
  * The cache is thread-safe, so a surface calls from any dispatcher (the
  * service from its Main scope, the tools from Default).
  *
- * A text translated by itself ([translateOnce], a picked service's one text
- * in [translateWith]) is translated in view of the screen text its caller
- * hands in beside it ([SentenceScreenText]), where it has one. This class
- * keeps none: what a sentence was cut from is its caller's to carry. Groups
- * never take one: they are sent together.
  */
 class GroupTranslator(
     private val context: Context,
@@ -102,12 +95,9 @@ class GroupTranslator(
      *  thread the captured value rather than re-reading Prefs, so mid-batch
      *  changes can't create inconsistency between key-derivation and
      *  translator selection. */
-    private fun snapshotTranslationTarget(sourceOverride: SourceLangId? = null): TranslationTarget {
+    private fun snapshotTranslationTarget(): TranslationTarget {
         val prefs = Prefs(context)
-        // [sourceOverride] lets a re-OCR translate in the language that actually
-        // produced the result (its provenance), not the current pref — the user may
-        // have switched source language since. Target/variant still come from prefs.
-        val srcId = sourceOverride ?: prefs.sourceLangId
+        val srcId = prefs.sourceLangId
         return TranslationTarget(
             source = SourceLanguageProfiles[srcId].translationCode,
             target = prefs.targetLang,
@@ -148,35 +138,26 @@ class GroupTranslator(
     private fun cacheKey(text: String, target: TranslationTarget): TranslationCache.Key =
         TranslationCache.Key(text, target.source, target.target)
 
-    /** The cache's entry for [sourceText] under the current pair (with
-     *  [sourceOverride] as the source), localized; null when there is none.
-     *  Hits carry the producing backend's display name so cache-filled boxes
-     *  stay attributable. */
-    fun cachedTranslation(sourceText: String, sourceOverride: SourceLangId? = null): GroupTranslation? =
-        withGlossary(sourceText, glossary()) { cachedTranslation(sourceText, snapshotTranslationTarget(sourceOverride)) }
-
     private inline fun withGlossary(
         text: String, glossary: List<TextFilter.Term>, translated: () -> GroupTranslation?,
     ): GroupTranslation? = glossaryTranslation(text, glossary)
         ?: translated()?.let { it.copy(text = TextFilter.applyGlossary(text, it.text, glossary)) }
 
-    /** Shared by [cachedTranslation], [cachedTranslations]. */
+    /** The cache's entry, with the producing backend's display name; used by [cachedTranslations]. */
     private fun cachedTranslation(sourceText: String, target: TranslationTarget): GroupTranslation? =
         cache[cacheKey(sourceText, target)]?.let { (text, backend) ->
             GroupTranslation(target.localize(text), note = null, backendDisplayName = backend)
         }
 
     /** Each of [groupTexts] translated, in order, cache-first; the misses go
-     *  through the waterfall in one batch. [sourceOverride] replaces the
-     *  saved source language for this call.
+     *  through the waterfall in one batch.
      *
      *  Not cached: a degraded fallback's result and one that stood in for an
      *  on-device LLM out of memory, so the better backend can reclaim them. */
     suspend fun translateGroupsSeparately(
         groupTexts: List<String>,
-        sourceOverride: SourceLangId? = null,
     ): List<GroupTranslation> {
-        val target = snapshotTranslationTarget(sourceOverride)
+        val target = snapshotTranslationTarget()
         if (target.source == target.target) {
             return groupTexts.map { GroupTranslation(target.localize(it), null, null) }
         }
@@ -307,93 +288,11 @@ class GroupTranslator(
             .map { it.copy(text = target.localize(it.text)) }
     }
 
-    /** On-demand translation for a single text string (used by edit overlay,
-     *  drag-sentence, etc.). [screenText] is the screen text [text] was cut
-     *  from ([SentenceScreenText]), which its caller carried here beside it;
-     *  null for a text that was not cut from a screen, or was all of it. */
-    suspend fun translateOnce(text: String, screenText: String? = null): GroupTranslation =
-        translateOnce(text, snapshotTranslationTarget(), screenText)
-
-    /** [translateOnce] under an EXPLICIT pair — the caller's snapshot, not
-     *  the prefs at call time — so a deliberate sentence translated after a
-     *  language change (a deferred reveal, a call that outlived a switch)
-     *  runs, records and displays under the one pair its result claims.
-     *  The script variant still comes from prefs. */
-    suspend fun translateOnce(
-        text: String,
-        sourceLangId: SourceLangId,
-        targetLang: String,
-        screenText: String? = null,
-    ): GroupTranslation =
-        translateOnce(text, snapshotTranslationTarget(sourceLangId).copy(target = targetLang), screenText)
-
-    private suspend fun translateOnce(
-        text: String,
-        target: TranslationTarget,
-        screenText: String?,
-    ): GroupTranslation {
-        val outcome = translate(text, target, screenText)
-        return GroupTranslation(target.localize(outcome.text), outcome.note, outcome.backendDisplayName)
-    }
-
-    /**
-     * Translate [texts] with the one service [id], which the user picked
-     * for a result on show ([TranslationBackendRegistry.translateWith]):
-     * one translation per text, in order, each named as that service's.
-     * Under [langContext], the pair and the Chinese script the result was
-     * made under, not the settings at call time, so the texts come back in
-     * the terms of the result they replace.
-     *
-     * Apart from the waterfall's calls in three ways. The cache is not read
-     * (it would answer with the configured services' translation, the one
-     * being replaced) and not written (the next capture of this text is the
-     * configured services' again: a pick changes no setting). No note is
-     * made and [onDegraded] is not told: the user chose this service, so
-     * its answer is not a fallback. Throws
-     * [ChosenServiceFailedException] when the service did not translate
-     * every text.
-     *
-     * The run can end a cooldown (its answer) or start one (its failure),
-     * which moves who the waterfall would ask first, so the cache's routing
-     * identity is reconciled when it ends, as after any change the user
-     * makes to the services ([reconcileBackendPreference]).
-     *
-     * [screenText] is the screen text the result's one text was cut from
-     * ([com.yumikata.app.model.TranslationResult.screenText]); the picked
-     * service then gets what the configured ones got. Only a result of one
-     * text has one, and only one text is translated within it
-     * ([TranslationBackendRegistry.translateWith]): a capture's groups are
-     * sent together.
-     */
-    suspend fun translateWith(
-        id: BackendId,
-        texts: List<String>,
-        langContext: TranslationLangContext,
-        screenText: String? = null,
-    ): List<GroupTranslation> {
-        val target = TranslationTarget(
-            source = SourceLanguageProfiles[langContext.sourceLangId].translationCode,
-            target = langContext.targetLang,
-            chineseVariant = langContext.chineseVariant,
-            sourceIsTraditional = langContext.sourceLangId == SourceLangId.ZH_HANT,
-            sourceId = langContext.sourceLangId,
-        )
-        try {
-            return TranslationBackendRegistry.translateWith(
-                id, texts, target.source, target.target, screenText?.also(::logScreenText),
-            ).map {
-                GroupTranslation(target.localize(it.text), note = null, backendDisplayName = it.backend.displayName)
-            }
-        } finally {
-            reconcileBackendPreference()
-        }
-    }
-
     /** Internal translation outcome. Carries the user-visible (text, note)
      *  pair plus the [WaterfallResult.displacedLlmId] cache-skip signal and
      *  the per-call [kind] used to aggregate degradation state across the
      *  groups in a batch. Internal to this class — the public methods
-     *  ([translateOnce], [translateGroupsSeparately]) flatten back to
+     *  ([translateGroupsSeparately]) flatten back to
      *  [GroupTranslation] so callers outside the cache layer don't grow a
      *  dependency on the registry's displacement type. */
     private data class TranslateOutcome(
@@ -404,65 +303,9 @@ class GroupTranslator(
     )
 
     /**
-     * Run the translation waterfall and synthesise an inline note when
-     * the chosen backend is the degraded fallback.
-     *
-     * The waterfall itself lives in [TranslationBackendRegistry.translate]
-     * so it is testable on the JVM without dragging a service in. This
-     * method is the single choke point that:
-     *   - reconciles the cache's preferred-backend identity (mid-batch
-     *     pref changes pick up here without a per-caller round trip),
-     *   - turns the [WaterfallResult] into the (text, note) tuple consumed
-     *     by callers,
-     *   - and propagates [kotlinx.coroutines.CancellationException] so a
-     *     cancelled capture reaches its terminal Cancelled state instead of
-     *     stuck-in-flight.
-     *
-     * Note discipline: a non-null note is the "don't cache" signal in
-     * [translateGroupsSeparately] — online backends can then reclaim the
-     * cache slot on recovery.
-     */
-    private suspend fun translate(
-        text: String,
-        target: TranslationTarget,
-        screenText: String? = null,
-    ): TranslateOutcome {
-        // OCR-only bypass: when source and target language are the same, skip
-        // translation entirely. This is the universal choke point — every
-        // single-text translation path (translateOnce callers: edit overlay,
-        // drag-sentence, sentence tab) flows through here. The earlier
-        // bypass in translateGroupsSeparately is a redundant early-return
-        // for the group/cache path.
-        if (target.source == target.target) {
-            return TranslateOutcome(text, null, null, null)
-        }
-
-        reconcileCache(target)
-        // One text by itself: in view of the screen its caller says it was
-        // cut from. After the bypass above, which sends nothing.
-        val result = TranslationBackendRegistry.translate(
-            text, target.source, target.target, screenText?.also(::logScreenText),
-        )
-        return result.toOutcome(target.source, target.target)
-    }
-
-    /** The one sign on a device that a call was handed a screen text: its
-     *  length, never the text. */
-    private fun logScreenText(screenText: String) {
-        Log.d(TAG, "one text with ${screenText.length} chars of screen text")
-    }
-
-    /**
-     * Batched counterpart to [translate]. The fan-out used to live in
-     * [translateGroupsSeparately] as N parallel single-text [translate]
-     * calls; the batch waterfall in [TranslationBackendRegistry.translateBatch]
-     * replaces that fan-out with one HTTP request per backend pass
-     * where the backend implements [BatchTranslator].
-     *
-     * Must call [reconcileCache] here once before dispatch — the per-text
-     * [translate] used to do that on every call, and the cache's
-     * preferred-backend reconciliation rides on it. Skipping it would let a
-     * backend toggled mid-session serve stale cache entries.
+     * One pass of [TranslationBackendRegistry.translateBatch] over [texts].
+     * [reconcileCache] runs first: skipping it would let a backend toggled
+     * mid-session serve stale cache entries.
      */
     private suspend fun translateBatch(
         texts: List<String>,
@@ -477,9 +320,7 @@ class GroupTranslator(
     }
 
     /** Map a [WaterfallResult] to a [TranslateOutcome] with the per-result
-     *  kind + inline-note logic. Used by both the single-text [translate]
-     *  and the batched [translateBatch] paths so the degraded-state
-     *  semantics stay identical between them. */
+     *  kind + inline-note logic. */
     private fun WaterfallResult.toOutcome(
         source: String,
         target: String,

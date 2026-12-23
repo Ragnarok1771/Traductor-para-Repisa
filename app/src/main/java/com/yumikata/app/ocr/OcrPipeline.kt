@@ -75,7 +75,6 @@ object OcrPipeline {
         recipe: OcrPreprocessingRecipe,
         darkBackgroundProvider: () -> Boolean,
         regionPreFilter: com.yumikata.app.ocr.core.RegionPreFilter? = null,
-        angleNoiseGateDeg: Float = com.yumikata.app.ocr.core.OcrBox.ANGLE_NOISE_GATE_DEG,
         block: suspend (Recognition) -> T,
     ): T = withContext(Dispatchers.Default) {
         // Engine + dark-background inputs are resolved HERE, not as eager
@@ -91,7 +90,7 @@ object OcrPipeline {
             if (processed === bitmap) 1f else processed.width.toFloat() / bitmap.width
         try {
             val recognized = engine.recognize(
-                OcrImage(processed, sourceLang, screenshotWidth, regionPreFilter, angleNoiseGateDeg),
+                OcrImage(processed, sourceLang, screenshotWidth, regionPreFilter),
             )
             // Shared text normalization (pipe-trim / UI-decoration / noise) for EVERY
             // engine — folds in passes that used to live only in the ML Kit adapter, so
@@ -111,11 +110,9 @@ object OcrPipeline {
         screenshotWidth: Int,
         recipe: OcrPreprocessingRecipe,
         darkBackgroundProvider: () -> Boolean,
-        logGrouping: Boolean,
         refineWithMangaOcr: Boolean = false,
         regionPreFilter: com.yumikata.app.ocr.core.RegionPreFilter? = null,
         documentLayoutBias: Boolean = false,
-        angleNoiseGateDeg: Float = com.yumikata.app.ocr.core.OcrBox.ANGLE_NOISE_GATE_DEG,
         /**
          * Debug-flag only; the caller also gates it on a Japanese source, since the filter's script test is
          * kana-based.
@@ -131,7 +128,7 @@ object OcrPipeline {
         // a large page) blocked Main long enough to ANR.
         withRecognition(
             engineProvider, bitmap, sourceLang, screenshotWidth, recipe,
-            darkBackgroundProvider, regionPreFilter, angleNoiseGateDeg,
+            darkBackgroundProvider, regionPreFilter,
         ) { rec ->
             if (rec.regions.isEmpty()) return@withRecognition null
             // Every demotion is logged under its own tag so the census that set the constants
@@ -170,7 +167,6 @@ object OcrPipeline {
                 regions = regions,
                 sourceLang = sourceLang,
                 screenshotWidthInRegionSpace = screenshotWidth * rec.scaleFactor,
-                logDecisions = logGrouping,
                 documentPitchPrior = documentLayoutBias,
             )
             if (groups.isEmpty()) return@withRecognition null
@@ -180,7 +176,7 @@ object OcrPipeline {
             // No-op if the model isn't loaded.
             val refined =
                 if (refineWithMangaOcr) {
-                    MangaOcrRefiner.refine(groups, rec.processed, sourceLang, logText = logGrouping)
+                    MangaOcrRefiner.refine(groups, rec.processed, sourceLang)
                 } else {
                     null
                 }

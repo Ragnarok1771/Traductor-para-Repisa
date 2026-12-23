@@ -1,7 +1,6 @@
 package com.yumikata.app.ocr.core
 
 import android.graphics.Rect
-import android.util.Log
 import com.yumikata.app.language.TextOrientation
 
 /**
@@ -228,8 +227,7 @@ import com.yumikata.app.language.TextOrientation
  *
  * ## Contract
  *
- * Every constructor knob is WIRED (the [com.yumikata.app.ocr.core.GroupingRecipe]
- * rule: a field that silently does nothing makes sweep results lies), and each
+ * Every constructor knob is WIRED (a field that silently does nothing makes sweep results lies), and each
  * is an ablation measured host-side. Determinism: no clock, no randomness,
  * integer geometry — the harness's byte-determinism claim survives.
  *
@@ -484,9 +482,6 @@ class FlowGraphStrategy(
             val left = segRows.minOf { it.box.left }
             val right = segRows.maxOf { it.box.right }
             for (r in segRows) {
-                if (ctx.logDecisions) {
-                    Log.d(TAG, "[flowgraph] list-row \"${snippet(r.text)}\"")
-                }
                 out += ProposedGroup(r.members, parentLeft = left, parentRight = right)
             }
         } else {
@@ -828,12 +823,6 @@ class FlowGraphStrategy(
             if (why == null) {
                 cur += chain[k + 1]
             } else {
-                if (ctx.logDecisions) {
-                    Log.d(
-                        TAG,
-                        "[flowgraph] SPLIT \"${snippet(a.text)}\" | \"${snippet(b.text)}\" :: $why",
-                    )
-                }
                 lastWasHeading = why.startsWith("heading")
                 segs += cur
                 cur = mutableListOf(chain[k + 1])
@@ -956,7 +945,6 @@ class FlowGraphStrategy(
 
         fun fmt(v: Double) = String.format(java.util.Locale.US, "%.2f", v)
 
-        fun snippet(t: String) = t.take(24).replace('\n', ' ')
 
         fun hasLower(t: String) = t.any { it.isLowerCase() }
 

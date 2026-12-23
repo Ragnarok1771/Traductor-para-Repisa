@@ -1,4 +1,4 @@
-# Pruebas en la AYN Thor — Traductor 0.4.0
+# Pruebas en la AYN Thor — Traductor 0.4.1
 
 Nada de esto se ha probado en tu consola. Hazlas en orden: si falla una de las
 seis primeras, para ahí y cuéntamelo, porque las demás dependen de ellas.
@@ -94,3 +94,26 @@ Debe: seguir donde quedó.
 - Integración con Repisa.
 - Idiomas de interfaz distintos del español.
 - Clave de firma definitiva.
+
+## Bloque D — Cambios de la 0.4.1
+
+**20. Notificaciones apagadas.** Ajustes de Android → Aplicaciones → Traductor →
+Notificaciones → apagar. Toca **Iniciar** y luego **Una captura**.
+Debe: salir un aviso que lo explica y no empezar nada. Vuelve a encenderlas y
+repite: debe funcionar.
+
+**21. Notificación en una sola captura.** Toca **Una captura** con la traducción
+continua detenida.
+Debe: verse la notificación mientras trabaja. Anota: si se queda puesta más de
+unos segundos después de terminar.
+
+**22. Otro idioma sin conexión.** «Preparar para viajar» con un idioma que uses y
+que no sea japonés ni inglés.
+Debe: leer la frase de muestra y traducirla. Anota: el idioma y el mensaje si falla.
+
+**23. Historial largo.** Con más de 200 líneas guardadas, baja hasta el final.
+Debe: aparecer «Ver más antiguas» y cargar el resto.
+
+**24. Modelo avanzado con símbolos.** HY-MT2, Qwen o Gemma con un texto que lleve
+emojis o corazones.
+Debe: traducir sin cerrarse.

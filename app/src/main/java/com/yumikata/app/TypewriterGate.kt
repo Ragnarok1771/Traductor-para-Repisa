@@ -113,16 +113,6 @@ class TypewriterGate {
         /** A hold is open on this region. Explicit flag — the capture-time
          *  anchor is a plain clock value and 0 is a legitimate uptime. */
         var holdOpen = false
-        /** Union of every read rect observed while the current hold is
-         *  open — the quiet-probe region (and the eventual accelerator's):
-         *  the frozen chain-start rect covers only the first fragment. */
-        val readRectUnion = Rect()
-        /** The hold observed growth in the CURRENT batch — pairs with the
-         *  quiet probe's apron-miss detector (growth + quiet apron =
-         *  under-coverage). Cleared each beginBatch. */
-        var grewInBatch = false
-        /** Orientation of the current chain (for apron direction). */
-        var vertical = false
         /** Capture time (uptime) of the read that opened the current hold.
          *  Never re-anchored while the hold lives. */
         var holdOpenCaptureMs = 0L
@@ -177,30 +167,6 @@ class TypewriterGate {
             holdOpenCaptureMs = captureAtMs
             holdGrowth = growth
             stableReads = 1
-            readRectUnion.set(bounds)
-        }
-
-        /** The quiet-probe region: the read union padded along the flow
-         *  direction to cover where the next glyph can physically land
-         *  (~2 glyph extents on the reading axis, ~1.5 line extents on the
-         *  cross axis, a small jitter margin elsewhere). */
-        fun paddedUnion(): Rect {
-            val ext = chainLineExtentPx
-            val r = Rect(readRectUnion)
-            val margin = ext / 4
-            if (vertical) {
-                // Columns grow leftward; glyphs advance downward.
-                r.left -= ext * 2
-                r.bottom += ext * 2
-                r.right += margin
-                r.top -= margin
-            } else {
-                r.right += ext * 2
-                r.bottom += ext + ext / 2
-                r.left -= margin
-                r.top -= margin
-            }
-            return r
         }
 
         /** Newest partial-VIEW read while a hold is open — consecutive
@@ -222,7 +188,6 @@ class TypewriterGate {
             angleDeg: Float = 0f, orientedW: Float = 0f, orientedH: Float = 0f,
         ) {
             bounds = Rect(rect)
-            vertical = orientation == TextOrientation.VERTICAL
             val (x, y) = startCorner(rect, orientation, rtl, angleDeg, orientedW, orientedH)
             originX = x
             originY = y
@@ -268,15 +233,7 @@ class TypewriterGate {
      *  text still typing, and [filterVerdicts] keeps it displayed. */
     private var heldNewLineage = false
 
-    /** Per-decision debug tap (field diagnosis, 2026-07-22 inconsistency
-     *  report): every dispatch/hold logs its reason + evidence so a field
-     *  pass can ATTRIBUTE a fragment instead of us inferring mechanisms.
-     *  Null (production, tests) = zero cost; the modes install a
-     *  DetectionLog sink per debug cycle. Messages are built lazily. */
-    var debugSink: ((String) -> Unit)? = null
-
-    /** Always-on decision counters — the field-diagnosis channel for
-     *  devices where the debug sink is off. The modes log [summary] into
+    /** Always-on decision counters — the field-diagnosis channel. The modes log [summary] into
      *  the ordinary app log (exported by diagnostics) periodically and at
      *  stop. A healthy session is dominated by boundary/agree releases;
      *  breaks and breaker trips dominating = a pathology worth a report. */
@@ -361,18 +318,7 @@ class TypewriterGate {
         return sb.toString()
     }
 
-    private inline fun d(msg: () -> String) {
-        debugSink?.invoke(msg())
-    }
-
-    /** Compact text sample for decision lines: head…tail + length —
-     *  enough to see brackets, garble, and growth deltas in the field. */
-    private fun snip(s: String): String =
-        if (s.length <= 14) "$s(${s.length})"
-        else "${s.take(8)}…${s.takeLast(5)}(${s.length})"
-
-    /** Bag-of-chars difference count — logging only (the decision path
-     *  uses [OverlayToolkit.isSignificantChange]'s thresholds). */
+    /** Bag-of-chars difference count. */
     private fun bagDiff(a: String, b: String): Int {
         val fa = a.groupingBy { it }.eachCount()
         val fb = b.groupingBy { it }.eachCount()
@@ -551,40 +497,9 @@ class TypewriterGate {
         return endBatch(nowMs)
     }
 
-    /** One hold's quiet-probe view: identity, the padded read union to
-     *  sample, whether this batch observed growth, and whether the hold
-     *  RELEASED this batch — released entries let the probe run the final
-     *  endpoint comparison before dropping the track (agreement releases
-     *  fire at the FIRST settled cycle, so post-batch open-holds-only
-     *  snapshots were structurally blind to every streak). */
-    data class QuietHoldProbe(
-        val id: Int,
-        val paddedBounds: Rect,
-        val grew: Boolean,
-        val released: Boolean = false,
-    )
-
-    /** Holds released by dispatch during the current batch (probe views
-     *  captured at release time). Cleared each beginBatch. */
-    private val batchReleased = ArrayList<QuietHoldProbe>()
-
     /** Holds SWEPT by the current batch's endBatch (un-affirmed — their
      *  region's text vanished without a dispatch). Batch-scoped. */
     private var batchSwept = 0
-
-    /** Debug telemetry for the parked quiet-pixel accelerator
-     *  ([TypewriterQuietProbe]): open holds plus this batch's releases.
-     *  Read after a filter batch; no behavior depends on it. */
-    fun quietProbeSnapshot(): List<QuietHoldProbe> {
-        var out: MutableList<QuietHoldProbe>? = null
-        for (m in regions) {
-            if (!m.holdOpen) continue
-            (out ?: ArrayList<QuietHoldProbe>().also { out = it })
-                .add(QuietHoldProbe(System.identityHashCode(m), m.paddedUnion(), m.grewInBatch))
-        }
-        if (batchReleased.isEmpty()) return out ?: emptyList()
-        return (out ?: ArrayList()).also { it.addAll(batchReleased) }
-    }
 
     /** Keep-alive for regions whose fate this read was KEEP: a stable
      *  displayed box never enters the filter batch, and without a touch
@@ -669,32 +584,14 @@ class TypewriterGate {
         }
         fun viewOf(other: String) = bagSubset(fText, foldForCompare(other))
 
-        // Decision-line context: sample + this read's start corner.
-        fun ctx(): String {
-            val (cx, cy) = startCorner(bounds, orientation, rtl, angleDeg, orientedW, orientedH)
-            return "«${snip(text)}» @($cx,$cy)"
-        }
-
-        fun dispatch(t: String, why: () -> String): String {
-            d { "DISPATCH ${why()} ${ctx()}" }
+        fun dispatch(t: String): String {
             if (mem.holdOpen) {
                 mem.lastReleaseMs = nowMs
-                batchReleased.add(
-                    QuietHoldProbe(
-                        System.identityHashCode(mem), mem.paddedUnion(),
-                        mem.grewInBatch, released = true,
-                    )
-                )
             }
             mem.closeHold()
             mem.lastText = text
             mem.lastDispatched = t
             return t
-        }
-
-        fun held(why: () -> String): String? {
-            d { "HOLD ${why()} ${ctx()}" }
-            return null
         }
 
         // Arm on evidence: growth in this chain reached a completion
@@ -709,7 +606,6 @@ class TypewriterGate {
             mem.armedOriginY = mem.originY
             mem.armedTolPx = (mem.chainLineExtentPx * ORIGIN_TOL_FRAC).toInt()
                 .coerceAtLeast(ORIGIN_TOL_MIN_PX)
-            d { "ARM @(${mem.armedOriginX},${mem.armedOriginY}) tol=${mem.armedTolPx}" }
         }
 
         // Active dialogue must never disarm: any observed growth in an
@@ -724,7 +620,6 @@ class TypewriterGate {
                 mem.bypassUntilMs = nowMs + BREAKER_COOLDOWN_MS
                 mem.closeHold()
                 stats.breakerTrips++
-                d { "BREAKER trip @(${mem.originX},${mem.originY})" }
             }
         }
 
@@ -732,7 +627,7 @@ class TypewriterGate {
         // state to run — the claiming entry owns this region's decision.
         if (match.siblingView) {
             stats.siblingViews++
-            return held { "sibling-view" }
+            return null
         }
 
         // Tripped breaker: this region's read stream proved pathological —
@@ -741,18 +636,17 @@ class TypewriterGate {
         if (nowMs < mem.bypassUntilMs) {
             stats.bypass++
             mem.startChain(bounds, orientation, rtl, lineCount, angleDeg, orientedW, orientedH)
-            return dispatch(text) { "breaker-bypass" }
+            return dispatch(text)
         }
 
         if (passThrough) {
             stats.pass++
             mem.startChain(bounds, orientation, rtl, lineCount, angleDeg, orientedW, orientedH)
-            return dispatch(text) { if (displayed != null) "pass-retry" else "pass-paired" }
+            return dispatch(text)
         }
 
         // ── An open hold on this region ──────────────────────────────────
         if (mem.holdOpen) {
-            mem.readRectUnion.union(bounds)
             val capExpired = nowMs - mem.holdOpenCaptureMs >= mem.capMs()
 
             // Release-ORDER guard: a chain flow-after a still-OPEN earlier
@@ -765,28 +659,22 @@ class TypewriterGate {
                 revealAdjacentTo(mem, bounds, orientation, nowMs, includeGrace = false)
 
             if (same(mem.lastText)) {
-                // Agreement read. Δ in the log discriminates true settles
-                // (Δ=0 on deterministic engines) from the sub-tolerance
-                // slow-reveal hole (Δ=1..3 growth read as agreement).
+                // Agreement read.
                 mem.stableReads++
-                val agreeDelta = if (debugSink != null) bagDiff(fText, foldForCompare(mem.lastText)) else 0
                 if (mem.stableReads >= STABLE_READS || capExpired) {
                     if (orderBlocked()) {
                         mem.lastText = text
-                        return held { "order-hold agree" }
+                        return null
                     }
                     // A growth chain that settled is a real reveal — the
                     // arming evidence (boundary or not; garble chains end
                     // via revert below, never here).
                     if (mem.holdGrowth) arm()
                     stats.agree++
-                    return dispatch(text) {
-                        "agree-release n=${mem.stableReads} grow=${mem.holdGrowth} " +
-                            "cap=$capExpired Δ=$agreeDelta"
-                    }
+                    return dispatch(text)
                 }
                 mem.lastText = text
-                return held { "agree n=${mem.stableReads} Δ=$agreeDelta" }
+                return null
             }
             if (grows(mem.lastText)) {
                 // Still growing. Growth promotes an armed-new hold to a
@@ -794,27 +682,25 @@ class TypewriterGate {
                 // anchor), so re-check expiry against the new cap rather
                 // than the pre-promotion value.
                 mem.holdGrowth = true
-                mem.grewInBatch = true
                 mem.stableReads = 1
                 mem.lastText = text
                 refreshArm()
                 if (SentenceBoundary.endsAtBoundary(text, translationCode)) {
-                    if (orderBlocked()) return held { "order-hold boundary" }
+                    if (orderBlocked()) return null
                     arm()
                     stats.boundary++
-                    return dispatch(text) { "boundary" }
+                    return dispatch(text)
                 }
                 if (allowPartialPrefix) {
                     val p = SentenceBoundary.terminalPrefix(text, translationCode)
                     if (p != null && (ref == null ||
                             OverlayToolkit.isEvolvingText(foldForCompare(ref), foldForCompare(p)))
                     ) {
-                        if (orderBlocked()) return held { "order-hold prefix" }
+                        if (orderBlocked()) return null
                         // Sentence-complete prefix grew: upgrade the box
                         // in place, keep holding the ragged tail.
                         arm()
                         stats.prefix++
-                        d { "DISPATCH prefix «${snip(p)}» ${ctx()}" }
                         mem.lastDispatched = p
                         return p
                     }
@@ -825,9 +711,9 @@ class TypewriterGate {
                     // marquee) — still a settled-enough observation.
                     arm()
                     stats.capFlush++
-                    return dispatch(text) { "cap-flush" }
+                    return dispatch(text)
                 }
-                return held { "grow-cont" }
+                return null
             }
             // Same-content bands (the LogWriteGate same-region loose tier,
             // ported): within an ACTIVE chain, a read bag-close to the
@@ -842,12 +728,11 @@ class TypewriterGate {
                 if (text.length > mem.lastText.length) {
                     // Growth whose garbled prefix failed the strict check.
                     mem.holdGrowth = true
-                    mem.grewInBatch = true
                     mem.stableReads = 1
                     mem.lastText = text
                     refreshArm()
                     stats.sameBand++
-                    return held { "grow-band Δ=$bandDiff" }
+                    return null
                 }
                 if (kotlin.math.abs(text.length - mem.lastText.length) <= maxOf(2, bandMax / 10)) {
                     // Same-length jitter: track the newer read; release
@@ -855,7 +740,7 @@ class TypewriterGate {
                     mem.stableReads = 1
                     mem.lastText = text
                     stats.sameBand++
-                    return held { "garble-band Δ=$bandDiff" }
+                    return null
                 }
                 // Much shorter but bag-close: fall through — likely a
                 // partial view.
@@ -878,29 +763,26 @@ class TypewriterGate {
                     // text, so this cannot defer forever.
                     mem.holdOpenCaptureMs = captureAtMs
                     mem.lastViewText = text
-                    mem.grewInBatch = true
                     stats.partialViews++
-                    return held { "view-grow of=«${snip(mem.lastText)}»" }
+                    return null
                 }
                 if (capExpired) {
                     // The subset sat stable through the cap — a genuine
                     // shrink-advance. Flush it.
                     stats.shrinkCap++
                     recordBreakClass()
-                    return dispatch(text) { "shrink-cap" }
+                    return dispatch(text)
                 }
                 mem.lastViewText = text
                 stats.partialViews++
-                return held { "partial-view of=«${snip(mem.lastText)}»" }
+                return null
             }
             // Real change mid-hold (advance/garble revert) — Level 0, new
-            // lineage. Deliberately NOT arming evidence. The snips are the
-            // relation-break evidence (the why lambda runs BEFORE dispatch
-            // mutates lastText).
+            // lineage. Deliberately NOT arming evidence.
             stats.breaks++
             recordBreakClass()
             mem.startChain(bounds, orientation, rtl, lineCount, angleDeg, orientedW, orientedH)
-            return dispatch(text) { "break last=«${snip(mem.lastText)}»" }
+            return dispatch(text)
         }
 
         // ── No open hold ─────────────────────────────────────────────────
@@ -908,14 +790,6 @@ class TypewriterGate {
         // overlap: a name plate inside the dialogue area must not be held.
         val armedTtl = boundaries && nowMs < mem.armedUntilMs
         val armed = armedTtl && mem.armedCornerMatches(bounds, orientation, rtl, angleDeg, orientedW, orientedH)
-
-        // Corner-miss evidence for dispatch reasons (lazy — built only
-        // when a sink is installed).
-        fun armedNote(): String {
-            if (!armedTtl || armed) return ""
-            val (cx, cy) = startCorner(bounds, orientation, rtl, angleDeg, orientedW, orientedH)
-            return " corner-miss dx=${cx - mem.armedOriginX} dy=${cy - mem.armedOriginY} tol=${mem.armedTolPx}"
-        }
 
         // Fresh text flow-after an ACTIVE reveal (or one released within
         // the grace) is the continuation of the message being typed — a
@@ -938,13 +812,11 @@ class TypewriterGate {
         // remembered as dispatched).
         if (ref == null) {
             if (!armed) {
-                if (deferRevealAdjacent() != null) return held { "reveal-adjacent" }
+                if (deferRevealAdjacent() != null) return null
                 stats.level0++
-                return dispatch(text) {
-                    "level0-new${armedNote()}${nearestArmNote(bounds, orientation, rtl, nowMs, angleDeg, orientedW, orientedH)}"
-                }
+                return dispatch(text)
             }
-            return gateFreshText(mem, text, bounds, translationCode, captureAtMs, nowMs, allowPartialPrefix, ::dispatch, ::held)
+            return gateFreshText(mem, text, bounds, translationCode, captureAtMs, nowMs, allowPartialPrefix, ::dispatch)
         }
 
         // Stable vs what's shown: re-place / retry parity (pinhole flap
@@ -965,10 +837,10 @@ class TypewriterGate {
                 stats.revealAdjacent++
                 mem.openHold(captureAtMs, growth = false, bounds)
                 mem.lastText = text
-                return held { "reveal-adjacent replace" }
+                return null
             }
             stats.replace++
-            return dispatch(text) { "replace Δ=${bagDiff(fText, foldForCompare(ref))}" }
+            return dispatch(text)
         }
 
         // Partial VIEW of the region's known text, with no hold open (the
@@ -978,25 +850,24 @@ class TypewriterGate {
         if (viewOf(mem.lastText)) {
             if (nowMs - captureAtMs >= ARMED_NEW_MAX_MS) {
                 stats.shrinkCap++
-                return dispatch(text) { "shrink-self-disable" }
+                return dispatch(text)
             }
             stats.viewHolds++
             mem.openHold(captureAtMs, growth = false, bounds)
             mem.lastViewText = text
             // lastText deliberately NOT updated: the hold's reference is
             // the fuller known text the view is a piece of.
-            return held { "view-hold of=«${snip(mem.lastText)}»" }
+            return null
         }
 
         if (grows(ref)) {
             // Typewriter growth against the displayed text — the chain
             // continues; its origin was stamped when the lineage began.
-            mem.grewInBatch = true
             refreshArm()
             if (SentenceBoundary.endsAtBoundary(text, translationCode)) {
                 arm()
                 stats.boundary++
-                return dispatch(text) { "boundary" }
+                return dispatch(text)
             }
             if (allowPartialPrefix) {
                 val p = SentenceBoundary.terminalPrefix(text, translationCode)
@@ -1006,7 +877,6 @@ class TypewriterGate {
                 ) {
                     arm()
                     stats.prefix++
-                    d { "DISPATCH prefix «${snip(p)}» ${ctx()}" }
                     mem.openHold(captureAtMs, growth = true, bounds)
                     mem.lastText = text
                     mem.lastDispatched = p
@@ -1017,12 +887,12 @@ class TypewriterGate {
             // read was in flight — open-and-release (StabilityHold parity).
             if (nowMs - captureAtMs >= HOLD_MAX_MS) {
                 stats.selfDisable++
-                return dispatch(text) { "self-disable" }
+                return dispatch(text)
             }
             stats.growHolds++
             mem.openHold(captureAtMs, growth = true, bounds)
             mem.lastText = text
-            return held { "grow-open ref=«${snip(ref)}»" }
+            return null
         }
 
         // Real content change (message advance) — a new lineage starts at
@@ -1035,11 +905,11 @@ class TypewriterGate {
         heldNewLineage = true
         mem.startChain(bounds, orientation, rtl, lineCount, angleDeg, orientedW, orientedH)
         if (!armed) {
-            if (deferRevealAdjacent() != null) return held { "reveal-adjacent" }
+            if (deferRevealAdjacent() != null) return null
             stats.advance++
-            return dispatch(text) { "advance${armedNote()}" }
+            return dispatch(text)
         }
-        return gateFreshText(mem, text, bounds, translationCode, captureAtMs, nowMs, allowPartialPrefix, ::dispatch, ::held)
+        return gateFreshText(mem, text, bounds, translationCode, captureAtMs, nowMs, allowPartialPrefix, ::dispatch)
     }
 
     /** Is [bounds] directly flow-AFTER a region with an active reveal —
@@ -1090,37 +960,6 @@ class TypewriterGate {
         return false
     }
 
-    /** For an unmatched fresh-region dispatch while ANY armed region
-     *  exists: how far is this read's corner from the nearest armed
-     *  origin? Tail-fragment/split diagnosis — a fresh dispatch a few
-     *  line-extents from an armed origin is a piece of that box's text. */
-    private fun nearestArmNote(
-        bounds: Rect,
-        orientation: TextOrientation,
-        rtl: Boolean,
-        nowMs: Long,
-        angleDeg: Float = 0f,
-        orientedW: Float = 0f,
-        orientedH: Float = 0f,
-    ): String {
-        if (debugSink == null) return ""
-        val (cx, cy) = startCorner(bounds, orientation, rtl, angleDeg, orientedW, orientedH)
-        var best: RegionMemory? = null
-        var bestD = Long.MAX_VALUE
-        for (m in regions) {
-            if (nowMs >= m.armedUntilMs) continue
-            val dx = (cx - m.armedOriginX).toLong()
-            val dy = (cy - m.armedOriginY).toLong()
-            val dd = dx * dx + dy * dy
-            if (dd < bestD) {
-                bestD = dd
-                best = m
-            }
-        }
-        val m = best ?: return ""
-        return " nearestArm=(${cx - m.armedOriginX},${cy - m.armedOriginY})"
-    }
-
     /** Armed-region policy for text with no growth evidence yet (first
      *  sighting, or a message advance in an armed region): boundary-final
      *  dispatches at once — instant complete messages pay nothing; anything
@@ -1133,18 +972,16 @@ class TypewriterGate {
         captureAtMs: Long,
         nowMs: Long,
         allowPartialPrefix: Boolean,
-        dispatch: (String, () -> String) -> String,
-        held: (() -> String) -> String?,
+        dispatch: (String) -> String,
     ): String? {
         if (SentenceBoundary.endsAtBoundary(text, translationCode)) {
             stats.boundary++
-            return dispatch(text) { "armed-boundary" }
+            return dispatch(text)
         }
         if (allowPartialPrefix) {
             val p = SentenceBoundary.terminalPrefix(text, translationCode)
             if (p != null) {
                 stats.prefix++
-                d { "DISPATCH armed-prefix «${snip(p)}»" }
                 mem.openHold(captureAtMs, growth = false, bounds)
                 mem.lastText = text
                 mem.lastDispatched = p
@@ -1155,21 +992,19 @@ class TypewriterGate {
         // the growth cap.
         if (nowMs - captureAtMs >= ARMED_NEW_MAX_MS) {
             stats.selfDisable++
-            return dispatch(text) { "armed-self-disable" }
+            return dispatch(text)
         }
         stats.armedHolds++
         mem.openHold(captureAtMs, growth = false, bounds)
         mem.lastText = text
-        return held { "armed-hold" }
+        return null
     }
 
     // ── Region memory plumbing ────────────────────────────────────────────
 
     private fun beginBatch() {
         affirmed.clear()
-        batchReleased.clear()
         batchSwept = 0
-        for (m in regions) m.grewInBatch = false
     }
 
     /** Sweep un-affirmed holds, evict stale memory, return the earliest

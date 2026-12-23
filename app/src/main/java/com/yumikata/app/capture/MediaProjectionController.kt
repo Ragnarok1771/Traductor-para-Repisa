@@ -22,7 +22,6 @@ import androidx.annotation.VisibleForTesting
 import com.yumikata.app.CaptureService
 import com.yumikata.app.DetectionLog
 import com.yumikata.app.PlayTranslateTileService
-import com.yumikata.app.Prefs
 import com.yumikata.app.displaySizePx
 import com.yumikata.app.overlay.OwnWindowClock
 import kotlinx.coroutines.CancellationException
@@ -256,18 +255,6 @@ class MediaProjectionController(private val service: CaptureService) {
     @Volatile private var frameThread: HandlerThread? = null
     @Volatile private var frameHandler: Handler? = null
 
-    // Step-0 characterization counters. Written on the frame thread
-    // (deliveredTotal) and the capture path (served counts, serialized by the
-    // capture source's mutex); read for the 5s summary on the frame thread.
-    @Volatile private var deliveredTotal = 0L
-    @Volatile private var rawServedCount = 0L
-    @Volatile private var cleanServedCount = 0L
-    @Volatile private var rawFailedCount = 0L
-    @Volatile private var cleanFailedCount = 0L
-    @Volatile private var lastFailReason = ""
-    private var summaryLastDelivered = 0L
-    private var summaryMsSinceLog = 0L
-
     /** The delivery-signal surface handed to [MediaProjectionCaptureSource]. */
     val deliverySignal: DeliverySignal = object : DeliverySignal {
         override fun seqNow(): Long = deliverySeq.value
@@ -297,7 +284,6 @@ class MediaProjectionController(private val service: CaptureService) {
         currentReaderDeliveries.update { s ->
             if (s.reader === reader) ReaderDeliveries(s.reader, s.count + 1) else s
         }
-        deliveredTotal++
         latch.getAndSet(LatchedFrame(img, seq))?.release()
     }
 
@@ -307,34 +293,7 @@ class MediaProjectionController(private val service: CaptureService) {
         frameThread = t
         val h = Handler(t.looper)
         frameHandler = h
-        h.postDelayed(summaryRunnable, SUMMARY_INTERVAL_MS)
         return h
-    }
-
-    /** 5s delivery-rate summary while the stream is alive, debug-gated. Runs
-     *  on the frame thread; the DetectionLog write is posted to main because
-     *  its ring buffer is only ever touched from there. */
-    private val summaryRunnable = object : Runnable {
-        override fun run() {
-            val total = deliveredTotal
-            val delta = total - summaryLastDelivered
-            summaryLastDelivered = total
-            // Log when something happened this window, or once per minute as
-            // a heartbeat proving the stream is alive-but-silent.
-            summaryMsSinceLog += SUMMARY_INTERVAL_MS
-            val heartbeat = summaryMsSinceLog >= 60_000L
-            if ((delta > 0 || heartbeat) && Prefs(service).debugLiveMode) {
-                summaryMsSinceLog = 0
-                val failed = rawFailedCount + cleanFailedCount
-                val failSuffix =
-                    if (failed > 0) " failed=$rawFailedCount/$cleanFailedCount last=\"$lastFailReason\""
-                    else ""
-                val line = "MP stream: +$delta deliveries/${SUMMARY_INTERVAL_MS / 1000}s " +
-                    "(total=$total rawServed=$rawServedCount cleanServed=$cleanServedCount$failSuffix)"
-                mainHandler.post { DetectionLog.log(line) }
-            }
-            frameHandler?.postDelayed(this, SUMMARY_INTERVAL_MS)
-        }
     }
 
     /** True once the user has granted a token still valid for this process. */
@@ -635,9 +594,6 @@ class MediaProjectionController(private val service: CaptureService) {
             }.also {
                 if (advanceCursor) {
                     lastServedSeq = maxOf(lastServedSeq, frame.seq)
-                    rawServedCount++
-                } else {
-                    cleanServedCount++
                 }
             }
         } catch (e: CancellationException) {
@@ -656,13 +612,9 @@ class MediaProjectionController(private val service: CaptureService) {
         }
     }
 
-    /** Count and log a capture failure. The counters surface in the 5s
-     *  debug summary — a capture layer that fails silently costs days
-     *  (2026-07-10: every hold over animated content failed for a day with
-     *  `cleanServed=1` as the only trace). Always returns null. */
+    /** Log a capture failure: a capture layer that fails silently costs days
+     *  (2026-07-10). Always returns null. */
     private fun noteFailure(clean: Boolean, reason: String): Nothing? {
-        if (clean) cleanFailedCount++ else rawFailedCount++
-        lastFailReason = reason
         Log.w(TAG, "capture failed (${if (clean) "clean" else "raw"}): $reason")
         return null
     }
@@ -1465,7 +1417,5 @@ class MediaProjectionController(private val service: CaptureService) {
          *  [OwnWindowClock.MAX_WAIT_MS] and warms up to [FIRST_FRAME_WARMUP_MS]. */
         const val EAGER_SESSION_RETRY_MS = 500L
 
-        /** Cadence of the debug delivery-rate summary. */
-        const val SUMMARY_INTERVAL_MS = 5_000L
     }
 }

@@ -8,7 +8,6 @@ import com.yumikata.app.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -64,45 +63,6 @@ class TranslationLogRecorderTest {
             row.translation = translation
             row.normKey = normKey
         }
-
-        override suspend fun attachByKey(
-            normKey: String, translation: String,
-            sourceLang: String, sourceLangId: SourceLangId, targetLang: String, backendDisplayName: String?,
-        ): Int {
-            // Mirrors the store's match: pair code, exact language, target.
-            val target = rows.entries.lastOrNull {
-                it.value.normKey == normKey && it.value.translation.isNullOrEmpty() &&
-                    it.value.sourceLang == sourceLang && it.value.sourceLangId == sourceLangId &&
-                    it.value.targetLang == targetLang
-            } ?: return 0
-            target.value.translation = translation
-            return 1
-        }
-
-        override suspend fun attachById(rowId: Long, translation: String, backendDisplayName: String?) {
-            rows.getValue(rowId).apply {
-                this.translation = translation
-                if (backendDisplayName != null) backend = backendDisplayName
-            }
-        }
-
-        override suspend fun attachCaptureTranslation(
-            sessionId: String, normKey: String, translation: String,
-            sourceLang: String, targetLang: String, backendDisplayName: String?,
-        ): TranslationHistoryStore.CaptureAttachOutcome {
-            // Mirror of the store's session-scoped, ATTACH-ONLY decision.
-            val match = rows.entries.lastOrNull {
-                it.value.sessionId == sessionId && it.value.normKey == normKey &&
-                    it.value.sourceLang == sourceLang && it.value.targetLang == targetLang
-            } ?: return TranslationHistoryStore.CaptureAttachOutcome.NONE
-            return if (match.value.translation.isNullOrEmpty()) {
-                match.value.translation = translation
-                if (backendDisplayName != null) match.value.backend = backendDisplayName
-                TranslationHistoryStore.CaptureAttachOutcome.ATTACHED
-            } else {
-                TranslationHistoryStore.CaptureAttachOutcome.ALREADY
-            }
-        }
     }
 
     private lateinit var sink: FakeSink
@@ -132,21 +92,6 @@ class TranslationLogRecorderTest {
         val block = recorder.contextBlockFor("ja", "en")
         assertTrue(block.contains("こんにちは、世界のみなさん。 → Hello, everyone."))
         assertTrue(block.endsWith("\n\n"))
-    }
-
-    @Test
-    fun aRecentLineTheCallsScreenTextHoldsIsLeftOutOfTheBlock() {
-        recorder.onShown("こんにちは、世界のみなさん。", "Hello, everyone.", box, SourceLangId.JA, "en")
-        assertTrue(recorder.contextBlockFor("ja", "en").isNotEmpty())
-        // The line as one group of a screen, among others. Compared as the
-        // lines' own keys are, so the line break and the spacing around it
-        // do not hide it.
-        assertEquals(
-            "",
-            recorder.contextBlockFor("ja", "en", screenText = "アリス\nこんにちは、世界のみなさん。 それから？"),
-        )
-        // Another screen's text holds nothing of it.
-        assertTrue(recorder.contextBlockFor("ja", "en", screenText = "別の画面の文章です。").isNotEmpty())
     }
 
     @Test
@@ -295,8 +240,6 @@ class TranslationLogRecorderTest {
         recorder.onShown("こんにちは、世界のみなさん。", "Hello.", box, SourceLangId.JA, "en")
         assertEquals("", recorder.contextBlockFor("ja", "fr"))
     }
-
-    // ── Deferred captures: null rows at capture, onCaptureTranslated later ──
 
     /** A Simplified/Traditional switch is a NEW session, like any other pair
      *  change: the two share the pair code "zh", and a session keyed by that

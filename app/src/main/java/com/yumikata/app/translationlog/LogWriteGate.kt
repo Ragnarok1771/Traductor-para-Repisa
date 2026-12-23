@@ -8,9 +8,7 @@ import com.yumikata.app.OverlayToolkit
  * Write-gate policy for the translation log ("History"): decides, per
  * committed live-mode block, whether it becomes a log entry. Deliberate
  * altitude: this is the WHOLE policy in one pure, session-scoped object —
- * no store, no UI, no pipeline wiring — so it can be validated offline
- * against recorded traces ([LogTraceRecorder] → LogTraceReplayTest) before
- * any product surface is built on it.
+ * no store, no UI, no pipeline wiring.
  *
  * Five gates, in order:
  *  1. Sentence-ness ([isSentenceLike]) — drops HUD churn (clocks, dates,

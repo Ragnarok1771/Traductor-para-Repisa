@@ -239,6 +239,9 @@ object ResourceManager {
         }
     }
 
+    /** Google no deja parar una descarga de ML Kit ya empezada. */
+    fun canCancel(r: Resource) = r.helper != null || states.value[r.id] !is State.Downloading
+
     fun cancel(r: Resource) {
         jobs.remove(r.id)?.cancel()
     }
@@ -320,20 +323,18 @@ object ResourceManager {
             return PairCheck(false, ctx.getString(message, *args))
         }
         val engine = localEngineFor(source, target) ?: return fail(R.string.check_no_model)
-        val sample = SAMPLES[source]
-        val text = if (sample == null) "1" else {
-            val image = render(sample)
-            val read = try {
-                OcrManager.instance.recognise(image, source)?.fullText.orEmpty()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                return fail(R.string.check_ocr_failed, e.message ?: e.javaClass.simpleName)
-            } finally {
-                image.recycle()
-            }
-            read.ifBlank { return fail(R.string.check_ocr_failed, "—") }
+        val sample = SAMPLES.getValue(source)
+        val image = render(sample)
+        val text = try {
+            OcrManager.instance.recognise(image, source)?.fullText.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return fail(R.string.check_ocr_failed, e.message ?: e.javaClass.simpleName)
+        } finally {
+            image.recycle()
         }
+        if (!readsLike(sample, text)) return fail(R.string.check_ocr_failed, text.ifBlank { "—" })
         val started = System.nanoTime()
         val translated = try {
             TranslationBackendRegistry.translateWith(engine, listOf(text), from, target).single()
@@ -349,6 +350,12 @@ object ResourceManager {
         )
     }
 
+    /** Al menos la mitad de los caracteres de la muestra: leer basura no cuenta como leer. */
+    internal fun readsLike(sample: String, read: String): Boolean {
+        val expected = sample.filterNot { it.isWhitespace() }.toSet()
+        return expected.count { it in read } * 2 >= expected.size
+    }
+
     private fun render(text: String): Bitmap {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 64f; color = Color.WHITE }
         val bitmap = Bitmap.createBitmap(paint.measureText(text).toInt() + 160, 220, Bitmap.Config.ARGB_8888)
@@ -359,7 +366,8 @@ object ResourceManager {
         return bitmap
     }
 
-    private val SAMPLES = mapOf(
+    /** Una por idioma de origen; `ReadyCheckTest` avisa si falta alguna. */
+    internal val SAMPLES = mapOf(
         SourceLangId.JA to "今日はいい天気ですね",
         SourceLangId.EN to "The door is locked.",
         SourceLangId.ZH to "今天天气很好",
@@ -370,5 +378,21 @@ object ResourceManager {
         SourceLangId.IT to "La porta è chiusa.",
         SourceLangId.PT to "A porta está trancada.",
         SourceLangId.RU to "Дверь закрыта.",
+        SourceLangId.ES to "La puerta está cerrada.",
+        SourceLangId.NL to "De deur is op slot.",
+        SourceLangId.TR to "Kapı kilitli.",
+        SourceLangId.VI to "Cửa đã bị khóa.",
+        SourceLangId.ID to "Pintunya terkunci.",
+        SourceLangId.SV to "Dörren är låst.",
+        SourceLangId.DA to "Døren er låst.",
+        SourceLangId.NO to "Døren er låst.",
+        SourceLangId.FI to "Ovi on lukossa.",
+        SourceLangId.HU to "Az ajtó zárva van.",
+        SourceLangId.RO to "Ușa este încuiată.",
+        SourceLangId.CA to "La porta està tancada.",
+        SourceLangId.PL to "Drzwi są zamknięte.",
+        SourceLangId.AR to "الباب مغلق",
+        SourceLangId.TH to "ประตูล็อกอยู่",
+        SourceLangId.HI to "दरवाज़ा बंद है",
     )
 }

@@ -142,12 +142,6 @@ class ReconcilerLiveMode(
 
     private val typewriterGate = TypewriterGate()
 
-    /** Debug-gated trace of the commit stream (post-hold `toTranslate`) —
-     *  the offline feed for translation-log write-gate validation. Null
-     *  unless [Prefs.debugLogTrace]; the hook is a null check per cycle
-     *  and an async append per committing cycle. */
-    private val logTrace =
-        com.yumikata.app.translationlog.LogTraceRecorder.createIfEnabled(service, displayId)
     /** Earliest open hold's cap deadline (uptime ms) — the delivery gate
      *  parks only until this, so a typewriter that finishes into a static
      *  screen still gets its releasing read. */
@@ -340,7 +334,6 @@ class ReconcilerLiveMode(
         }
 
         cycleNum++
-        val debug = prefs.debugLiveMode
         engine.consumeForce()
 
         // Which frame a non-painting presenter takes on a contaminated
@@ -489,14 +482,10 @@ class ReconcilerLiveMode(
 
             // Reconcile in text space; then the sentence-gated typewriter dispatch.
             val srcProfile = SourceLanguageProfiles[prefs.sourceLangId]
-            val arbSink: ((String) -> Unit)? =
-                if (!debug) null else ({ s -> DetectionLog.log("D$displayId c$cycleNum $s") })
             val verdicts = ScanlineReconciler.reconcile(
-                groups, boxes, srcProfile.translationCode, arbSink,
+                groups, boxes, srcProfile.translationCode,
             )
             val nowMs = SystemClock.uptimeMillis()
-            typewriterGate.debugSink =
-                if (!debug) null else ({ s -> DetectionLog.log("D$displayId c$cycleNum tw $s") })
             val holdOut = typewriterGate.filterVerdicts(
                 verdicts,
                 srcProfile.translationCode,
@@ -512,7 +501,6 @@ class ReconcilerLiveMode(
 
             val kept = verdicts.keptBoxes + holdOut.heldBoxes
             val toTranslate = holdOut.toTranslate
-            if (toTranslate.isNotEmpty()) logTrace?.onCommit(cycleNum, captureAtMs, toTranslate)
             // Every anchor leaving the display is announced: REMOVEs, the
             // gate's dead-lineage drops (a hold opened on a NEW message —
             // its box must not linger; same-chain holds keep theirs), and
@@ -525,21 +513,6 @@ class ReconcilerLiveMode(
                 toTranslate.mapNotNull { it.replacesBox }
             if (dropped.isNotEmpty()) presenter.onAnchorsDropped(dropped)
 
-            if (debug) {
-                val jit = verdicts.sameTextJitter?.let {
-                    " jit=${it.count} " +
-                        String.format("%+.2f@%.2f ", it.loDelta, it.loAtMin) +
-                        String.format("%+.2f@%.2f", it.hiDelta, it.hiAtMin)
-                } ?: ""
-                DetectionLog.log(
-                    "D$displayId c$cycleNum clean: ocr=${ocrMs}ms " +
-                        "u=${verdicts.unchanged} c=${verdicts.changed} " +
-                        "m=${verdicts.missing} n=${verdicts.added} " +
-                        "held=${holdOut.heldBoxes.size} drop=${holdOut.dropNow.size} " +
-                        "repos=${verdicts.repositioned} " +
-                        "up=${verdicts.upgraded}$jit"
-                )
-            }
 
             val mutated = verdicts.removals.isNotEmpty() || toTranslate.isNotEmpty() ||
                 holdOut.dropNow.isNotEmpty() || verdicts.repositioned > 0

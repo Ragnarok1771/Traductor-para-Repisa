@@ -1,38 +1,5 @@
 package com.yumikata.app.ocr.core
 
-import com.yumikata.app.language.TextOrientation
-
-/**
- * Tunable surface of [DefaultGroupingStrategy] — the same algorithm with
- * different values. Defaults REFERENCE the [LayoutAnalyzer] constants (single
- * source of truth), so `GroupingRecipe()` is always byte-identical to
- * production behavior.
- *
- * Contract: every field here is WIRED — it genuinely changes grouping when
- * varied. Constants not yet threaded (e.g. the bare-tier size cap, the base
- * gap multiplier, menu-split parameters) stay out of the recipe until their
- * use sites read it; a field that silently does nothing would make sweep
- * results lies. Lift more constants as sweeps need them.
- */
-data class GroupingRecipe(
-    /** Page-rhythm bootstrap evidence in the corroborated gap band (see
-     *  [LayoutAnalyzer.documentPitch]). Production: on for declared documents
-     *  (file import), off for game/live surfaces. */
-    val documentPitchPrior: Boolean = false,
-    /** Outer edge of the corroborated gap band, in refH/refW units. */
-    val bandGapMultiplier: Float = LayoutAnalyzer.BAND_GAP_MULTIPLIER,
-    /** Per-pair size-ratio cap for evidence-corroborated merges. */
-    val sizeRatioCapCorroborated: Double = LayoutAnalyzer.SIZE_RATIO_CAP_CORROBORATED,
-    /** Max candidate extent (vs group union) for the tail-shape scale waiver. */
-    val pitchTailMaxExtentRatio: Float = LayoutAnalyzer.PITCH_TAIL_MAX_EXTENT_RATIO,
-    /** Textual continuation cues as band corroboration (、/unclosed brackets/
-     *  lowercase continuation). */
-    val bandTextSeeding: Boolean = LayoutAnalyzer.BAND_TEXT_SEEDING_ENABLED,
-) {
-    companion object {
-        val Default = GroupingRecipe()
-    }
-}
 
 /**
  * Per-call inputs every grouping strategy receives — derived once by
@@ -50,7 +17,6 @@ data class GroupingContext(
     val screenshotWidthInRegionSpace: Float,
     val rtl: Boolean,
     val spacedScript: Boolean,
-    val logDecisions: Boolean,
 )
 
 /**

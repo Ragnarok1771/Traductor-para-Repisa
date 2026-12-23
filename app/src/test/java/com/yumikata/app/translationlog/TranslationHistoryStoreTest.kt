@@ -75,23 +75,6 @@ class TranslationHistoryStoreTest {
     }
 
     @Test
-    fun captureAttachSkipsCrossPairRows(): Unit = runBlocking {
-        // Target changed between capture and reveal: the completion's
-        // translation is a different pair, and cross-pair translations are
-        // display-only — the capture-time row stays translation-less rather
-        // than receiving a translation under a label it doesn't claim.
-        TranslationHistoryStore.insert(
-            ctx, 1, "line", null, "ja", SourceLangId.JA, "en",
-            TranslationHistoryStore.PROVENANCE_ONE_SHOT, "cap:one", "k", null, null,
-        )
-        val out = TranslationHistoryStore.attachCaptureTranslation(
-            ctx, "cap:one", "k", "bonjour", "ja", "fr", null,
-        )
-        assertEquals(TranslationHistoryStore.CaptureAttachOutcome.NONE, out)
-        assertNull(TranslationHistoryStore.recent(ctx, 1)[0].translation)
-    }
-
-    @Test
     fun fifoPruneKeepsNewestCap(): Unit = runBlocking {
         val over = TranslationHistoryStore.MAX_ROWS + 25
         for (i in 1..over) {
@@ -138,15 +121,6 @@ class TranslationHistoryStoreTest {
         assertEquals("軟體", old.sourceText)
         assertEquals("zh", old.sourceLang)
         assertNull("a v1 row carries no exact language", old.sourceLangId)
-        // With no exact language stored, the pair alone matches a late attach,
-        // whichever Chinese variant produced the translation.
-        assertEquals(
-            1,
-            TranslationHistoryStore.attachTranslationByKey(
-                ctx, "k", "software", "zh", SourceLangId.ZH_HANT, "en", null,
-            ),
-        )
-        assertEquals("software", TranslationHistoryStore.recent(ctx, 10).single().translation)
 
         TranslationHistoryStore.insert(
             ctx, 2, "新しい", "new", "zh", SourceLangId.ZH_HANT, "en",

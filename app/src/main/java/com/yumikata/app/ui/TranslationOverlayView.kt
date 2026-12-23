@@ -10,7 +10,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -390,8 +389,6 @@ class TranslationOverlayView(
 
         val hasPlaceholders = boxes.any { it.translatedText.isEmpty() }
 
-        if (OcrManager.instance.debugLogGroupingEnabled) logLayoutDecisions(measured, resolved)
-
         // THE one rotated-pin mechanism (SOURCE_ANGLE chips + slanted ruby):
         // lay out at the oriented dims, rotate about the child's center (the
         // default pivot), center-pin on the given screen point. Shared so the
@@ -613,40 +610,6 @@ class TranslationOverlayView(
         val avail = (layoutWidthPx - 2 * textMargin).coerceAtLeast(1)
         val fit = kotlin.math.floor(VerticalTextLayout.MIN_WIDTH_SP * avail / widthAtFloor).toInt()
         return fit.coerceIn(minTextSizeSp + 1, ceilingSp)
-    }
-
-    /** Debug dump of the resolved layout — each box's [RenderMode] + final rect, plus an
-     *  explicit line for every pair of rendered boxes that still intersect. Gated on the
-     *  "Log grouping decisions" toggle and emitted on the same `DetectionLog` tag as the OCR
-     *  grouping log, so one capture shows which two overlays collide and in which silo (e.g.
-     *  a HORIZONTAL_IN_PLACE box overlapping a STACK_UPRIGHT one — a cross-footprint pair the
-     *  per-class overlap passes don't resolve). */
-    private fun logLayoutDecisions(boxes: List<TextBox>, resolved: List<ResolvedBox>) {
-        fun rs(r: android.graphics.RectF) =
-            "(${r.left.toInt()},${r.top.toInt()},${r.right.toInt()},${r.bottom.toInt()})"
-        boxes.forEachIndexed { i, box ->
-            val src = box.sourceText.take(16).replace('\n', ' ')
-            val tr = box.translatedText.take(16).replace('\n', ' ')
-            android.util.Log.d(
-                "DetectionLog",
-                "[layout] box[$i] ${resolved[i].mode} ${box.orientation.name[0]} " +
-                    "minW=${box.minWidthPx} ang=${box.angleDeg} " +
-                    "\"$src\"->\"$tr\" rect=${rs(resolved[i].rect)}" +
-                    (resolved[i].floorPx?.let { " floor=${it}px" } ?: "") +
-                    (resolved[i].grownFrom?.let { " grownFrom=${rs(it)}" } ?: ""),
-            )
-        }
-        val idx = boxes.indices.toList()
-        for (a in idx.indices) for (b in a + 1 until idx.size) {
-            val i = idx[a]; val j = idx[b]
-            if (android.graphics.RectF.intersects(resolved[i].rect, resolved[j].rect)) {
-                android.util.Log.d(
-                    "DetectionLog",
-                    "[layout] OVERLAP box[$i](${resolved[i].mode},\"${boxes[i].sourceText.take(8)}\") " +
-                        "∩ box[$j](${resolved[j].mode},\"${boxes[j].sourceText.take(8)}\")",
-                )
-            }
-        }
     }
 
     /** Builds a skeleton placeholder with [lineCount] bars evenly spaced within the box.

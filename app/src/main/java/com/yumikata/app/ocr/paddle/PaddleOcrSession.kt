@@ -11,9 +11,7 @@ import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Point
-import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
-import org.opencv.imgcodecs.Imgcodecs
 import java.io.Closeable
 import java.io.File
 import kotlin.math.max
@@ -250,28 +248,6 @@ class PaddleOcrSession private constructor(
 
     override fun close() {
         det.close(); rec.close()
-    }
-
-    /** Write one pre-recognition crop to [dir] as PNG, named with the recognized
-     *  text + orientation tag so the file itself documents what the model saw vs
-     *  read. Filenames: `crop_<idx>_<V|H>_<text>.png`. Best-effort; never throws
-     *  into the OCR path. [crop] is RGBA (from Utils.bitmapToMat); convert to BGR
-     *  for imwrite so colors aren't swapped in the saved file. */
-    private fun dumpCrop(dir: File, crop: Mat, idx: Int, text: String, box: Rect) {
-        try {
-            if (!dir.exists()) dir.mkdirs()
-            // V if the source region was taller than wide (warpCrop rotated it).
-            val tag = if (box.height() > box.width() * 1.5) "V" else "H"
-            // sanitize text for a filename; keep it short.
-            val safe = text.take(12).map { if (it.isLetterOrDigit() || it in '぀'..'ヿ' || it in '一'..'鿿') it else '_' }
-                .joinToString("")
-            val bgr = Mat()
-            Imgproc.cvtColor(crop, bgr, Imgproc.COLOR_RGBA2BGR)
-            Imgcodecs.imwrite(File(dir, "crop_${idx}_${tag}_$safe.png").absolutePath, bgr)
-            bgr.release()
-        } catch (e: Throwable) {
-            Log.w(TAG, "dumpCrop failed: ${e.message}")
-        }
     }
 
     // Canonical PP-OCRv5 inference constants. Verified against inference.yml.

@@ -150,8 +150,7 @@ object MangaOcrRefiner {
         groups: List<LayoutGroup>,
         processed: Bitmap,
         sourceLang: String,
-        logText: Boolean = false,
-    ): Refined = runRefinement(reader, groups, processed, sourceLang, logText)
+    ): Refined = runRefinement(reader, groups, processed, sourceLang)
 
     /**
      * Returns [Refined]: [groups] with eligible groups re-read by manga-ocr where the
@@ -166,13 +165,12 @@ object MangaOcrRefiner {
         groups: List<LayoutGroup>,
         processed: Bitmap,
         sourceLang: String,
-        logText: Boolean = false,
     ): Refined {
         if (groups.none(::isEligible)) return Refined(groups, 0)
         return MangaOcrBridge.withRecognizer { recognizer ->
             runRefinement(
                 { image, region, maxTokens -> recognizer.recognize(image, region, maxTokens) },
-                groups, processed, sourceLang, logText,
+                groups, processed, sourceLang,
             )
         } ?: Refined(groups, 0) // model not loadable — the bridge already logged why (once); base stands
     }
@@ -185,7 +183,6 @@ object MangaOcrRefiner {
         groups: List<LayoutGroup>,
         processed: Bitmap,
         sourceLang: String,
-        logText: Boolean,
     ): Refined {
         val t0 = System.nanoTime()
         val lineJoin =
@@ -199,21 +196,10 @@ object MangaOcrRefiner {
                     group
                 } else {
                     attempted++
-                    val outcome = refineGroup(group, reader, image, lineJoin, logText)
+                    val outcome = refineGroup(group, reader, image, lineJoin)
                     if (outcome.decoded) decoded++
                     outcome.group
                 }
-            }
-            if (logText) {
-                val changed = out.indices.count { out[it] !== groups[it] }
-                val ms = (System.nanoTime() - t0) / 1_000_000
-                val perBlock = if (attempted > 0) " (~${ms / attempted}ms/block)" else ""
-                Log.i(
-                    TAG,
-                    "ran in ${ms}ms$perBlock: $attempted/${groups.size} block(s) attempted, " +
-                        "$decoded read, $changed adopted" +
-                        if (attempted == 0) " (no eligible group)" else "",
-                )
             }
             Refined(out, decoded)
         } catch (c: CancellationException) {
@@ -234,7 +220,6 @@ object MangaOcrRefiner {
         reader: BlockReader,
         image: OcrImage,
         lineJoin: String,
-        logText: Boolean,
     ): GroupOutcome {
         coroutineContext.ensureActive() // stop a superseded frame promptly
         val baseLen = group.lines.sumOf { it.text.length }
@@ -266,7 +251,6 @@ object MangaOcrRefiner {
         if (blockText.isNullOrBlank()) return GroupOutcome(group, decoded = false)
         return when (val result = BlockTextAligner.align(blockText, group.lines)) {
             is BlockTextAligner.Result.Rejected -> {
-                if (logText) Log.d(TAG, "  rejected \"${group.text.take(24)}\": ${result.reason}")
                 GroupOutcome(group, decoded = true) // read fine — the guards kept the base
             }
             is BlockTextAligner.Result.Aligned -> {
@@ -278,7 +262,6 @@ object MangaOcrRefiner {
                 // order (aligner output preserves size + order), so the lines
                 // stay addressed into the new text.
                 val joined = joinLines(lines, lineJoin)
-                if (logText) Log.d(TAG, "  base=\"${group.text}\" -> manga=\"${joined.text}\"")
                 GroupOutcome(group.copy(text = joined.text, lines = joined.lines), decoded = true)
             }
         }

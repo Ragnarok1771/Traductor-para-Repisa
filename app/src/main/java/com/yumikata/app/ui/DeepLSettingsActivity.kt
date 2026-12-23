@@ -84,8 +84,7 @@ class DeepLSettingsActivity : AppCompatActivity() {
                     type = ServiceType.DEEPL,
                     enabled = true,
                 )
-            OnlineServiceMutations.saveConfig(this, instance, key)
-            finish()
+            if (OnlineServiceMutations.saveConfig(this, instance, key)) finish() else toast(getString(R.string.error_key_not_saved))
         }
     }
 

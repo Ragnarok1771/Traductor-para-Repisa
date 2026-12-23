@@ -35,7 +35,6 @@ data class CatalogEntry(
     val display: String,
     val script: String,
     val bundled: Boolean,
-    val packVersion: Int,
     val size: Long,
     // Nullable because Gson reflection bypasses Kotlin constructor defaults
     // when the field is absent from JSON — see writeManifestIfMissing for the
@@ -43,28 +42,8 @@ data class CatalogEntry(
     val licenses: List<ManifestLicense>? = null,
     val url: String? = null,
     val sha256: String? = null,
-    val coverageNote: String? = null,
     /** null or "source" for source packs (backward compat), "target" for target gloss packs. */
     val type: String? = null,
-    /**
-     * Lowest on-disk packVersion that can take the **additive upgrade** path
-     * to the current [packVersion] — meaning the existing pack stays on disk
-     * during install and only gets atomically swapped after the new pack is
-     * verified, so cancellation / failure / network drop leaves the user
-     * with a usable pack.
-     *
-     * - `null` (or omitted in JSON) → no version qualifies for additive;
-     *   ALL stale packs are FORCE (the existing pre-uninstall + install flow).
-     * - `1` → on-disk packVersion ≥ 1 takes ADDITIVE.
-     * - Comparison is `onDisk.packVersion >= additiveFromVersion`. Below
-     *   the boundary is FORCE; at-or-above is ADDITIVE.
-     *
-     * Bump this field to force users below a breaking change through clean
-     * reinstall; leave it stable to allow incremental upgrades within a
-     * compatibility window. See `project_pack_update_policy.md`.
-     */
-    val additiveFromVersion: Int? = null,
-
     /**
      * `true` for engine entries (`type: "engine"`) that ship as a zip of
      * multiple loose files rather than a single GGUF. The
@@ -101,21 +80,6 @@ data class CatalogEntry(
      * combined zip).
      */
     val files: List<CatalogFile>? = null,
-
-    /**
-     * Generic "this entry is retired" marker. `true` (in JSON) means the thing
-     * this entry describes is deprecated: on launch any in-flight
-     * partial/staging artifacts for it are deleted, and in Settings its row is
-     * shown only while the model is fully installed (so a not-installed
-     * deprecated model can't be freshly downloaded) with a warning badge.
-     *
-     * Deliberately generic and data-driven — marking another entry deprecated
-     * is a one-line catalog change, no new code. `null` / omitted = not
-     * deprecated. Consumed by
-     * [com.yumikata.app.translation.llm.OnDeviceLlmBackend.isDeprecated] (the
-     * UI gate) and the launch-time partial cleanup in `PlayTranslateApplication`.
-     */
-    val deprecated: Boolean? = null,
 
     /**
      * Transformer architecture for an NMT engine model (Bergamot/slimt), baked

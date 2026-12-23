@@ -19,8 +19,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // Se incrementa en cada compilación entregada: Android rechaza actualizar a un número menor.
-        versionCode = 103
-        versionName = "0.4.0"
+        versionCode = 104
+        versionName = "0.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -31,6 +31,15 @@ android {
         }
     }
 
+    // La clave propia vive fuera del repositorio: docs/0.4.0/COMPILACION_Y_FIRMA.md.
+    val ownKeystore = providers.gradleProperty("traductor.keystore").orNull
+    if (ownKeystore != null) signingConfigs.create("own") {
+        storeFile = file(ownKeystore)
+        storePassword = providers.gradleProperty("traductor.keystore.password").get()
+        keyAlias = "traductor"
+        keyPassword = storePassword
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -39,7 +48,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (ownKeystore != null) "own" else "debug")
         }
     }
 
@@ -125,9 +134,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
-    implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.recyclerview)
-    implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.fragment.ktx)

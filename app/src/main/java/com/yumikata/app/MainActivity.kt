@@ -101,7 +101,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { startNow() }
+    /** Lo que se estaba iniciando al pedir el permiso; el servicio se niega y lo explica si no se concede. */
+    private var afterNotifications: () -> Unit = {}
+    private val askNotifications =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { afterNotifications() }
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = refresh()
@@ -167,10 +170,10 @@ class MainActivity : AppCompatActivity() {
     // ── Sesión ───────────────────────────────────────────────────────────
 
     private fun toggle() {
-        if (session == SessionState.STOPPED) ready(live = true, ::startNow) else stop()
+        if (session == SessionState.STOPPED) ready(::startNow) else stop()
     }
 
-    private fun once() = ready(live = false) {
+    private fun once() = ready {
         val service = service ?: return@ready
         service.configureSavedIfNeeded(choices.display)
         CaptureLifecycle.startCaptureService(this, CaptureService.ACTION_TRANSLATE_NOW)
@@ -187,7 +190,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Comprueba permiso, modelos y aviso antes de capturar. */
-    private fun ready(live: Boolean, action: () -> Unit) {
+    private fun ready(action: () -> Unit) {
         if (!CapturePermission.granted(this)) return CapturePermission.ask(this)
         CaptureBackendResolver.reresolve(this)
         lifecycleScope.launch {
@@ -203,7 +206,8 @@ class MainActivity : AppCompatActivity() {
                     "Ver descargas",
                 ) { open<ResourcesActivity>() }
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedNotifications &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && live -> {
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> {
+                    afterNotifications = action
                     askedNotifications = true
                     askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }

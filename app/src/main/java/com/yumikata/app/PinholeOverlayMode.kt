@@ -5,7 +5,6 @@ import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.capture.LiveCaptureSource
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
@@ -24,22 +23,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import androidx.core.graphics.scale
-
-/** THROWAWAY instrumentation (2026-07-09) — trigger economics for the
- *  verification-look design. Counts, per box, how often the pinhole
- *  changed-fraction lands in the "gray zone" between the noise floor and
- *  the removal bar — the band where a verification look (hide box → clean
- *  capture → region OCR) WOULD fire. The 2026-07-09 stuck-menu failure
- *  lived at 1.3–4.2%, squarely in-band. Log-only, no behavior; emits a
- *  per-box histogram every ~20s plus a rate-limited ENTER line per
- *  crossing so trigger timing can be correlated with game events. Delete
- *  once the rates are measured across several games. */
-private const val GRAYZONE_COUNTER = true
-
-/** Provisional gray-zone floor (fraction of holes changed). The emitted
- *  histogram has sub-floor buckets so any floor can be re-derived from the
- *  data offline — this constant only styles the ENTER lines. */
-private const val GRAYZONE_MIN_PCT = 0.01f
 
 /**
  * Simple translation overlay mode with Shadow Mask detection.
@@ -88,17 +71,10 @@ class PinholeOverlayMode(
      * cycles/engines (or readers).
      */
     private var panelProvenance: OcrProvenance? = null
-    /** Monotonic cycle counter for [Prefs.debugLiveMode] logs. Lets log
+    /** Monotonic cycle counter for the logs. Lets log
      *  consumers correlate per-box pinhole metrics with the cycle's
      *  transition summary and the surrounding render-offscreen lines. */
     private var cycleNum = 0
-
-    /** Debug-gated trace of the commit stream (step-12 far groups) — the
-     *  offline feed for translation-log write-gate validation. Null unless
-     *  [Prefs.debugLogTrace]; a null check per cycle, an async append per
-     *  committing cycle. */
-    private val logTrace =
-        com.yumikata.app.translationlog.LogTraceRecorder.createIfEnabled(service, displayId)
 
     /** Sentence-gated typewriter dispatch over the step-12 far groups —
      *  see [TypewriterGate]. Whole-read dispatch only on this tier: a
@@ -107,7 +83,6 @@ class PinholeOverlayMode(
     private val typewriterGate = TypewriterGate()
 
     /** Debug-only quiet-pixel telemetry for the parked accelerator. */
-    private val quietProbe = TypewriterQuietProbe()
 
     /** Earliest open typewriter-hold cap (uptime ms). Pacing and the
      *  engine's park are clamped to it, so a held reveal that finishes
@@ -274,8 +249,6 @@ class PinholeOverlayMode(
         overlayBitmap = null
         outsideGrid.reset()
         tombstones.clear()
-        grayZoneStats.clear()
-        grayZoneLastEmitMs = 0L
         // Holds only — region memory and ARMING survive. The input path
         // dismisses per message (tap → dismiss → next message types);
         // wiping arming here would disarm every region in exactly the
@@ -286,7 +259,6 @@ class PinholeOverlayMode(
         // provably haven't changed.
         typewriterGate.clearHolds()
         typewriterDeadlineMs = null
-        quietProbe.clear()
         // The gate is only meaningful relative to a previous look at the
         // screen. After a reset the model is empty (overlays hidden, caches
         // dropped), so the next cycle must run even in delivery silence —
@@ -396,7 +368,6 @@ class PinholeOverlayMode(
             return prefs.captureIntervalMs
         }
         cycleNum++
-        val debug = prefs.debugLiveMode
 
         // A pending force is consumed by reaching a real capture attempt.
         // Deliberately after the hold/mgr guards above: those returns must
@@ -619,15 +590,6 @@ class PinholeOverlayMode(
                     // follow-up look even if the screen has gone silent.
                     if (outside.pendingSettle) engine.forceNext()
                     gateSkipStreak++
-                    if (debug) {
-                        DetectionLog.log(
-                            "D$displayId c$cycleNum gate: skip #$gateSkipStreak " +
-                                "(outside ${outside.changedSamples}/${outside.totalSamples} " +
-                                "${outside.fitLabel()} mv=${outside.movingBlocks} " +
-                                "vol=${outside.volatileBlocks}" +
-                                (if (outside.pendingSettle) " settling" else "") + ")"
-                        )
-                    }
                     // Skipped cycles pace at the floor while any block is
                     // mid-settle — K=2 settle discipline at floor pacing
                     // costs ~0.5s; at interval pacing it tripled reaction
@@ -641,21 +603,6 @@ class PinholeOverlayMode(
                     )
                 }
                 pinholePre = outcomes
-                if (debug) {
-                    val why = when {
-                        reconcileCycle -> "reconcile after $gateSkipStreak skips"
-                        !allKeep ->
-                            "pinhole ${outcomes.count { it.result != PinholeResult.KEEP }} box(es)"
-                        outside.volatileBlocks > 0 ->
-                            "volatile ${outside.volatileBlocks} block(s) — full cadence"
-                        forcedLook -> "forced look"
-                        typewriterActive -> "typewriter hold open"
-                        else ->
-                            "outside ${outside.changedSamples}/${outside.totalSamples} " +
-                                outside.fitLabel()
-                    }
-                    DetectionLog.log("D$displayId c$cycleNum gate: GO ($why)")
-                }
             }
             gateSkipStreak = 0
 
@@ -850,23 +797,8 @@ class PinholeOverlayMode(
                     if (outcome.result == PinholeResult.REMOVE) {
                         pinholeRemovals.add(idx)
                     }
-                    if (GRAYZONE_COUNTER && debug) recordGrayZone(box, outcome.pct)
-                    if (debug && outcome.result != PinholeResult.KEEP) {
-                        val r = bitmapRects[idx]
-                        val pctStr = "%.1f".format(outcome.pct * 100f)
-                        DetectionLog.log(
-                            "D$displayId c$cycleNum box$idx ${outcome.result} " +
-                                "text=\"${box.sourceText.take(20)}\" " +
-                                "pct=$pctStr% changed=${outcome.changed}/${outcome.total} " +
-                                "glyphAnchors=${outcome.glyphAnchorsHit} " +
-                                "maxDelta=${outcome.maxDelta} " +
-                                "rect=(${r.left},${r.top},${r.right},${r.bottom})"
-                        )
-                    }
                 }
             }
-
-            if (GRAYZONE_COUNTER && debug) maybeEmitGrayZone()
 
             // 8b. Cascade stale to neighbors. See cascadeStaleRemovals in Classification.kt.
             //     Same coordinate-space reasoning as the proximity check
@@ -900,16 +832,9 @@ class PinholeOverlayMode(
             val dyingRects =
                 (pinholeRemovals + cascadedRemovals).mapNotNull { bitmapRects.getOrNull(it) }
             if (cc != null && dyingRects.isNotEmpty() && farOcrGroups.isNotEmpty()) {
-                val before = farOcrGroups.size
                 farOcrGroups = deferDyingBoxFragments(
                     farOcrGroups, dyingRects, cc, PinholeCalibration.FRAGMENT_DEFER_ABUT_PX,
                 )
-                if (debug && before != farOcrGroups.size) {
-                    DetectionLog.log(
-                        "D$displayId c$cycleNum deferred ${before - farOcrGroups.size} FAR " +
-                            "fragment(s) abutting ${dyingRects.size} dying box(es)"
-                    )
-                }
             }
 
             val nextBoxes = boxes.mapIndexedNotNull { i, box ->
@@ -932,8 +857,6 @@ class PinholeOverlayMode(
             //     hold. `paired` groups bypass the gate inside (placement
             //     promise).
             val gateNowMs = SystemClock.uptimeMillis()
-            typewriterGate.debugSink =
-                if (!debug) null else ({ s -> DetectionLog.log("D$displayId c$cycleNum tw $s") })
             val farOutcome = typewriterGate.filterFarGroups(
                 farOcrGroups,
                 SourceLanguageProfiles[prefs.sourceLangId].translationCode,
@@ -942,28 +865,10 @@ class PinholeOverlayMode(
             )
             typewriterDeadlineMs = farOutcome.nextDeadlineMs
             typewriterGate.touchRegions(nextBoxes.map { it.bounds }, gateNowMs)
-            // Passive quiet-pixel telemetry for the parked accelerator —
-            // debug only, no behavior. NOTE: far-group/hold rects are
-            // OCR-crop coords; offset into frame space for sampling.
-            if (debug) {
-                quietProbe.sample(
-                    raw,
-                    typewriterGate.quietProbeSnapshot().map {
-                        it.copy(paddedBounds = Rect(it.paddedBounds).apply { offset(cropLeft, cropTop) })
-                    },
-                    gateNowMs,
-                )
-            }
             if (cycleNum % 120 == 0) {
                 Log.i("PinholeOverlayMode", "typewriter stats c$cycleNum: ${typewriterGate.stats.summary()}")
             }
             val placeGroups = farOutcome.dispatch
-            if (debug && farOutcome.held > 0) {
-                DetectionLog.log(
-                    "D$displayId c$cycleNum typewriter: held=${farOutcome.held} " +
-                        "deadlineIn=${farOutcome.nextDeadlineMs?.let { it - gateNowMs } ?: -1}ms"
-                )
-            }
 
             // Limits for this look's commits (minimum text size): the crop,
             // and the text of this look that no committed box covers, so
@@ -975,51 +880,6 @@ class PinholeOverlayMode(
                     pipeline?.ocrResult?.keptBounds.orEmpty(),
             )
 
-            if (debug && (anyChanged || farOcrGroups.isNotEmpty())) {
-                DetectionLog.log(
-                    "D$displayId c$cycleNum transitions: " +
-                        "removed=(pinhole=${pinholeRemovals.toSortedSet()}, " +
-                        "contentMatch=${contentMatchRemovals.toSortedSet()}, " +
-                        "cascade=${cascadedRemovals.toSortedSet()}, " +
-                        "stale=${staleOverlayIndices.toSortedSet()}) " +
-                        "far=${placeGroups.size}(+${farOutcome.held} held) " +
-                        "tomb=${classification.tombstoneBlocks}blk/" +
-                        "${classification.vacated.size}mint/" +
-                        "${tombstones.count { it.stone.kind == Tombstone.Kind.RELOCATION }}live " +
-                        "note=${classification.staleNoteBlocks}blk/" +
-                        "${classification.staled.size}mint/" +
-                        "${tombstones.count { it.stone.kind == Tombstone.Kind.STALE }}live " +
-                        "boxesIn=${boxes.size} boxesOut=${nextBoxes.size}"
-                )
-                // Why classification picked stale/contentMatch/far: dump
-                // each OCR group's text+bounds and each cached box's
-                // sourceText+bounds. Compare to figure out whether OCR is
-                // finding the same text the placeholder already covers
-                // (→ content-match should fire but isn't), or different
-                // text near it (→ stale is correct), or whether bounds
-                // are off enough that fillOverlayRegions left text visible.
-                if (pipeline != null) {
-                    val ocrR = pipeline.ocrResult
-                    for ((i, g) in ocrR.groups.withIndex()) {
-                        val t = g.text.take(40)
-                        val b = g.bounds
-                        DetectionLog.log(
-                            "D$displayId c$cycleNum   ocr[$i] text=\"$t\" " +
-                                "ocrRect=(${b.left},${b.top},${b.right},${b.bottom})"
-                        )
-                    }
-                }
-                for (i in boxes.indices) {
-                    val b = boxes[i]
-                    val br = bitmapRects.getOrNull(i)
-                    DetectionLog.log(
-                        "D$displayId c$cycleNum   box[$i] src=\"${b.sourceText.take(40)}\" " +
-                            "ocrBounds=(${b.bounds.left},${b.bounds.top},${b.bounds.right},${b.bounds.bottom}) " +
-                            "bitmapRect=${br?.let { "(${it.left},${it.top},${it.right},${it.bottom})" } ?: "null"} " +
-                            "dirty=${b.dirty}"
-                    )
-                }
-            }
 
             // 10. Apply to the main overlay view — single commit point.
             if (anyChanged) {
@@ -1066,11 +926,6 @@ class PinholeOverlayMode(
 
             // 12. Show new text (with skeletons for uncached, instant for cached)
             if (placeGroups.isNotEmpty()) {
-                // Commit-stream trace (translation-log validation): the
-                // post-gate groups are this mode's analog of the
-                // reconciler's post-hold toTranslate — the new/changed text
-                // actually entering the overlay.
-                logTrace?.onCommitGroups(cycleNum, System.currentTimeMillis(), placeGroups)
                 val farTexts = placeGroups.map { it.text }
                 val farBounds = placeGroups.map { it.bounds }
                 val farLineCounts = placeGroups.map { it.lineCount }
@@ -1222,16 +1077,6 @@ class PinholeOverlayMode(
         if (waited >= 8) Log.w("PinholeOverlayMode", "renderToOffscreen: layout never settled after 8 vsyncs on display $displayId")
         overlayBitmap?.recycle()
         overlayBitmap = ui?.renderTranslationOverlayOffscreen(displayId)
-        if (Prefs(service).debugLiveMode) {
-            val ob = overlayBitmap
-            val size = ui?.translationOverlayDisplaySize(displayId)
-            DetectionLog.log(
-                "D$displayId c$cycleNum renderOffscreen: settled=${waited}vsync " +
-                    "displayDims=${size?.x ?: -1}x${size?.y ?: -1} " +
-                    "bitmapDims=${ob?.width ?: -1}x${ob?.height ?: -1} " +
-                    "boxCount=${boxes.size}"
-            )
-        }
     }
 
     // ── Detection Helpers ───────────────────────────────────────────────
@@ -1262,70 +1107,6 @@ class PinholeOverlayMode(
     // group. Composite-as-production-OCR-input is falsified as designed;
     // any existence check against the frozen ref is also circular for
     // live-change detection (it verifies the box against its own snapshot).
-
-    /** Gray-zone trigger counter — see [GRAYZONE_COUNTER]. One entry per
-     *  live box, keyed by TextBox identity (instances persist across
-     *  cycles in cachedBoxes). Histogram bucket bounds in changed-fraction
-     *  percent: [0,0.5) [0.5,1) [1,2) [2,3.5) [3.5,5). REMOVE outcomes
-     *  (≥5%) are already logged by the step-8 path. */
-    private class GrayZoneStats {
-        val buckets = IntArray(5)
-        var cycles = 0
-        var maxPct = 0f
-        var inZone = false
-        var lastEnterLogMs = 0L
-    }
-
-    private val grayZoneStats = java.util.IdentityHashMap<TextBox, GrayZoneStats>()
-    private var grayZoneLastEmitMs = 0L
-
-    private fun recordGrayZone(box: TextBox, pct: Float) {
-        val s = grayZoneStats.getOrPut(box) { GrayZoneStats() }
-        s.cycles++
-        if (pct > s.maxPct) s.maxPct = pct
-        val bucket = when {
-            pct < 0.005f -> 0
-            pct < 0.01f -> 1
-            pct < 0.02f -> 2
-            pct < 0.035f -> 3
-            pct < PinholeCalibration.PINHOLE_CHANGE_PCT -> 4
-            else -> -1
-        }
-        if (bucket >= 0) s.buckets[bucket]++
-        val nowInZone = pct >= GRAYZONE_MIN_PCT &&
-            pct < PinholeCalibration.PINHOLE_CHANGE_PCT
-        val now = android.os.SystemClock.uptimeMillis()
-        if (nowInZone && !s.inZone && now - s.lastEnterLogMs > 5_000) {
-            s.lastEnterLogMs = now
-            DetectionLog.log(
-                "D$displayId c$cycleNum grayzone ENTER " +
-                    "\"${box.sourceText.take(12)}\" pct=${"%.1f".format(pct * 100)}%"
-            )
-        }
-        s.inZone = nowInZone
-    }
-
-    /** Emit the per-box histograms every ~20s of accumulated full cycles,
-     *  then reset the window. Boxes removed mid-window get their final
-     *  counts logged once here. */
-    private fun maybeEmitGrayZone() {
-        if (grayZoneStats.isEmpty()) return
-        val now = android.os.SystemClock.uptimeMillis()
-        if (grayZoneLastEmitMs == 0L) {
-            grayZoneLastEmitMs = now
-            return
-        }
-        if (now - grayZoneLastEmitMs < 20_000) return
-        val secs = (now - grayZoneLastEmitMs) / 1000
-        val parts = grayZoneStats.entries.joinToString(" | ") { (box, s) ->
-            "\"${box.sourceText.take(10)}\" n=${s.cycles} " +
-                "h=${s.buckets.joinToString(",")} " +
-                "max=${"%.1f".format(s.maxPct * 100)}%"
-        }
-        DetectionLog.log("D$displayId c$cycleNum grayzone[${secs}s]: $parts")
-        grayZoneStats.clear()
-        grayZoneLastEmitMs = now
-    }
 
     private fun fillOverlayRegions(
         bitmap: Bitmap,

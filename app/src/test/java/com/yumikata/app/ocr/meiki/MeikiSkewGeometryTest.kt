@@ -52,7 +52,7 @@ class MeikiSkewGeometryTest {
         val box = OrientedBoxGeometry.boxFor(
             quadAabb(quad), quad, TextOrientation.HORIZONTAL,
             maxSlantDeg = MeikiRecognizer.SKEW_MAX_SLANT_DEG,
-            minSlantDeg = OcrBox.ANGLE_LEGACY_GATE_DEG,
+            minSlantDeg = 10f,
         )
         assertFalse(box.isRotated)
     }

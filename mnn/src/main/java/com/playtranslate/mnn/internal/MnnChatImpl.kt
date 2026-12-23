@@ -3,7 +3,6 @@ package com.playtranslate.mnn.internal
 import android.content.Context
 import android.util.Log
 import com.playtranslate.mnn.InferenceEngine
-import com.playtranslate.mnn.MMAP_CACHE_DIR_NAME
 import com.playtranslate.mnn.MmapWeightCache
 import com.playtranslate.mnn.UnsupportedArchitectureException
 import dalvik.annotation.optimization.FastNative
@@ -78,12 +77,15 @@ internal class MnnChatImpl private constructor(
     private external fun load(modelDir: String): Int
     private external fun prepare(mmapDir: String): Int
     @FastNative private external fun systemInfo(): String
-    private external fun processSystemPrompt(systemPrompt: String): Int
+    private external fun processSystemPrompt(systemPrompt: ByteArray): Int
     @FastNative private external fun nativeResetForNextPrompt(): Int
-    private external fun nativeProcessRawPrefix(prefix: String): Int
-    private external fun processUserPromptBlocking(userPrompt: String, predictLength: Int): String
-    private external fun nativeProcessRawSuffixBlocking(suffix: String, predictLength: Int): String
+    private external fun nativeProcessRawPrefix(prefix: ByteArray): Int
+    private external fun processUserPromptBlocking(userPrompt: ByteArray, predictLength: Int): ByteArray
+    private external fun nativeProcessRawSuffixBlocking(suffix: ByteArray, predictLength: Int): ByteArray
     private external fun unload()
+
+    /** El límite de longitud puede cortar el último carácter por la mitad: se quita. */
+    private fun text(utf8: ByteArray) = String(utf8).trimEnd('\uFFFD')
     @FastNative private external fun shutdown()
 
     private val _state =
@@ -232,7 +234,7 @@ internal class MnnChatImpl private constructor(
             }
             Log.i(TAG, "Prefilling system prompt...")
             _state.value = InferenceEngine.State.ProcessingSystemPrompt
-            processSystemPrompt(systemPrompt).let { result ->
+            processSystemPrompt(systemPrompt.toByteArray()).let { result ->
                 if (result != 0) {
                     RuntimeException("Failed to process system prompt: $result").also {
                         _state.value = InferenceEngine.State.Error(it)
@@ -266,7 +268,7 @@ internal class MnnChatImpl private constructor(
                 "Cannot process raw prefix in ${_state.value.javaClass.simpleName}!"
             }
             _state.value = InferenceEngine.State.ProcessingSystemPrompt
-            nativeProcessRawPrefix(prefix).let { result ->
+            nativeProcessRawPrefix(prefix.toByteArray()).let { result ->
                 if (result != 0) {
                     RuntimeException("Failed to process raw prefix: $result").also {
                         _state.value = InferenceEngine.State.Error(it)
@@ -284,7 +286,7 @@ internal class MnnChatImpl private constructor(
         }
         try {
             _state.value = InferenceEngine.State.ProcessingUserPrompt
-            val result = nativeProcessRawSuffixBlocking(suffix, predictLength)
+            val result = text(nativeProcessRawSuffixBlocking(suffix.toByteArray(), predictLength))
             _state.value = InferenceEngine.State.Generating
             // MNN runs prefill + generation synchronously in the native call
             // above; the entire result is emitted as one Flow item to keep
@@ -308,7 +310,7 @@ internal class MnnChatImpl private constructor(
         }
         try {
             _state.value = InferenceEngine.State.ProcessingUserPrompt
-            val result = processUserPromptBlocking(message, predictLength)
+            val result = text(processUserPromptBlocking(message.toByteArray(), predictLength))
             _state.value = InferenceEngine.State.Generating
             if (result.isNotEmpty() && !_cancelGeneration) emit(result)
             _state.value = InferenceEngine.State.ModelReady

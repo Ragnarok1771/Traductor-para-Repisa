@@ -1,8 +1,6 @@
 package com.yumikata.app
 
 import android.graphics.Rect
-import com.yumikata.app.ocr.core.GroupingContext
-import com.yumikata.app.ocr.core.GroupingRecipe
 import com.yumikata.app.ocr.core.LayoutAnalyzer
 import com.yumikata.app.ocr.core.OcrBox
 import com.yumikata.app.ocr.core.RecognizedLine

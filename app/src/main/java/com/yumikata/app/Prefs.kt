@@ -46,7 +46,6 @@ data class RegionEntry(
 class Prefs internal constructor(
     context: Context,
     private val codec: SecretCodec,
-    private val debugBuild: Boolean = BuildConfig.DEBUG,
 ) {
     constructor(context: Context) : this(context, SecretCipher)
 
@@ -76,9 +75,6 @@ class Prefs internal constructor(
 
     private fun optionalText(key: String) =
         Pref(key, { getString(it, null) }, { k, v -> if (v == null) remove(k) else putString(k, v) })
-
-    private fun debugFlag(key: String) =
-        Pref(key, { debugBuild && getBoolean(it, false) }, { k, v -> putBoolean(k, v) })
 
     private fun secret(key: String, default: String = "") =
         Pref(key, { readSecret(it, default) }, { k, v -> writeSecret(k, v) })
@@ -116,7 +112,10 @@ class Prefs internal constructor(
     // ── OCR ──────────────────────────────────────────────────────────────
 
     fun ocrBackendToken(id: SourceLangId): String? = sp.getString("ocr_backend_${id.code}", null)
-    fun setOcrBackendToken(id: SourceLangId, token: String) = sp.edit { putString("ocr_backend_${id.code}", token) }
+    fun setOcrBackendToken(id: SourceLangId, token: String) {
+        sp.edit { putString("ocr_backend_${id.code}", token) }
+        clearOfflineVerified() // la prueba se hizo con el motor anterior
+    }
     fun clearOcrBackendToken(id: SourceLangId) = sp.edit { remove("ocr_backend_${id.code}") }
 
     fun slowOcrPromptAnswered(id: SourceLangId): Boolean = sp.getBoolean("slow_ocr_prompt_answered_${id.code}", false)
@@ -308,12 +307,6 @@ class Prefs internal constructor(
         set(v) = sp.edit { putString("accent_name", v.name) }
 
     // Solo compilaciones de depuración, sin interfaz.
-    var debugLiveMode by debugFlag("debug_live_mode")
-    var debugForceMmapWeights by debugFlag("debug_force_mmap_weights")
-    var debugSaveOcrSeed by debugFlag("debug_save_ocr_seed")
-    var debugLogGrouping by debugFlag("debug_log_grouping")
-    var debugAngleGateAtTarget by debugFlag("debug_angle_gate_at_target")
-    var debugLogTrace by debugFlag("debug_log_trace")
 
     // ── Claves de servicios en línea (cifradas) ──────────────────────────
 
@@ -330,12 +323,13 @@ class Prefs internal constructor(
         return plaintext
     }
 
-    private fun writeSecret(key: String, value: String) {
-        val stored = if (value.isEmpty()) "" else codec.encrypt(key, value) ?: return
+    private fun writeSecret(key: String, value: String): Boolean {
+        val stored = if (value.isEmpty()) "" else codec.encrypt(key, value) ?: return false
         synchronized(DECRYPTED_SECRETS) {
             sp.edit { putString(key, stored) }
             DECRYPTED_SECRETS.remove(key)
         }
+        return true
     }
 
     private fun migrateSecretsToEncrypted() {
@@ -356,7 +350,8 @@ class Prefs internal constructor(
     }
 
     internal fun readInstanceSecret(slot: String, default: String = ""): String = readSecret(slot, default)
-    internal fun writeInstanceSecret(slot: String, value: String) = writeSecret(slot, value)
+    /** Falso si el cifrado de Android falló: no se guardó nada. */
+    internal fun writeInstanceSecret(slot: String, value: String): Boolean = writeSecret(slot, value)
 
     internal fun clearInstanceSecret(slot: String) {
         synchronized(DECRYPTED_SECRETS) {

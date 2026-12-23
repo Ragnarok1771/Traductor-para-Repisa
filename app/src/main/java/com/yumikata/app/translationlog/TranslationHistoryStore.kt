@@ -91,12 +91,6 @@ object TranslationHistoryStore {
                 "source_lang_id TEXT)"
         )
         database.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_at ON entries(at_ms)")
-        // Per-session UI state (live-card collapse), not primary data —
-        // created opportunistically (IF NOT EXISTS, no version bump) and
-        // pruned against surviving rows on read.
-        database.execSQL(
-            "CREATE TABLE IF NOT EXISTS collapsed_sessions (session_id TEXT PRIMARY KEY)"
-        )
         if (version != SCHEMA_VERSION) {
             // Migrations are ALTER-based (primary data — never drop), and each
             // one is applied with the version bump in ONE transaction and only
@@ -218,112 +212,6 @@ object TranslationHistoryStore {
         _revision.value++
     }
 
-    /** Fill the NEWEST translation-less row bearing [normKey] with a
-     *  translation that arrived after recording (history-tap re-translate,
-     *  drag flows whose translation lands later than the lookup). Returns
-     *  rows affected — 0 means no such row exists and the caller should
-     *  record normally instead. */
-    suspend fun attachTranslationByKey(
-        ctx: Context,
-        normKey: String,
-        translation: String,
-        sourceLang: String,
-        sourceLangId: com.yumikata.app.language.SourceLangId,
-        targetLang: String,
-        backendDisplayName: String?,
-    ): Int = withContext(dispatcher) {
-        val db = openDb(ctx)
-        // Pair columns are part of the match: a translation produced under
-        // one pair must never land on a row recorded under another. The exact
-        // source language is part of it too, since ZH and ZH_HANT share the
-        // pair code; a v1 row (no exact language stored) matches by the code.
-        db.execSQL(
-            "UPDATE entries SET translation = ?, backend = COALESCE(?, backend) WHERE id = (" +
-                "SELECT id FROM entries WHERE norm_key = ? AND source_lang = ? AND target_lang = ? AND " +
-                "(source_lang_id = ? OR source_lang_id IS NULL) AND " +
-                "(translation IS NULL OR translation = '') ORDER BY id DESC LIMIT 1)",
-            arrayOf(translation, backendDisplayName, normKey, sourceLang, targetLang, sourceLangId.code),
-        )
-        val affected = db.rawQuery("SELECT changes()", null).use { c ->
-            c.moveToFirst(); c.getInt(0)
-        }
-        if (affected > 0) _revision.value++
-        affected
-    }
-
-    /** Outcome of [attachCaptureTranslation] — see its contract. */
-    enum class CaptureAttachOutcome { ATTACHED, ALREADY, NONE }
-
-    /**
-     * Idempotent, ATTACH-ONLY late fill for a DEFERRED capture's completion,
-     * scoped to the capture's own [sessionId]. One store hop decides
-     * everything (and the single-thread dispatcher orders it against any
-     * concurrent completion of the same capture):
-     *  1. a translation-less (session, key, pair) row exists → fill the
-     *     newest one → [CaptureAttachOutcome.ATTACHED];
-     *  2. a (session, key, pair) row exists but is already translated →
-     *     [CaptureAttachOutcome.ALREADY] — a repeat completion (second
-     *     surface, stash-reshow rebind, retry) is a no-op;
-     *  3. no row at all → [CaptureAttachOutcome.NONE], and NOTHING is
-     *     written. Deliberately no insert fallback: the rows a completion
-     *     may fill are exactly the ones recorded at capture time — if the
-     *     user cleared History (or the FIFO pruned them) since, the reveal
-     *     must not resurrect pre-clear text, and a capture made while
-     *     History was disabled has no rows and stays unrecorded even if the
-     *     pref was enabled before the reveal.
-     * Session-scoped on purpose, unlike [attachTranslationByKey]: the null
-     * rows were written under this session, and another session's twin rows
-     * must never receive this capture's translation.
-     */
-    suspend fun attachCaptureTranslation(
-        ctx: Context,
-        sessionId: String,
-        normKey: String,
-        translation: String,
-        sourceLang: String,
-        targetLang: String,
-        backendDisplayName: String?,
-    ): CaptureAttachOutcome = withContext(dispatcher) {
-        val database = openDb(ctx)
-        database.execSQL(
-            "UPDATE entries SET translation = ?, backend = COALESCE(?, backend) WHERE id = (" +
-                "SELECT id FROM entries WHERE session_id = ? AND norm_key = ? AND " +
-                "source_lang = ? AND target_lang = ? AND " +
-                "(translation IS NULL OR translation = '') ORDER BY id DESC LIMIT 1)",
-            arrayOf(translation, backendDisplayName, sessionId, normKey, sourceLang, targetLang),
-        )
-        val affected = database.rawQuery("SELECT changes()", null).use { c ->
-            c.moveToFirst(); c.getInt(0)
-        }
-        if (affected > 0) {
-            _revision.value++
-            return@withContext CaptureAttachOutcome.ATTACHED
-        }
-        val exists = database.rawQuery(
-            "SELECT 1 FROM entries WHERE session_id = ? AND norm_key = ? AND " +
-                "source_lang = ? AND target_lang = ? LIMIT 1",
-            arrayOf(sessionId, normKey, sourceLang, targetLang),
-        ).use { it.moveToFirst() }
-        if (exists) CaptureAttachOutcome.ALREADY else CaptureAttachOutcome.NONE
-    }
-
-    /** Fill EXACTLY [id] with a translation produced after the fact (History
-     *  row tap → results-page translate). Row identity is the caller's — no
-     *  key matching, so twin rows sharing a normKey across sessions can
-     *  never receive each other's translation. */
-    suspend fun attachTranslationById(
-        ctx: Context,
-        id: Long,
-        translation: String,
-        backendDisplayName: String?,
-    ): Unit = withContext(dispatcher) {
-        openDb(ctx).execSQL(
-            "UPDATE entries SET translation = ?, backend = COALESCE(?, backend) WHERE id = ?",
-            arrayOf(translation, backendDisplayName, id.toString()),
-        )
-        _revision.value++
-    }
-
     /** Newest first. */
     suspend fun recent(ctx: Context, limit: Int): List<HistoryEntry> = withContext(dispatcher) {
         val out = ArrayList<HistoryEntry>(limit)
@@ -369,7 +257,6 @@ object TranslationHistoryStore {
 
     suspend fun clear(ctx: Context): Unit = withContext(dispatcher) {
         openDb(ctx).delete("entries", null, null)
-        openDb(ctx).delete("collapsed_sessions", null, null)
         // Rows gone → every capture image is an orphan. Owned here so
         // "Clear history" wipes images atomically with the rows, not via a
         // caller that might forget.

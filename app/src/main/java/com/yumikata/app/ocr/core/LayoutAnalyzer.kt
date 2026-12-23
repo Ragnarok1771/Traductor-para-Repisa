@@ -35,19 +35,6 @@ import com.yumikata.app.language.TextOrientation
 object LayoutAnalyzer {
 
     /**
-     * Structured outcome of [groupDecision] for debug logging. [reason] is
-     * a short human-readable summary that names the check that fired
-     * (when [Grouped]) or every check that failed with its numeric margin
-     * (when [NotGrouped]) — so `adb logcat -s DetectionLog` shows exactly
-     * which threshold is keeping rows apart.
-     */
-    sealed class GroupDecision {
-        abstract val reason: String
-        data class Grouped(override val reason: String) : GroupDecision()
-        data class NotGrouped(override val reason: String) : GroupDecision()
-    }
-
-    /**
      * Which question is the caller asking? Two semantically distinct uses
      * of "do these rects belong together," each tuned for its own question.
      *
@@ -91,7 +78,7 @@ object LayoutAnalyzer {
      * True iff [a] and [b] overlap by at least [CROSS_FRAME_OVERLAP_RATIO]
      * of the smaller rect's area. Cross-frame evidence only: the
      * [GroupingMode.CROSS_FRAME_SAME_REGION] path of [wouldGroup] /
-     * [groupDecision], and live classification, which keeps this test
+     * and live classification, which keeps this test
      * alive for a group whose continuation inference a stale note has
      * barred (the box's own region re-read is a different inference from
      * "the paragraph grew"). See [GroupingMode] kdoc for why same-pass
@@ -112,7 +99,7 @@ object LayoutAnalyzer {
 
     /**
      * Block-axis gap multiplier for the block (next-line / next-column) check in
-     * [wouldGroup] / [groupDecision]: two lines join a paragraph when the gap is under
+     * [wouldGroup]: two lines join a paragraph when the gap is under
      * [BLOCK_GAP_MULTIPLIER] × the reference line height (width for vertical text).
      *
      * Raised from a former same-pass 0.8 to 0.9 (the value cross-frame already used, so
@@ -121,55 +108,9 @@ object LayoutAnalyzer {
      * mid-paragraph — while a real paragraph break (≈1.9× the line height) stays well
      * clear, so distinct paragraphs still separate.
      *
-     * This is the *confident-merge* ceiling, not the absolute one: the same-pass
-     * grouping walk extends merging into the [BLOCK_GAP_MULTIPLIER]..[BAND_GAP_MULTIPLIER]
-     * band when independent corroboration exists — see [samePassBlockExtras]. Cross-frame
-     * callers get no band (they call the pairwise predicate directly).
+     * This is the pairwise ceiling; same-pass grouping has its own rules in [FlowGraphStrategy].
      */
     private const val BLOCK_GAP_MULTIPLIER = 0.9f
-
-    /**
-     * Upper ceiling of the ambiguous block-gap band (× reference line height/width).
-     * Gaps in [[BLOCK_GAP_MULTIPLIER], [BAND_GAP_MULTIPLIER]) merge only with
-     * corroboration — an established-pitch match or a text-flow continuation cue —
-     * never on gap+alignment alone (menus and stacked labels live in this range:
-     * measured item spacing 0.31–0.8× *thickness* but ≥0.9× glyph-tight height is
-     * common, while airy web/CJK leading at line-height 1.75–2.0 lands at 0.75–1.0×).
-     * PP-StructureV3 precedent: soft 1.2× / hard 3× two-tier structure keyed on a
-     * per-block line height; the value here is re-derived for glyph-tight ML Kit
-     * boxes, not ported (the units differ).
-     */
-    internal const val BAND_GAP_MULTIPLIER = 1.3f
-
-    /**
-     * Tail-shape ceiling for the pitch waiver: an established-pitch match
-     * waives the scale gate entirely ONLY when the candidate's inline extent
-     * (width for horizontal text, column length for vertical) is under this
-     * fraction of the group's union extent. The waiver's confirmed bug class
-     * is trailing wraps, which are by nature much narrower than their
-     * paragraph (both captured tails measure 0.44× their group's width) —
-     * and glyph starvation, the reason short lines mis-measure their height,
-     * only afflicts narrow lines in the first place: a near-full-width line
-     * has enough characters to contain tall glyphs and measures normally.
-     * A full-extent candidate at coincidental pitch still merges, but through
-     * [SIZE_RATIO_CAP_CORROBORATED] — so no path bypasses the evidence
-     * ladder without tail-shape evidence. (Option A from the 2026-05-12
-     * height-gate analysis; closes the one cap-free merge path left after
-     * the ladder re-grade.)
-     */
-    internal const val PITCH_TAIL_MAX_EXTENT_RATIO = 0.7f
-
-    /**
-     * Master switch for the text-cue-seeded band merge (the `textContinues`
-     * branch of the band zone in [samePassBlockExtras]). ON: the 2026-07-01
-     * on-device A/B showed a previously validated fix regresses with it off,
-     * which is the confirmed real-capture evidence the band was waiting for.
-     * While OFF, the band's NotGrouped log reason appends "[seeding disabled]"
-     * whenever the branch would have fired, so a regressed capture directly
-     * implicates (or clears) this path. Pitch evidence is independent of this
-     * switch: groups seeded by tight rows extend into the band on pitch alone.
-     */
-    internal const val BAND_TEXT_SEEDING_ENABLED = true
 
     /**
      * Scale-class caps on `(hi - lo) / lo` for the per-line size ratio (height
@@ -391,9 +332,7 @@ object LayoutAnalyzer {
      * tail) is unaffected. Only fires when the rects are cleanly separated on the
      * reading axis; any overlap defers to the existing geometric checks.
      *
-     * Returns the reason string when blocked, null otherwise. [wouldGroup]
-     * discards the string; [groupDecision] surfaces it in the log so the two
-     * predicates stay in numerical sync.
+     * Returns the reason string when blocked, null otherwise.
      */
     internal fun shortAboveLongBlock(
         a: Rect,
@@ -459,11 +398,7 @@ object LayoutAnalyzer {
      * stacked-line height alone.
      *
      * Hot path: called from [Classification] for every live-overlay /
-     * pinhole-detection pair, so the boolean version intentionally
-     * skips the reason-string allocation that [groupDecision] does. The
-     * two implementations must stay in numerical sync — any threshold
-     * change here goes into [groupDecisionHorizontal]/[groupDecisionVertical]
-     * too.
+     * pinhole-detection pair.
      */
     fun wouldGroup(
         a: Rect,
@@ -591,248 +526,6 @@ object LayoutAnalyzer {
         return false
     }
 
-    /** Explainer twin of [wouldGroup]: same predicate, but allocates a
-     *  [GroupDecision] with a human-readable reason. Used only by
-     *  [groupBoxesOnePass] when the debug-log toggle is on, so the
-     *  reason-string cost stays out of hot paths.
-     *
-     *  [aAlignLeft] / [bAlignLeft] mirror [wouldGroup]'s overrides for
-     *  hanging-punctuation compensation. [mode] selects the intersection
-     *  semantics — see [GroupingMode]. [aLineCount] / [bLineCount] mirror
-     *  [wouldGroup]'s per-line normalization — default 1 keeps legacy
-     *  bare-rect behavior. */
-    fun groupDecision(
-        a: Rect,
-        b: Rect,
-        orientation: TextOrientation = TextOrientation.HORIZONTAL,
-        aAlignLeft: Int? = null,
-        bAlignLeft: Int? = null,
-        mode: GroupingMode = GroupingMode.SAME_PASS_LAYOUT,
-        aLineCount: Int = 1,
-        bLineCount: Int = 1,
-        rtl: Boolean = false,
-        aCoverage: Double? = null,
-        bCoverage: Double? = null,
-    ): GroupDecision {
-        val sizeBlock = shortAboveLongBlock(a, b, orientation)
-        if (sizeBlock != null) return GroupDecision.NotGrouped(sizeBlock)
-        return if (orientation == TextOrientation.VERTICAL)
-            groupDecisionVertical(a, b, mode, aLineCount, bLineCount, aCoverage, bCoverage)
-        else
-            groupDecisionHorizontal(
-                a, b, aAlignLeft, bAlignLeft, mode, aLineCount, bLineCount, rtl,
-                aCoverage, bCoverage,
-            )
-    }
-
-    private fun groupDecisionHorizontal(
-        a: Rect,
-        b: Rect,
-        aAlignLeft: Int?,
-        bAlignLeft: Int?,
-        mode: GroupingMode,
-        aLineCount: Int = 1,
-        bLineCount: Int = 1,
-        rtl: Boolean = false,
-        aCoverage: Double? = null,
-        bCoverage: Double? = null,
-    ): GroupDecision {
-        val aLn = aLineCount.coerceAtLeast(1)
-        val bLn = bLineCount.coerceAtLeast(1)
-        // Mirror wouldGroup's coerce-to-1 invariant so the debug log
-        // path agrees on size-guard behavior for positive rects whose
-        // integer-divided per-line dim would otherwise be 0.
-        val aH = if (a.height() <= 0) 0 else maxOf(a.height() / aLn, 1)
-        val bH = if (b.height() <= 0) 0 else maxOf(b.height() / bLn, 1)
-        val refH = maxOf(aH, bH)
-        if (refH <= 0) return GroupDecision.NotGrouped("refH=0 (degenerate rect)")
-
-        // 1. Intersection: rects substantially overlap. Cross-frame only
-        //    — same-pass rects from ML Kit are known-distinct, so sliver
-        //    overlaps there are noise, not evidence. See [GroupingMode].
-        if (mode == GroupingMode.CROSS_FRAME_SAME_REGION && hasSubstantialOverlap(a, b)) {
-            return GroupDecision.Grouped("intersect (cross-frame, substantial overlap)")
-        }
-
-        // 2. Inline: horizontal continuation on the same line
-        val aCenterY = (a.top + a.bottom) / 2
-        val bCenterY = (b.top + b.bottom) / 2
-        val sameLine = bCenterY in a.top..a.bottom || aCenterY in b.top..b.bottom
-        val dx = if (a.right <= b.left) b.left - a.right
-                 else if (b.right <= a.left) a.left - b.right
-                 else 0
-        val inlineGapThreshold = (refH * 1.5f).toInt()
-        val lnStr = if (aLn > 1 || bLn > 1) " ln=$aLn/$bLn" else ""
-        val inlineLo = minOf(aH, bH)
-        val inlineHi = maxOf(aH, bH)
-        val blendRatio = blendedSizeRatio(aH, bH, aCoverage, bCoverage)
-        val inlineHeightOk = scaleOkWithBlend(aH, bH, aCoverage, bCoverage, sizeRatioCap(mode, vertical = false))
-        if (sameLine && dx < inlineGapThreshold && inlineHeightOk) {
-            return GroupDecision.Grouped("inline (dx=$dx < ${inlineGapThreshold}px, refH=$refH$lnStr)")
-        }
-
-        // 3. Block: vertical continuation (next line in same paragraph)
-        val dy = if (a.bottom <= b.top) b.top - a.bottom
-                 else if (b.bottom <= a.top) a.top - b.bottom
-                 else 0
-        val vgapThreshold = (refH * BLOCK_GAP_MULTIPLIER).toInt()
-        val heightCap = sizeRatioCap(mode, vertical = false)
-        val alignTolerance = (refH * 0.5f).toInt()
-        // Start edge: left for LTR, right for RTL (mirror wouldGroup, keep in sync).
-        val aStart = if (rtl) a.right else (aAlignLeft ?: a.left)
-        val bStart = if (rtl) b.right else (bAlignLeft ?: b.left)
-        val rawStartDiff = kotlin.math.abs((if (rtl) a.right else a.left) - (if (rtl) b.right else b.left))
-        val startDiff = kotlin.math.abs(aStart - bStart)
-        val shifted = !rtl && (aStart != a.left || bStart != b.left)
-        val edgeLabel = if (rtl) "rightΔ" else "leftΔ"
-        val startStr = if (shifted) "$edgeLabel=$startDiff(adj,raw=$rawStartDiff)" else "$edgeLabel=$startDiff"
-        val centerDiff = kotlin.math.abs(a.centerX() - b.centerX())
-        val lo = minOf(aH, bH)
-        val hi = maxOf(aH, bH)
-        // Mirror wouldGroup: degenerate (lo<=0) treated as compatible
-        // — without this the debug path would diverge for zero-height
-        // line boxes and the log would explain a verdict the predicate
-        // never made.
-        val heightRatio = if (lo > 0) (hi - lo).toDouble() / lo else 0.0
-
-        val vgapOk = dy < vgapThreshold
-        val startAligned = startDiff <= alignTolerance
-        val centerAligned = centerDiff <= alignTolerance
-        val alignOk = startAligned || centerAligned
-        val rawHeightOk = lo <= 0 || heightRatio <= heightCap
-        val heightOk = scaleOkWithBlend(aH, bH, aCoverage, bCoverage, heightCap)
-        // Name the evidence when the blended statistic carried a decision
-        // the raw ratio would have blocked — the trace must show which
-        // statistic decided.
-        val normStr = if (!rawHeightOk && heightOk) " blend=${"%.2f".format(blendRatio)}" else ""
-
-        if (vgapOk && alignOk && heightOk) {
-            val edgeName = if (rtl) "right" else "left"
-            val which = when {
-                startAligned && centerAligned -> "$edgeName+center"
-                startAligned -> edgeName
-                else -> "center"
-            }
-            val hRatioStr = if (lo > 0) "%.2f".format(heightRatio) else "n/a"
-            return GroupDecision.Grouped(
-                "block (dy=$dy<${vgapThreshold}px, align=$which $startStr centerΔ=$centerDiff tol=${alignTolerance}px, hRatio=$hRatioStr$normStr, refH=$refH$lnStr)"
-            )
-        }
-
-        val fails = buildList {
-            if (!vgapOk) add("vgap dy=$dy ≥ ${vgapThreshold}px")
-            if (!alignOk) add("align: $startStr centerΔ=$centerDiff > tol=${alignTolerance}px")
-            if (!heightOk) add(
-                "height: lo=$lo hi=$hi ratio=${"%.2f".format(heightRatio)}" +
-                    (blendRatio?.let { " blend=${"%.2f".format(it)}" } ?: "") +
-                    " > ${"%.2f".format(heightCap)}"
-            )
-            if (sameLine && dx >= inlineGapThreshold) add("inline gap dx=$dx ≥ ${inlineGapThreshold}px")
-        }
-        return GroupDecision.NotGrouped(
-            "block " + fails.joinToString("; ").ifEmpty { "no sub-check matched" } + " (refH=$refH$lnStr)"
-        )
-    }
-
-    /**
-     * Vertical-text variant of [groupDecisionHorizontal]. Axes are swapped:
-     * - "Inline" = vertical continuation in the same column (same X-band)
-     * - "Block"  = horizontal continuation to the next column (top-aligned
-     *   or center-Y-aligned, right-to-left flow)
-     * - Reference dimension is width (column thickness) not height.
-     */
-    private fun groupDecisionVertical(
-        a: Rect,
-        b: Rect,
-        mode: GroupingMode,
-        aLineCount: Int = 1,
-        bLineCount: Int = 1,
-        aCoverage: Double? = null,
-        bCoverage: Double? = null,
-    ): GroupDecision {
-        val aLn = aLineCount.coerceAtLeast(1)
-        val bLn = bLineCount.coerceAtLeast(1)
-        // Mirror wouldGroupVertical's coerce-to-1 invariant — see
-        // groupDecisionHorizontal for rationale.
-        val aW = if (a.width() <= 0) 0 else maxOf(a.width() / aLn, 1)
-        val bW = if (b.width() <= 0) 0 else maxOf(b.width() / bLn, 1)
-        val refW = maxOf(aW, bW)
-        if (refW <= 0) return GroupDecision.NotGrouped("refW=0 (degenerate rect)")
-
-        if (mode == GroupingMode.CROSS_FRAME_SAME_REGION && hasSubstantialOverlap(a, b)) {
-            return GroupDecision.Grouped("intersect (cross-frame, substantial overlap)")
-        }
-
-        val aCenterX = (a.left + a.right) / 2
-        val bCenterX = (b.left + b.right) / 2
-        val sameColumn = bCenterX in a.left..a.right || aCenterX in b.left..b.right
-        val dy = if (a.bottom <= b.top) b.top - a.bottom
-                 else if (b.bottom <= a.top) a.top - b.bottom
-                 else 0
-        val inlineGapThreshold = (refW * 1.5f).toInt()
-        val lnStr = if (aLn > 1 || bLn > 1) " ln=$aLn/$bLn" else ""
-        val inlineLo = minOf(aW, bW)
-        val inlineHi = maxOf(aW, bW)
-        val blendRatio = blendedSizeRatio(aW, bW, aCoverage, bCoverage)
-        val inlineWidthOk = scaleOkWithBlend(aW, bW, aCoverage, bCoverage, sizeRatioCap(mode, vertical = true))
-        if (sameColumn && dy < inlineGapThreshold && inlineWidthOk) {
-            return GroupDecision.Grouped("inline (dy=$dy < ${inlineGapThreshold}px, refW=$refW$lnStr)")
-        }
-
-        val dx = if (a.left <= b.right && b.right <= a.right) 0
-                 else if (b.left <= a.right && a.right <= b.right) 0
-                 else if (a.right <= b.left) b.left - a.right
-                 else a.left - b.right
-        val hgapThreshold = (refW * BLOCK_GAP_MULTIPLIER).toInt()
-        val widthCap = sizeRatioCap(mode, vertical = true)
-        val alignTolerance = (refW * 0.5f).toInt()
-        val topDiff = kotlin.math.abs(a.top - b.top)
-        val centerDiff = kotlin.math.abs(a.centerY() - b.centerY())
-        val lo = minOf(aW, bW)
-        val hi = maxOf(aW, bW)
-        // Mirror wouldGroupVertical's degenerate-rect handling (see
-        // groupDecisionHorizontal for the rationale).
-        val widthRatio = if (lo > 0) (hi - lo).toDouble() / lo else 0.0
-
-        val hgapOk = dx < hgapThreshold
-        val topAligned = topDiff <= alignTolerance
-        val centerAligned = centerDiff <= alignTolerance
-        val alignOk = topAligned || centerAligned
-        val rawWidthOk = lo <= 0 || widthRatio <= widthCap
-        val widthOk = scaleOkWithBlend(aW, bW, aCoverage, bCoverage, widthCap)
-        // See groupDecisionHorizontal: name the statistic that decided.
-        val normStr = if (!rawWidthOk && widthOk) " blend=${"%.2f".format(blendRatio)}" else ""
-
-        if (hgapOk && alignOk && widthOk) {
-            val which = when {
-                topAligned && centerAligned -> "top+center"
-                topAligned -> "top"
-                else -> "center"
-            }
-            val wRatioStr = if (lo > 0) "%.2f".format(widthRatio) else "n/a"
-            return GroupDecision.Grouped(
-                "block (dx=$dx<${hgapThreshold}px, align=$which topΔ=$topDiff centerΔ=$centerDiff tol=${alignTolerance}px, wRatio=$wRatioStr$normStr, refW=$refW$lnStr)"
-            )
-        }
-
-        val fails = buildList {
-            if (!hgapOk) add("hgap dx=$dx ≥ ${hgapThreshold}px")
-            if (!alignOk) add("align: topΔ=$topDiff centerΔ=$centerDiff > tol=${alignTolerance}px")
-            if (!widthOk) add(
-                "width: lo=$lo hi=$hi ratio=${"%.2f".format(widthRatio)}" +
-                    (blendRatio?.let { " blend=${"%.2f".format(it)}" } ?: "") +
-                    " > ${"%.2f".format(widthCap)}"
-            )
-            if (sameColumn && dy >= inlineGapThreshold) add("inline gap dy=$dy ≥ ${inlineGapThreshold}px")
-        }
-        return GroupDecision.NotGrouped(
-            "block " + fails.joinToString("; ").ifEmpty { "no sub-check matched" } + " (refW=$refW$lnStr)"
-        )
-    }
-
-    internal fun rectStr(r: Rect): String =
-        "[L=${r.left} T=${r.top} R=${r.right} B=${r.bottom}]"
-
     // ── Same-pass group-aware evidence: text-flow cues, pitch, gap band ──────
 
     /**
@@ -934,7 +627,6 @@ object LayoutAnalyzer {
         regions: List<RecognizedRegion>,
         sourceLang: String,
         screenshotWidthInRegionSpace: Float,
-        logDecisions: Boolean = false,
         documentPitchPrior: Boolean = false,
         /** The grouping algorithm to run — the decision middle between the
          *  shared shell's normalization (upstream) and reading-order join /
@@ -954,7 +646,6 @@ object LayoutAnalyzer {
             screenshotWidthInRegionSpace = screenshotWidthInRegionSpace,
             rtl = profile?.textDirection == TextDirection.RTL,
             spacedScript = profile?.wordsSeparatedByWhitespace != false,
-            logDecisions = logDecisions,
         )
         // On the Thor pass results-1785050508550 (131 seeds) it halves shredding against the
         // default, 32 blocks to 16, and wins every image kind. Note for the import surface: the

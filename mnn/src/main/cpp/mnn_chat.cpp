@@ -246,17 +246,23 @@ Java_com_playtranslate_mnn_internal_MnnChatImpl_systemInfo(
 // Prompt processing
 // ----------------------------------------------------------------------------
 
+// Text crosses JNI as plain UTF-8 bytes: the *StringUTF calls use Java's
+// modified UTF-8, which breaks emoji and aborts on a character cut in half.
+static std::string bytes_to_string(JNIEnv *env, jbyteArray bytes) {
+    std::string out(static_cast<size_t>(env->GetArrayLength(bytes)), '\0');
+    env->GetByteArrayRegion(bytes, 0, static_cast<jsize>(out.size()), reinterpret_cast<jbyte *>(&out[0]));
+    return out;
+}
+
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_playtranslate_mnn_internal_MnnChatImpl_processSystemPrompt(
-        JNIEnv *env, jobject /*unused*/, jstring jsystem_prompt) {
+        JNIEnv *env, jobject /*unused*/, jbyteArray jsystem_prompt) {
     if (!g_llm) {
         LOGe("processSystemPrompt: no llm loaded");
         return 1;
     }
-    const char *sys = env->GetStringUTFChars(jsystem_prompt, nullptr);
-    std::string sys_str(sys);
-    env->ReleaseStringUTFChars(jsystem_prompt, sys);
+    std::string sys_str = bytes_to_string(env, jsystem_prompt);
 
     // A system prompt starts a context of its own. Under reuse_kv the engine
     // keeps its history from call to call (`generate_init` clears nothing), so
@@ -305,7 +311,7 @@ Java_com_playtranslate_mnn_internal_MnnChatImpl_processSystemPrompt(
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_playtranslate_mnn_internal_MnnChatImpl_nativeProcessRawPrefix(
-        JNIEnv *env, jobject /*unused*/, jstring jprefix) {
+        JNIEnv *env, jobject /*unused*/, jbyteArray jprefix) {
     // With use_template:false the engine accepts pre-formatted text directly.
     // For MNN we don't need a separate `processRawPrefix` vs.
     // `processSystemPrompt` code path (llama.cpp needed it because its chat
@@ -355,11 +361,11 @@ Java_com_playtranslate_mnn_internal_MnnChatImpl_nativeResetForNextPrompt(
 // reimplement sampling + tokenization on the Kotlin side.
 // ----------------------------------------------------------------------------
 
-static jstring blocking_response(
+static jbyteArray blocking_response(
         JNIEnv *env, const std::string &prompt, jint n_predict) {
     if (!g_llm) {
         LOGe("blocking_response: no llm loaded");
-        return env->NewStringUTF("");
+        return env->NewByteArray(0);
     }
 
     std::ostringstream sink;
@@ -380,30 +386,30 @@ static jstring blocking_response(
         }
     }
 
-    return env->NewStringUTF(sink.str().c_str());
+    const std::string out = sink.str();
+    const auto length = static_cast<jsize>(out.size());
+    jbyteArray bytes = env->NewByteArray(length);
+    if (bytes) env->SetByteArrayRegion(bytes, 0, length, reinterpret_cast<const jbyte *>(out.data()));
+    return bytes;
 }
 
 extern "C"
-JNIEXPORT jstring JNICALL
+JNIEXPORT jbyteArray JNICALL
 Java_com_playtranslate_mnn_internal_MnnChatImpl_processUserPromptBlocking(
-        JNIEnv *env, jobject /*unused*/, jstring juser_prompt, jint n_predict) {
-    const char *user = env->GetStringUTFChars(juser_prompt, nullptr);
-    std::string prompt_str(user);
-    env->ReleaseStringUTFChars(juser_prompt, user);
+        JNIEnv *env, jobject /*unused*/, jbyteArray juser_prompt, jint n_predict) {
+    std::string prompt_str = bytes_to_string(env, juser_prompt);
     return blocking_response(env, prompt_str, n_predict);
 }
 
 extern "C"
-JNIEXPORT jstring JNICALL
+JNIEXPORT jbyteArray JNICALL
 Java_com_playtranslate_mnn_internal_MnnChatImpl_nativeProcessRawSuffixBlocking(
-        JNIEnv *env, jobject /*unused*/, jstring jsuffix, jint n_predict) {
+        JNIEnv *env, jobject /*unused*/, jbyteArray jsuffix, jint n_predict) {
     // Same code path as processUserPromptBlocking — with use_template:false the
     // distinction (templated user prompt vs. raw suffix) collapses on the
     // engine side. The Kotlin facade keeps the two methods separate to mirror
     // :llama's InferenceEngine surface and let the LlamaTranslator's
     // Gemma3Prefix path port unchanged.
-    const char *suffix = env->GetStringUTFChars(jsuffix, nullptr);
-    std::string suffix_str(suffix);
-    env->ReleaseStringUTFChars(jsuffix, suffix);
+    std::string suffix_str = bytes_to_string(env, jsuffix);
     return blocking_response(env, suffix_str, n_predict);
 }

@@ -1,6 +1,7 @@
 package com.yumikata.app.translation
 
 import com.yumikata.app.language.TranslationManagerProvider
+import com.yumikata.app.ui.Choices
 
 /**
  * Traducción local de ML Kit, el último recurso de la cascada.
@@ -34,5 +35,5 @@ class MlKitBackend(private val isFallback: () -> Boolean = { true }) : Translati
 /** No hay ningún motor capaz de traducir el par: ni en línea ni descargado. */
 class MissingOfflineModelException(source: String, target: String) :
     IllegalStateException(
-        "Falta descargar el traductor sin conexión de $source a $target. Está en Ajustes → Descargas.",
+        "Falta descargar el traductor sin conexión de ${Choices.languageName(source)} a ${Choices.languageName(target)}. Está en Ajustes → Descargas.",
     )

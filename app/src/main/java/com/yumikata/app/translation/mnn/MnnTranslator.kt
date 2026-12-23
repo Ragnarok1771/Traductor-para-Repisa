@@ -4,7 +4,6 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.StatFs
 import android.util.Log
-import com.yumikata.app.Prefs
 import com.playtranslate.mnn.InferenceEngine
 import com.playtranslate.mnn.MMAP_CACHE_DIR_NAME
 import com.playtranslate.mnn.MmapWeightCache
@@ -356,12 +355,6 @@ class MnnTranslator private constructor(private val context: Context) {
      *  loaded instance keeps whichever mode the conditions chose until it is
      *  reloaded. */
     private fun lowOnMemory(availMemFloorBytes: Long): Boolean {
-        // Debug row: exercise the mmap path on a device that would never
-        // pick it on its own (see Prefs.debugForceMmapWeights).
-        if (Prefs(context).debugForceMmapWeights) {
-            Log.i(TAG, "debugForceMmapWeights is on; taking the mmap weight path regardless of availMem")
-            return true
-        }
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mi = ActivityManager.MemoryInfo()
         am.getMemoryInfo(mi)

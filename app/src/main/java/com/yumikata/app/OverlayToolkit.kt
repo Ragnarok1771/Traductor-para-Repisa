@@ -5,8 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
-import android.text.TextPaint
-import android.util.Log
 import com.yumikata.app.translation.GroupTranslation
 import com.yumikata.app.language.TextAlignment
 import com.yumikata.app.language.TextOrientation
@@ -343,16 +341,6 @@ object OverlayToolkit {
      * list: filling those rects would eat real game text under them. Pixel fill rather than result-space
      * exclusion so the chrome can never merge into an adjacent real text line and take it down with it.
      *
-     * [seedWriter], when non-null, is invoked after [FrameReader.read]
-     * with the bitmap that was actually fed to OCR and the result (possibly
-     * null) — before the bitmap is recycled. Used to wire [OcrSeedWriter]
-     * into the pinhole / live OCR path so we can capture the exact filled
-     * bitmap a failing repro produced, including the "recognise returned
-     * null" case that wouldn't otherwise be recoverable from a manual
-     * capture (manual capture operates on the raw screen with no overlay
-     * fills applied). The seed always carries the UNFILTERED result — the
-     * engine's true output for that bitmap; [excludeRect] is applied after.
-     *
      * [excludeRect], when non-null (screen coordinates), drops every
      * recognized group whose bounds intersect it — the live-start status
      * card may be inside the captured frame (whole-display mirrors,
@@ -372,7 +360,6 @@ object OverlayToolkit {
         statusBarHeight: Int,
         reader: FrameReader,
         request: ReadRequest,
-        seedWriter: ((Bitmap, OcrManager.OcrResult?) -> Unit)? = null,
         excludeRect: Rect? = null,
         blackoutRects: List<Rect> = emptyList(),
         noTextMemo: NoTextMemo? = null,
@@ -406,7 +393,6 @@ object OverlayToolkit {
             // with nothing: that answer again, and no read.
             noTextMemo?.recall(bitmap, asked)?.let { return OcrPipelineRead(result = null, it) }
             val reading = reader.read(bitmap, request)
-            seedWriter?.invoke(bitmap, reading.ocr)
 
             var ocrResult = reading.ocr
             if (exCropped != null && ocrResult != null) {

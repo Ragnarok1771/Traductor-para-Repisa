@@ -137,8 +137,6 @@ def build_entry(direction: str, variant: dict):
         "type": "engine",
         "script": "",
         "bundled": False,
-        "packVersion": 1,
-        "additiveFromVersion": 1,
         "size": total,
         "files": entry_files,
         "licenses": [{

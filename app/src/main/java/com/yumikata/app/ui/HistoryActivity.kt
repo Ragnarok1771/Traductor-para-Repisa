@@ -23,17 +23,22 @@ class HistoryActivity : PageActivity() {
 
     override val pageTitle = "Historial"
     private var entries: List<HistoryEntry>? = null
+    private var limit = PAGE
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 TranslationHistoryStore.revision.collectLatest {
-                    entries = TranslationHistoryStore.recent(this@HistoryActivity, LIMIT)
-                    redraw()
+                    load()
                 }
             }
         }
+    }
+
+    private suspend fun load() {
+        entries = TranslationHistoryStore.recent(this, limit)
+        redraw()
     }
 
     override fun content(page: Page) = with(page) {
@@ -54,7 +59,10 @@ class HistoryActivity : PageActivity() {
                 }
             }
         }
-        if (list.size == LIMIT) note("Se muestran las $LIMIT más recientes.")
+        if (list.size == limit) button("Ver más antiguas", primary = false) {
+            limit += PAGE
+            lifecycleScope.launch { load() }
+        }
     }
 
     private fun actions(e: HistoryEntry) {
@@ -81,7 +89,7 @@ class HistoryActivity : PageActivity() {
         }
     }
 
-    private companion object { const val LIMIT = 200 }
+    private companion object { const val PAGE = 200 }
 }
 
 /** Muestra un documento incluido en la app: la licencia y los créditos. */

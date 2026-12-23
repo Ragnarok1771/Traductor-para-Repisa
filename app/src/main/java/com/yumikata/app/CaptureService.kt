@@ -3,11 +3,6 @@ package com.yumikata.app
 import android.app.Notification
 import android.app.NotificationChannel
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
-import android.text.TextPaint
 import android.app.NotificationManager
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -22,7 +17,6 @@ import android.view.Display
 import android.view.WindowManager
 import android.os.Binder
 import android.os.Build
-import android.os.PowerManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -32,11 +26,8 @@ import androidx.annotation.MainThread
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.yumikata.app.model.OcrProvenance
-import com.yumikata.app.model.PendingTranslation
-import com.yumikata.app.model.TextSegment
 import com.yumikata.app.model.TranslationResult
 import com.yumikata.app.ocr.DeviceFrameReader
-import com.yumikata.app.ocr.FrameReader
 import com.yumikata.app.ocr.FrameReaders
 import com.yumikata.app.ocr.NoTextMemo
 import com.yumikata.app.ocr.ReadRequest
@@ -45,14 +36,12 @@ import com.yumikata.app.translation.GroupTranslation
 import com.yumikata.app.translation.GroupTranslator
 import com.yumikata.app.ocr.registry.OcrModelManager
 import com.yumikata.app.ocr.registry.selectionToken
-import com.google.mlkit.nl.translate.TranslateLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
@@ -62,13 +51,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
-import java.io.File
-import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -831,6 +816,7 @@ class CaptureService : Service() {
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             return
         }
+        if (!notificationShows()) return
 
         liveFeedback?.dispose()
         dismissSlowOcrPrompt()
@@ -1650,6 +1636,7 @@ class CaptureService : Service() {
             refreshLiveOverlay()
             return
         }
+        if (!notificationShows()) return
         oneShotJob?.cancel()
         oneShotJob = serviceScope.launch {
             if (!CaptureBackendResolver.active().ensureCaptureReady()) {
@@ -1660,8 +1647,10 @@ class CaptureService : Service() {
             val targets = oneShotFanoutDisplayIds()
             if (targets.isEmpty()) return@launch
             _panelState.value = PanelState.Searching
-            publishSessionState()
+            updateForegroundState()
+            ensureActive()
             oneShotManager.run(targets, oneShotPanelDisplayId(targets))
+            publishSessionState()
             oneShotManager.join()
             publishSessionState()
             val seconds = Prefs(this@CaptureService).oneShotSeconds
@@ -1670,6 +1659,7 @@ class CaptureService : Service() {
                 oneShotManager.cancel()
             }
         }
+        oneShotJob?.invokeOnCompletion { mainHandler.post { updateForegroundState() } }
     }
 
     private var oneShotJob: Job? = null
@@ -1757,11 +1747,13 @@ class CaptureService : Service() {
     private var hotkeyActive = false
 
     fun hotkeyHoldStart() {
-        if (hotkeyActive) return
-        hotkeyActive = true
+        if (hotkeyActive || !notificationShows()) return
         configureSavedIfNeeded()
         val targets = oneShotFanoutDisplayIds()
         if (targets.isEmpty()) return
+        hotkeyActive = true
+        updateForegroundState()
+        if (!hotkeyActive) return
         beginHoldPreview(targets, oneShotPanelDisplayId(targets))
     }
 
@@ -1771,6 +1763,7 @@ class CaptureService : Service() {
         hotkeyActive = false
         DetectionLog.log("Hotkey END (live=$isLive)")
         endHoldPreview()
+        updateForegroundState()
     }
 
     /** "No source-language text on $displayId in $region" message — the ONE
@@ -1847,10 +1840,6 @@ class CaptureService : Service() {
     ): OverlayToolkit.OcrPipelineRead {
         val prefs = Prefs(this)
         autoLanguage.probe(raw)
-        val seedWriter: ((Bitmap, OcrManager.OcrResult?) -> Unit)? =
-            if (BuildConfig.DEBUG && prefs.debugSaveOcrSeed) {
-                { bitmap, result -> OcrSeedWriter.writeSeed(this, bitmap, result) }
-            } else null
         val srcId = prefs.sourceLangId
         val reader = FrameReaders.readerFor(srcId, deviceOnly = false)
         val frameId = frameIdFor(displayId)
@@ -1869,7 +1858,6 @@ class CaptureService : Service() {
                 statusBarHeight,
                 reader,
                 request,
-                seedWriter = seedWriter,
                 // The startup card may be inside this frame (whole-display
                 // mirrors, a11y screenshots) — never OCR our own chrome.
                 excludeRect = feedback?.ocrExclusionRect(displayId),
@@ -2228,8 +2216,7 @@ class CaptureService : Service() {
     /** [GroupTranslator.translateGroupsSeparately] on this service's translator. */
     internal suspend fun translateGroupsSeparately(
         groupTexts: List<String>,
-        sourceOverride: SourceLangId? = null,
-    ): List<GroupTranslation> = translator.translateGroupsSeparately(groupTexts, sourceOverride)
+    ): List<GroupTranslation> = translator.translateGroupsSeparately(groupTexts)
 
     /** [GroupTranslator.cachedTranslations] on this service's translator. */
     internal fun cachedTranslations(groupTexts: List<String>): List<GroupTranslation?> =
@@ -2250,7 +2237,8 @@ class CaptureService : Service() {
     // ── Notification ──────────────────────────────────────────────────────
 
     /**
-     * La notificación permanente existe exactamente mientras haya sesión. Una
+     * La notificación permanente existe exactamente mientras haya sesión o una
+     * captura puntual con sus recuadros a la vista. Una
      * sesión en vivo no depende de que la app esté visible: se controla desde
      * la notificación, el mosaico y los atajos. La única excepción es el modo
      * «solo pantalla inferior», que sin la app a la vista capturaría sin
@@ -2263,8 +2251,9 @@ class CaptureService : Service() {
             stopLive()
             return
         }
-        if (isLive || isLiveStartPending || mediaProjectionActivated) {
-            if (!enterForeground() && isLive) {
+        val oneShot = hotkeyActive || oneShotJob?.isActive == true
+        if (isLive || isLiveStartPending || mediaProjectionActivated || oneShot) {
+            if (!enterForeground() && (isLive || oneShot)) {
                 // Sin notificación no se captura: nadie vería que sigue leyendo.
                 stopCaptureSession("sin_notificacion")
                 emitError("Android no permitió iniciar la sesión desde aquí. Abre Traductor y toca Iniciar.")
@@ -2279,6 +2268,18 @@ class CaptureService : Service() {
     /** Android 14 exige el tipo `mediaProjection` antes de abrir la proyección. */
     internal fun ensureMediaProjectionForegroundType() {
         enterForeground()
+    }
+
+    /** Con las notificaciones apagadas la sesión sería invisible: no se inicia y se dice por qué. */
+    private fun notificationShows(): Boolean {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+        ) return true
+        val message = getString(R.string.error_notifications_off)
+        emitError(message)
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        return false
     }
 
     /** Falso si Android rechazó el arranque en segundo plano. */
