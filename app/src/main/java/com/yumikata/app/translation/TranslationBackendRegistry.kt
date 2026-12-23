@@ -314,7 +314,8 @@ object TranslationBackendRegistry {
                 throw ChosenServiceFailedException(ordered.single(), chosenFailure)
             }
             logWaterfall("single ALL FAILED", trail)
-            throw IllegalStateException("All translation backends failed")
+            throw chosenFailure as? MissingOfflineModelException
+                ?: IllegalStateException("All translation backends failed")
         } finally {
             if (!chosen) reportOnlineAttempts(attempts)
         }
@@ -393,182 +394,6 @@ object TranslationBackendRegistry {
         if (translated.isBlank() && text.isNotBlank()) {
             throw StructuralFailureException("Empty translation", BackendFailure.BAD_RESPONSE)
         }
-    }
-
-    /** What [complete] returns: the answer, and who gave it. */
-    class Completion(val answer: SentenceAnswer, val backend: TranslationBackend)
-
-    /** Whether the user has a service that can be put a question about a
-     *  sentence: any registered backend that takes one and is switched on
-     *  and set up ([asking]). The Ask section asks this before it takes a
-     *  question. */
-    fun hasCompleter(): Boolean = orderedBackends().any { asking(it) != null }
-
-    /** The services that could be put a question if asked now, whatever
-     *  their switches and cooldowns say ([asking] as for a chosen one), in
-     *  the order questions try them: what the user picks one service from
-     *  to ask a question again ([completeWith]). The twin of [setUpFor]. */
-    fun setUpToAnswer(): List<TranslationBackend> =
-        orderedBackends().filter { asking(it, chosen = true) != null }
-
-    /**
-     * How [backend] is put a question about a sentence, or null when it
-     * takes none or is not set up to: a [SentenceAnswerer] is given the
-     * question whole and reads its parts, a [PromptCompleter] the two
-     * messages made of them, its reply being the answer. Set up to means
-     * switched on too ([SentenceAnswerer.canAnswer],
-     * [PromptCompleter.canComplete]), except for a service the user
-     * [chosen] for the question, whose switch has no say
-     * ([SentenceAnswerer.isSetUpToAnswer],
-     * [PromptCompleter.isSetUpToComplete]). The one statement of who
-     * answers and how, for [hasCompleter], [complete], [setUpToAnswer] and
-     * [completeWith], so the list a service is picked from and the run that
-     * asks it cannot disagree.
-     */
-    private fun asking(
-        backend: TranslationBackend,
-        chosen: Boolean = false,
-    ): (suspend (SentenceQuestion) -> SentenceAnswer)? = when {
-        backend is SentenceAnswerer ->
-            if (if (chosen) backend.isSetUpToAnswer() else backend.canAnswer()) backend::answer else null
-        backend is PromptCompleter && (if (chosen) backend.isSetUpToComplete() else backend.canComplete()) ->
-            { question -> SentenceAnswer.Text(backend.complete(question.system, question.user)) }
-        else -> null
-    }
-
-    /**
-     * Put a question about a sentence to the user's services: one pass over
-     * those that can answer one ([asking]: the LLMs, and a service that
-     * writes the prompt itself) in the order a translation tries them
-     * ([orderedBackends]: the online services in the user's order, then the
-     * on-device models), skipping one in a cooldown,
-     * falling through on a failure, returning the first answer. A blank
-     * reply is a failure. A service
-     * saying the question is outside what it answers
-     * ([SentenceAnswer.OutOfScope]) is an answer: the pass ends with it.
-     *
-     * A service is skipped while the cooldown its translations share is
-     * active ([Cooldownable.unavailableUntil]) and while a pause of its
-     * answers alone is ([SentenceAnswerer.answersUnavailableUntil]), except
-     * on a pass [pastCooldowns], the user asking again after a question
-     * failed (the Ask session's retry): the service in a cooldown may be
-     * the very one whose failure the user is looking at (a 429 or a 5xx to
-     * a question can start one), and a retry that skipped it would ask
-     * nobody and fail at once. Only the skip is lifted: an answer clears
-     * the cooldown as any answer does, and a failure is recorded by the
-     * backend as on any question, where a [CooldownState] leaves a cooldown
-     * that is still running as it is, so asking past one does not lengthen
-     * it.
-     *
-     * [onAttempt] hears of each service as the pass starts asking it, so a
-     * caller can say who is being asked: the first pick before the pass
-     * first suspends, then the next one each time it falls through. One
-     * skipped (unable, in a cooldown, or paused) is never named.
-     *
-     * A win clears the service's cooldown state as a translated text does
-     * ([Cooldownable.recordSuccess]): it answered. What a failure does to
-     * that state is the backend's own business ([PromptCompleter.complete],
-     * [SentenceAnswerer.answer]). Nothing here is reported to
-     * [onlineAttemptListener]: that feeds the translation error pill, and a
-     * question that got no answer says so where it was asked.
-     *
-     * Throws [CompletionFailedException] when nobody answered, carrying the
-     * first backend that was tried and what it threw (neither, when every
-     * one was skipped or none exists). Cancellation re-throws.
-     */
-    suspend fun complete(
-        question: SentenceQuestion,
-        pastCooldowns: Boolean = false,
-        onAttempt: (TranslationBackend) -> Unit = {},
-    ): Completion = completePass(question, orderedBackends(), pastCooldowns, chosen = false, onAttempt)
-
-    /**
-     * Put [question] to the one service [id], which the user picked for it
-     * ([setUpToAnswer] is the list): no other service is asked. [complete]'s
-     * own pass over that one service ([completePass]), so an answer, a
-     * blank reply and a failure mean what they mean there, with two
-     * differences. It is asked whether or not it is switched on, provided
-     * it is set up to answer ([asking] as for a chosen one). And it is
-     * asked past a cooldown and past a pause of its answers, as a question
-     * asked again is ([complete]'s pastCooldowns): only the skip is lifted,
-     * so an answer clears the cooldown as any answer does and a failure is
-     * recorded by the backend as on any question.
-     *
-     * Throws [CompletionFailedException] when it did not answer, carrying
-     * the service and what it threw; when the service is gone or no longer
-     * set up to answer, nothing is sent and the exception carries no cause.
-     * Cancellation re-throws. Nothing is reported to
-     * [onlineAttemptListener], as for [complete].
-     *
-     * An on-device model that is switched off is released when the run
-     * ends, however it ends ([OnDeviceLlmBackend.releaseAfterChosenRun]),
-     * as after a translation it was picked for ([translateWith]).
-     */
-    suspend fun completeWith(id: BackendId, question: SentenceQuestion): Completion {
-        val backend = byId(id)
-        if (backend == null || asking(backend, chosen = true) == null) {
-            throw CompletionFailedException(backend, null)
-        }
-        try {
-            return completePass(question, listOf(backend), pastCooldowns = true, chosen = true, onAttempt = {})
-        } finally {
-            if (backend is OnDeviceLlmBackend) {
-                withContext(NonCancellable) { backend.releaseAfterChosenRun() }
-            }
-        }
-    }
-
-    /**
-     * [complete]'s pass over [ordered] ([complete] says what it does).
-     * [chosen] is a question the user asked one service ([completeWith],
-     * whose [ordered] is that one service): it is asked whatever its switch
-     * says. Everything else is the same pass: the cooldown skip unless
-     * [pastCooldowns], the blank reply that is a failure, the success it
-     * records, the first failure it carries out.
-     */
-    private suspend fun completePass(
-        question: SentenceQuestion,
-        ordered: List<TranslationBackend>,
-        pastCooldowns: Boolean,
-        chosen: Boolean,
-        onAttempt: (TranslationBackend) -> Unit,
-    ): Completion {
-        var firstTried: TranslationBackend? = null
-        var firstFailure: Exception? = null
-        for (backend in ordered) {
-            val ask = asking(backend, chosen) ?: continue
-            val now = System.currentTimeMillis()
-            val coolDown = listOfNotNull(
-                (backend as? Cooldownable)?.unavailableUntil(),
-                (backend as? SentenceAnswerer)?.answersUnavailableUntil(),
-            ).maxOrNull()
-            if (coolDown != null && coolDown > now) {
-                if (!pastCooldowns) {
-                    Log.d(TAG, "Completer ${backend.id} skipped (cooldown ${coolDown - now}ms remaining)")
-                    continue
-                }
-                Log.d(TAG, "Completer ${backend.id} asked past its cooldown (${coolDown - now}ms remaining)")
-            }
-            onAttempt(backend)
-            val attemptStartedAt = System.currentTimeMillis()
-            try {
-                val answer = ask(question)
-                if (answer is SentenceAnswer.Text && answer.text.isBlank()) {
-                    throw StructuralFailureException("Empty answer", BackendFailure.BAD_RESPONSE)
-                }
-                (backend as? Cooldownable)?.recordSuccess(attemptStartedAt)
-                return Completion(answer, backend)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Completer ${backend.id} failed (${e.javaClass.simpleName}), falling back")
-                if (firstTried == null) {
-                    firstTried = backend
-                    firstFailure = e
-                }
-            }
-        }
-        throw CompletionFailedException(firstTried, firstFailure)
     }
 
     /** The report for an online backend's call that threw [e]: the server
@@ -905,7 +730,7 @@ object TranslationBackendRegistry {
 
         if (pendingIndices.isNotEmpty()) {
             if (chosen) throw ChosenServiceFailedException(ordered.single(), chosenFailure)
-            throw IllegalStateException(
+            throw chosenFailure as? MissingOfflineModelException ?: IllegalStateException(
                 "All translation backends failed for ${pendingIndices.size} of ${texts.size} texts"
             )
         }

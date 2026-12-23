@@ -144,34 +144,6 @@ class MnnTranslator private constructor(private val context: Context) {
     }
 
     /**
-     * Answer a free-form prompt ([system] and [user] prose, wrapped here in
-     * the model's envelope) with the MNN model at [modelPath]: the Ask
-     * section's on-device path
-     * ([com.yumikata.app.translation.PromptCompleter]). Same engine, same
-     * mutex as [translate], so a translation asked for while an answer
-     * generates waits for it, and the native call cannot be interrupted:
-     * a cancelled caller gets its cancellation when the generation ends.
-     * The system block differs from a translation's, so alternating the
-     * two re-reads it each time ([prefillSystemIfChanged] keys on the text).
-     *
-     * Every on-device model takes one ([answerPrompt]), Hunyuan-MT
-     * included: a model made to translate, which answers a question all
-     * the same.
-     */
-    suspend fun complete(
-        system: String,
-        user: String,
-        modelPath: String,
-        promptStyle: PromptStyle,
-        availMemFloorBytes: Long = DEFAULT_AVAIL_MEM_FLOOR_BYTES,
-    ): String = mutex.withLock {
-        generateLocked(
-            answerPrompt(promptStyle, system, user), ANSWER_MAX_NEW_TOKENS, modelPath, promptStyle,
-            availMemFloorBytes, inputChars = user.length,
-        )
-    }
-
-    /**
      * The mutex-protected generation both entry points share: load the
      * model if needed, set or reuse the system block, run [prompt]'s user
      * turn to at most [maxNewTokens], and return the decoded text.
@@ -442,39 +414,9 @@ class MnnTranslator private constructor(private val context: Context) {
          *  runaway generation ends here. */
         private const val TRANSLATION_MAX_NEW_TOKENS = 256
 
-        /** The most an answer to a free-form prompt generates. An
-         *  explanation runs longer than a translation, and every token is
-         *  time the engine is held (a translation waits behind it), so
-         *  this is a first value to be tuned on a device, not a measured
-         *  one. */
-        private const val ANSWER_MAX_NEW_TOKENS = 768
-
         /** Conservative default for callers that don't supply their own floor.
          *  Production backends override via [OnDeviceLlmBackend.availMemFloorBytes]. */
         const val DEFAULT_AVAIL_MEM_FLOOR_BYTES = 1_500_000_000L
-
-        /** A free-form prompt's two blocks: [system] and [user] as the
-         *  system turn and the user turn of [promptStyle]'s own chat
-         *  template, the user turn opening the model's reply. */
-        internal fun answerPrompt(promptStyle: PromptStyle, system: String, user: String): Prompt =
-            when (promptStyle) {
-                PromptStyle.StandardChat -> Prompt(
-                    QwenChatTemplate.systemEnvelope(system), QwenChatTemplate.userEnvelope(user),
-                )
-                // Thinking stays off for an answer too: the reasoning pass
-                // would spend the output limit before the answer began.
-                PromptStyle.Qwen35Chat -> Prompt(
-                    QwenChatTemplate.systemEnvelope(system), QwenChatTemplate.userEnvelopeNoThink(user),
-                )
-                PromptStyle.Gemma4Chat -> Prompt(
-                    GemmaE2BChatTemplate.systemEnvelope(system), GemmaE2BChatTemplate.userEnvelope(user),
-                )
-                // The template's own system turn, which a translation's
-                // prompt has no use for ([HyMtChatTemplate]).
-                PromptStyle.HyMtChat -> Prompt(
-                    HyMtChatTemplate.systemEnvelope(system), HyMtChatTemplate.userEnvelope(user),
-                )
-            }
 
         @Volatile private var INSTANCE: MnnTranslator? = null
 

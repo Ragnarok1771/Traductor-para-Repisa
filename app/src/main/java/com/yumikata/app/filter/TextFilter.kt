@@ -1,174 +1,166 @@
 package com.yumikata.app.filter
 
+import java.text.Normalizer
+import kotlin.math.abs
+
 /**
- * Traductor 0.3.0: local context filters applied BEFORE sending text to the
- * translator and BEFORE painting a box.
- *
- * Rules are deliberately conservative: when a fragment is a stat label, a
- * time/date, a counter, a protected name or already Spanish, it is kept
- * untouched and no background is painted over it.
+ * Filtro de contexto: decide, línea a línea y sin red, qué textos del juego no
+ * deben traducirse (cifras, horas, estadísticas del emulador, nombres
+ * protegidos, texto que ya está en español) y cuáles se resuelven con el
+ * glosario sin preguntar a ningún motor.
  */
 object TextFilter {
 
     enum class Action { TRANSLATE, KEEP, REPLACE }
 
-    data class Decision(
-        val action: Action,
-        val text: String,
-        val reason: String,
+    data class Decision(val action: Action, val text: String)
+
+    /** Qué familias de texto se dejan intactas. */
+    data class Rules(
+        val numbers: Boolean = true,
+        val times: Boolean = true,
+        val spanish: Boolean = true,
     )
 
-    data class GlossaryEntry(
-        val source: String,
-        val target: String,
-        val keepOriginal: Boolean = false,
+    /** [aliases]: traducciones erróneas conocidas que se cambian por [target]. */
+    data class Term(val source: String, val target: String, val aliases: List<String> = emptyList()) {
+        val isName: Boolean get() = source.equals(target, ignoreCase = true)
+    }
+
+    /** `HP=PS`, `HP=PS|CV|PV` (si el motor escribe CV o PV, se corrige a PS) o
+     *  `Ryza` (nombre protegido). Las líneas con `#` son comentarios. */
+    fun parseGlossary(raw: String): List<Term> = raw.lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") }
+        .mapNotNull { line ->
+            val source = line.substringBefore('=').trim()
+            val targets = line.substringAfter('=', source).split('|').map { it.trim() }.filter { it.isNotEmpty() }
+            if (source.isEmpty()) null
+            else Term(source, targets.firstOrNull() ?: source, targets.drop(1))
+        }
+        .distinctBy { it.source.lowercase() }
+        .sortedByDescending { it.source.length }
+        .toList()
+
+    private const val CJK = "々\\u3040-\\u30ff\\u3400-\\u9fff\\uff66-\\uff9f"
+
+    /** Límites de palabra solo donde el término empieza o acaba en alfabeto
+     *  con espacios: el japonés no los tiene. */
+    private fun wordRegex(term: String): Regex {
+        fun spaced(c: Char) = c.isLetterOrDigit() && !Regex("[$CJK]").matches(c.toString())
+        val before = if (spaced(term.first())) "(?<![\\p{L}_&&[^$CJK]])" else ""
+        val after = if (spaced(term.last())) "(?![\\p{L}_&&[^$CJK]])" else ""
+        return Regex(before + Regex.escape(term) + after, RegexOption.IGNORE_CASE)
+    }
+
+    private val TOKEN = Regex("\\d+(?:[.,:/]\\d+)*|[$CJK]+|\\p{L}[\\p{L}'’]*")
+    private val STAT_WORDS = setOf(
+        "hp", "mp", "sp", "tp", "ap", "cp", "xp", "exp", "atk", "atq", "def", "spd", "str", "dex", "int", "vit", "agi",
+        "luk", "mag", "lv", "lvl", "level", "nivel", "niv", "rank", "rango", "no", "x", "レベル",
+        "fps", "vps", "ms", "cpu", "gpu", "ram", "mb", "gb", "mhz", "ghz", "hz", "p", "speed", "frame", "frametime", "vulkan",
+        "opengl", "k", "m", "kg", "pt", "pts", "g", "円",
+    )
+    private val TIME_WORDS = setOf(
+        "am", "pm", "a", "h", "s", "min", "sec", "hrs", "utc", "at",
+        "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june", "jul", "july",
+        "aug", "august", "sep", "sept", "september", "oct", "october", "nov", "november", "dec", "december",
+        "mon", "monday", "tue", "tuesday", "wed", "wednesday", "thu", "thursday", "fri", "friday", "sat", "saturday",
+        "sun", "sunday", "st", "nd", "rd", "th", "年", "月", "日", "時", "分", "秒", "午前", "午後",
     )
 
-    private val statsRegex = Regex(
-        "^\\s*(HP|MP|ATK|ATQ|DEF|SPD|STR|DEX|INT|VIT|LV\\.?|Lv\\.?|Level|Nivel|Rango|Rank)\\s*[:.]?\\s*[-+]?\\d+(\\.\\d+)?(\\s*/\\s*\\d+)?\\s*$",
-        RegexOption.IGNORE_CASE,
-    )
-    private val hpValueRegex = Regex(
-        "^\\s*HP\\s*[:.]?\\s*(\\d+\\s*/\\s*\\d+)\\s*$",
-        RegexOption.IGNORE_CASE,
-    )
-    private val fpsRegex = Regex("^\\s*\\d+(\\.\\d+)?\\s*FPS\\s*$", RegexOption.IGNORE_CASE)
-    private val numericRegex = Regex("^\\s*[-+]?\\d+([.,]\\d+)?\\s*(%|％|/\\s*\\d+)?\\s*$")
-    private val timeRegex = Regex(
-        "^\\s*((A\\.?M\\.?|P\\.?M\\.?)\\s*\\d{1,2}(:\\d{2})?|\\d{1,2}(:\\d{2})?\\s*(A\\.?M\\.?|P\\.?M\\.?)|\\d{1,2}:\\d{2}(:\\d{2})?)\\s*$",
-        RegexOption.IGNORE_CASE,
-    )
-    private val dateRegex = Regex(
-        "^\\s*(\\d{1,4}[/.-]\\d{1,2}[/.-]\\d{1,4}|\\d{1,2}\\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?\\s*\\d{2,4})\\s*$",
-        RegexOption.IGNORE_CASE,
-    )
-    private val punctuationOnly = Regex("^[\\p{Punct}\\p{S}\\s]+$")
+    fun decide(raw: String, glossary: List<Term>, rules: Rules, targetLang: String = "es"): Decision {
+        val text = Normalizer.normalize(raw, Normalizer.Form.NFKC).trim()
+        if (text.none { it.isLetterOrDigit() }) return Decision(Action.KEEP, raw)
 
-    private val spanishAccents = Regex("[áéíóúüñ¿¡]")
-    private val spanishWords = setOf(
-        "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "que",
-        "y", "en", "por", "para", "con", "sin", "se", "su", "sus", "no", "sí",
-        "es", "son", "está", "están", "pero", "como", "más", "muy", "ya", "cuando",
-        "hola", "gracias", "bienvenido", "bienvenida", "nuevo", "nueva", "nivel",
-        "sígueme", "puedes", "quieres", "tienes", "voy", "vamos", "aquí", "ahora",
-        "esto", "eso", "ese", "esa", "este", "esta", "soy", "eres", "somos",
+        // Los términos del glosario salen primero; lo que quede decide.
+        var rest = text
+        var replaced = text
+        var hasName = false
+        var hasTerm = false
+        for (term in glossary) {
+            val regex = wordRegex(term.source)
+            if (!regex.containsMatchIn(rest)) continue
+            rest = regex.replace(rest, " ")
+            if (term.isName) hasName = true
+            else {
+                hasTerm = true
+                replaced = regex.replace(replaced, Regex.escapeReplacement(term.target))
+            }
+        }
+        val tokens = TOKEN.findAll(rest).map { it.value.lowercase() }.toList()
+        val hasDigit = rest.any { it.isDigit() }
+        val isTime = tokens.any { it in TIME_WORDS && it.length > 1 || ':' in it || it.count { c -> c == '/' } == 2 }
+        // «Rank S»: tras la palabra de rango, una letra suelta vale como cifra.
+        val ranked = tokens.size == 2 && tokens[0] in setOf("rank", "rango") && tokens[1].length == 1
+        val onlyData = tokens.all { it[0].isDigit() || it in STAT_WORDS || it in TIME_WORDS } || ranked
+        val dataAllowed = if (isTime) rules.times else rules.numbers
+
+        if (onlyData) {
+            if (hasTerm && (tokens.isEmpty() || dataAllowed)) return Decision(Action.REPLACE, replaced)
+            if (hasName && tokens.isEmpty()) return Decision(Action.KEEP, raw)
+            if ((hasDigit || ranked || tokens == listOf("am") || tokens == listOf("pm")) && dataAllowed) {
+                return Decision(Action.KEEP, raw)
+            }
+        }
+        if (rules.spanish && targetLang == "es" && isProbablySpanish(text)) return Decision(Action.KEEP, raw)
+        return Decision(Action.TRANSLATE, raw)
+    }
+
+    private val SPANISH = setOf(
+        "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "que", "y", "en", "por", "para", "con", "sin",
+        "se", "su", "sus", "sí", "es", "son", "está", "están", "pero", "como", "más", "muy", "ya", "cuando", "hola",
+        "gracias", "nuevo", "nueva", "puedes", "quieres", "tienes", "voy", "vamos", "aquí", "ahora", "esto", "eso",
+        "ese", "esa", "este", "esta", "soy", "eres", "somos", "al", "lo", "te", "me", "tu", "mi",
     )
-    private val englishWords = setOf(
-        "the", "and", "you", "your", "are", "is", "am", "was", "were", "this", "that",
-        "with", "for", "from", "have", "has", "not", "but", "will", "can", "ready",
-        "level", "open", "close", "attack", "defend", "item", "quest", "save", "load",
-        "player", "welcome", "hello", "thank", "thanks", "yes", "no", "start", "new",
-        "game", "menu", "press", "talk", "use", "map", "shop", "help", "settings",
+    private val ENGLISH = setOf(
+        "the", "and", "you", "your", "are", "is", "am", "was", "were", "this", "that", "with", "for", "from", "have",
+        "has", "not", "but", "will", "can", "to", "of", "in", "it", "i", "we", "they", "he", "she", "my", "do", "be",
     )
 
-    /** Parse editable glossary lines: `Source=Target`, `Source=Source` keeps the
-     *  original, a bare `Name` keeps that name. Lines with `#` are comments. */
-    fun parseGlossary(raw: String): List<GlossaryEntry> =
-        raw.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") }
-            .mapNotNull { line ->
-                val eq = line.indexOf('=')
-                if (eq > 0) {
-                    val src = line.substring(0, eq).trim()
-                    val dst = line.substring(eq + 1).trim()
-                    if (src.isEmpty()) null
-                    else GlossaryEntry(src, dst.ifEmpty { src }, keepOriginal = dst.isEmpty() || dst.equals(src, ignoreCase = true))
-                } else {
-                    GlossaryEntry(line, line, keepOriginal = true)
+    /** Un nombre propio o una palabra suelta nunca bastan para darlo por español. */
+    fun isProbablySpanish(text: String): Boolean {
+        val words = Regex("\\p{L}+").findAll(text.lowercase()).map { it.value }.toList()
+        if (words.size < 2) return false
+        val es = words.count { it in SPANISH }
+        val en = words.count { it in ENGLISH }
+        if (Regex("[¿¡ñ]").containsMatchIn(text)) return en <= es
+        return es >= 2 && es > en || es == 1 && en == 0 && Regex("[áéíóú]").containsMatchIn(text)
+    }
+
+    /** Corrige la salida del motor: términos del glosario sin traducir o mal
+     *  traducidos, y nombres protegidos que el motor deformó («Ryza» → «Riza»). */
+    fun applyGlossary(source: String, translated: String, glossary: List<Term>): String {
+        var out = translated
+        for (term in glossary) {
+            if (!wordRegex(term.source).containsMatchIn(source)) continue
+            if (wordRegex(term.target).containsMatchIn(out)) continue
+            if (term.isName) {
+                val close = Regex("\\p{Lu}[\\p{L}'’]*").findAll(out)
+                    .firstOrNull { isNearMiss(it.value, term.source) && !source.contains(it.value) }
+                if (close != null) out = out.replaceRange(close.range, term.target)
+            } else {
+                for (wrong in listOf(term.source) + term.aliases) {
+                    out = wordRegex(wrong).replace(out, Regex.escapeReplacement(term.target))
                 }
             }
-            .toList()
-
-    private fun wholeWordMatches(text: String, term: String): Boolean {
-        if (term.isBlank()) return false
-        return Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(term) + "(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE)
-            .containsMatchIn(text)
-    }
-
-    /** True when the text reads as Spanish with enough confidence to leave it
-     *  untouched. Short words or a single name are not enough. */
-    fun isProbablySpanish(text: String): Boolean {
-        val words = Regex("[\\p{L}]+").findAll(text.lowercase()).map { it.value }.toList()
-        if (words.isEmpty()) return false
-        if (spanishAccents.containsMatchIn(text) && words.size >= 2) return true
-        val es = words.count { it in spanishWords }
-        val en = words.count { it in englishWords }
-        val letters = text.count { it.isLetter() }
-        if (letters < 4) return false
-        return es >= 2 && es > en || (words.size >= 4 && es >= 1 && en == 0)
-    }
-
-    fun filter(
-        raw: String,
-        sourceLang: String,
-        glossaryRaw: String = "",
-        enabled: Boolean = true,
-    ): Decision {
-        val text = raw.trim()
-        if (text.isEmpty()) return Decision(Action.KEEP, raw, "empty")
-        if (punctuationOnly.matches(text)) return Decision(Action.KEEP, raw, "punctuation")
-        if (!enabled) return Decision(Action.TRANSLATE, raw, "filter_off")
-
-        val glossary = parseGlossary(glossaryRaw)
-        // Protected name alone on the line -> keep exactly as-is, no box.
-        val soloGlossary = glossary.firstOrNull {
-            it.keepOriginal && it.source.equals(text, ignoreCase = true)
-        }
-        if (soloGlossary != null) return Decision(Action.KEEP, raw, "glossary_name")
-
-        if (numericRegex.matches(text)) return Decision(Action.KEEP, raw, "number")
-        if (fpsRegex.matches(text)) return Decision(Action.KEEP, raw, "fps")
-        if (timeRegex.matches(text)) return Decision(Action.KEEP, raw, "time")
-        if (dateRegex.matches(text)) return Decision(Action.KEEP, raw, "date")
-
-        // HP 120/120 -> PS 120/120 (never CV). If the label survives as HP the
-        // requirement allows keeping it; PS is the deterministic localization.
-        val hp = hpValueRegex.matchEntire(text)
-        if (hp != null) return Decision(Action.REPLACE, "PS " + hp.groupValues[1].replace(" ", ""), "hp_label")
-        if (statsRegex.matches(text)) return Decision(Action.KEEP, raw, "stat_label")
-
-        // Lines made only of glossary keep-names and punctuation/digits.
-        if (glossary.any { it.keepOriginal } ) {
-            var remainder = text
-            for (g in glossary.filter { it.keepOriginal }) {
-                remainder = remainder.replace(Regex(Regex.escape(g.source), RegexOption.IGNORE_CASE), " ")
-            }
-            if (remainder.replace(Regex("[\\p{Punct}\\s]+"), "").isEmpty()) {
-                return Decision(Action.KEEP, raw, "glossary_only")
-            }
-        }
-
-        if (sourceLang != "es" && isProbablySpanish(text)) {
-            return Decision(Action.KEEP, raw, "already_spanish")
-        }
-
-        // A very short all-caps token with no lowercase or space is usually a
-        // HUD label/acronym; translating individual letters produces garbage.
-        if (text.length <= 4 && text.none { it.isLowerCase() } && text.any { it.isLetter() }) {
-            return Decision(Action.TRANSLATE, raw, "short_label")
-        }
-        return Decision(Action.TRANSLATE, raw, "translate")
-    }
-
-    /** Restore glossary terms the engine may have altered. When the source
-     *  line uses a glossary term and the engine left that term (or its target)
-     *  out of the output, every whole-word occurrence of the source term in
-     *  the output is replaced with the glossary target. Output that already
-     *  contains the target is not touched. */
-    fun applyGlossary(sourceRaw: String, translated: String, glossaryRaw: String): String {
-        var out = translated
-        val glossary = parseGlossary(glossaryRaw)
-        for (g in glossary) {
-            if (g.keepOriginal) continue
-            if (!wholeWordMatches(sourceRaw, g.source)) continue
-            if (out.contains(g.target, ignoreCase = true)) continue
-            val pattern = Regex(
-                "(?<![\\p{L}\\p{N}_])" + Regex.escape(g.source) + "(?![\\p{L}\\p{N}_])",
-                RegexOption.IGNORE_CASE,
-            )
-            out = pattern.replace(out, g.target)
         }
         return out
+    }
+
+    /** Como mucho una letra distinta en nombres cortos y dos en largos. */
+    private fun isNearMiss(a: String, b: String): Boolean {
+        val limit = if (b.length < 7) 1 else 2
+        if (b.length < 3 || abs(a.length - b.length) > limit) return false
+        var row = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val next = IntArray(b.length + 1)
+            next[0] = i
+            for (j in 1..b.length) {
+                val same = a[i - 1].equals(b[j - 1], ignoreCase = true)
+                next[j] = minOf(row[j] + 1, next[j - 1] + 1, row[j - 1] + if (same) 0 else 1)
+            }
+            row = next
+        }
+        return row[b.length] <= limit
     }
 }

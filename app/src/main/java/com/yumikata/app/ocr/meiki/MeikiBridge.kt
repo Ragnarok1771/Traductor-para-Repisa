@@ -28,7 +28,6 @@ object MeikiBridge {
     /** Cached engine for [packKey], or null if its pack files are absent. */
     @Synchronized
     fun engine(ctx: Context, packKey: String): OcrEngine? {
-        if (!com.yumikata.app.YumikataFeatures.NATIVE_OCR) return null
         engines[packKey]?.let { return it }
         val s = sessionFor(ctx, packKey) ?: return null
         return DetectThenRecognize(MeikiDetector(s), MeikiRecognizer(s)).also { engines[packKey] = it }

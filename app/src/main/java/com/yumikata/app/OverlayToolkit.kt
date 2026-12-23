@@ -8,8 +8,6 @@ import android.graphics.Rect
 import android.text.TextPaint
 import android.util.Log
 import com.yumikata.app.translation.GroupTranslation
-import com.yumikata.app.language.hintAnnotations
-import com.yumikata.app.language.withFrontierHeld
 import com.yumikata.app.language.TextAlignment
 import com.yumikata.app.language.TextOrientation
 import com.yumikata.app.model.TextSegments
@@ -181,8 +179,6 @@ object OverlayToolkit {
         groupBounds: List<Rect>,
         cropLeft: Int, cropTop: Int,
         colorScale: Int,
-        adaptBg: Boolean = true,
-        adaptText: Boolean = true,
     ): List<Pair<Int, Int>> {
         val buffer = 10 / colorScale
         return groupBounds.map { bounds ->
@@ -253,18 +249,7 @@ object OverlayToolkit {
                 }
             }
 
-            val bgColor = if (adaptBg) {
-                // Fully opaque cover so the original glyphs do not bleed through.
-                Color.argb(255, Color.red(bgEstimate), Color.green(bgEstimate), Color.blue(bgEstimate))
-            } else {
-                Color.argb(255, 16, 18, 22)
-            }
-            val textColor = if (adaptText) {
-                textEstimate
-            } else {
-                if (colorLuminance(bgColor) > 140) Color.BLACK else Color.WHITE
-            }
-            Pair(bgColor, textColor)
+            Pair(bgEstimate, textEstimate)
         }
     }
 

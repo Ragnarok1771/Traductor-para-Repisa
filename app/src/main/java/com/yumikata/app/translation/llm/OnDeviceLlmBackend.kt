@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.annotation.StringRes
 import com.yumikata.app.R
 import com.yumikata.app.translation.BackendStatus
-import com.yumikata.app.translation.PromptCompleter
 import com.yumikata.app.translation.Tone
 import com.yumikata.app.translation.TranslationBackend
 import com.yumikata.app.translation.mnn.MnnTranslator
@@ -44,7 +43,7 @@ abstract class OnDeviceLlmBackend(
      *  one model for cannot pass a restriction the switch's provider also
      *  carries. */
     private val permitted: () -> Boolean = { true },
-) : TranslationBackend, PromptCompleter {
+) : TranslationBackend {
 
     protected abstract val modelHelper: ModelHelper
     protected abstract val promptStyle: PromptStyle
@@ -120,29 +119,6 @@ abstract class OnDeviceLlmBackend(
         return supportsPair(source, target)
     }
 
-    /** Whether the model can be run at all right now, whatever it is asked:
-     *  the device can host it, the user has it switched on, and it is on
-     *  disk. The part of [isUsable] that is not about a language pair. The
-     *  switch stays in it: a question put to the user's models in their
-     *  order only ever reaches one that is switched on. */
-    final override fun canComplete(): Boolean = enabledProvider() && isSetUpToComplete()
-
-    /** [canComplete] without the switch ([onDevice]): the gate of a
-     *  question the user asked this one model
-     *  ([com.yumikata.app.translation.TranslationBackendRegistry.completeWith]),
-     *  which is released afterwards when it is switched off
-     *  ([releaseAfterChosenRun]). */
-    final override fun isSetUpToComplete(): Boolean = onDevice()
-
-    final override suspend fun complete(system: String, user: String): String =
-        MnnTranslator.getInstance(context).complete(
-            system = system,
-            user = user,
-            modelPath = modelHelper.file(context).absolutePath,
-            promptStyle = promptStyle,
-            availMemFloorBytes = availMemFloorBytes,
-        )
-
     /** The device can host the model, it may be run here, and it is on
      *  disk: everything [canComplete] asks but the user's switch. */
     private fun onDevice(): Boolean {
@@ -204,8 +180,6 @@ abstract class OnDeviceLlmBackend(
         // Yumikata 0.2.0: the native MNN library is not included in this
         // build. Do not report "incompatible with this device": the device
         // is fine, the engine is simply not shipped yet.
-        !com.yumikata.app.YumikataFeatures.NATIVE_TRANSLATION ->
-            BackendStatus.Info(R.string.engine_not_included_build)
         !supportsRequiredAbi() ->
             BackendStatus.Info(R.string.llm_hardware_unsupported_arm64)
         !hasEnoughTotalMemory() -> {
@@ -243,7 +217,7 @@ abstract class OnDeviceLlmBackend(
      * mmap'd by the dynamic linker, so the directory on disk is empty.
      */
     private fun supportsRequiredAbi(): Boolean =
-        com.yumikata.app.YumikataFeatures.NATIVE_TRANSLATION && android.os.Process.is64Bit()
+        android.os.Process.is64Bit()
 
     private fun hasEnoughTotalMemory(): Boolean {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

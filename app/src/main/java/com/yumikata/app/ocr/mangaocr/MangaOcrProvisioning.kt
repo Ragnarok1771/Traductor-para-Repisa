@@ -3,8 +3,6 @@ package com.yumikata.app.ocr.mangaocr
 import android.content.Context
 import com.yumikata.app.OcrManager
 import com.yumikata.app.Prefs
-import com.yumikata.app.language.LanguagePackStore
-import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.ocr.registry.OcrPackModelHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -54,13 +52,4 @@ object MangaOcrProvisioning {
         if (!on) scope.launch { MangaOcrBridge.close() }
     }
 
-    /** Reclaim the pack once Japanese is no longer an installed source language. It's
-     *  deliberately outside OcrModelManager's ALL_PACK_KEYS (owned by the "Use MangaOCR"
-     *  toggle, not the engine picker), so the generic orphan sweep can't see it — this is
-     *  its reclaim path. Launch-time only, same quiescence as the other reclaimers. */
-    fun reclaimIfSourceRemoved(ctx: Context) {
-        if (SourceLangId.JA in LanguagePackStore.installedCodes(ctx)) return
-        MangaOcrBridge.closeForTrim() // release any lingering session before unlinking
-        helper().delete(ctx)
-    }
 }

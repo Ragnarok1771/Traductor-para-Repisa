@@ -22,6 +22,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Traductor"
 include(":app")
-include(":build-tools")
 include(":mnn")
 include(":bergamot")

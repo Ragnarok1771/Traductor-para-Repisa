@@ -82,7 +82,7 @@ class GeminiBackend(
     private val usageTracker: UsageTracker,
     private val cooldownState: CooldownState,
     private val client: OkHttpClient = defaultClient(),
-) : TranslationBackend, BatchTranslator, ScreenTextTranslator, PromptCompleter, ModelLister, KeyValidator,
+) : TranslationBackend, BatchTranslator, ScreenTextTranslator, ModelLister, KeyValidator,
     Cooldownable {
 
     override val requiresInternet: Boolean = true
@@ -179,13 +179,6 @@ class GeminiBackend(
         return arr.map { cleanLlmOutput(it) }
     }
 
-    override fun canComplete(): Boolean = enabledProvider() && isSetUpToComplete()
-
-    override fun isSetUpToComplete(): Boolean = !keyProvider().isNullOrBlank()
-
-    override suspend fun complete(system: String, user: String): String =
-        exchange(system, user, answerCall)
-
     /** How one kind of generateContent call differs from the others;
      *  everything else about the round trip is [exchange]'s. */
     private class GenerateCall(
@@ -197,12 +190,6 @@ class GeminiBackend(
         val on400: (body: String) -> IOException,
         /** What a reply with no candidate text in it means. */
         val onEmptyReply: () -> IOException,
-        /** An answer to a free-form prompt ([PromptCompleter]), not a
-         *  translation. Three things follow, all in [exchange]: it goes out
-         *  on [answerClient] (an answer's wait, not the translation calls'
-         *  8 s cap), it is cancelled with its coroutine, and a failure of
-         *  the transport is not counted against the service. */
-        val isAnswer: Boolean = false,
     )
 
     private val textCall = GenerateCall(
@@ -249,27 +236,6 @@ class GeminiBackend(
         onEmptyReply = { BatchParseException("Gemini batch: empty candidate payload") },
     )
 
-    private val answerCall = GenerateCall(
-        label = "complete",
-        on400 = { body ->
-            StructuralFailureException("Gemini 400: ${body.take(200)}", httpStatusFailure(400))
-        },
-        onEmptyReply = {
-            StructuralFailureException("No answer in Gemini response", BackendFailure.BAD_RESPONSE)
-        },
-        isAnswer = true,
-    )
-
-    /** The client an answer goes out on: this backend's own (its pool)
-     *  with an answer's wait in place of the 8 s whole-call cap, which is
-     *  sized for a translation ([CALL_TIMEOUT_S]). */
-    private val answerClient: OkHttpClient by lazy {
-        client.newBuilder()
-            .callTimeout(PromptCompleter.ANSWER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .readTimeout(PromptCompleter.ANSWER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .build()
-    }
-
     /**
      * One generateContent round trip: [system] and [user] out, the reply's
      * text back. The ONE place a request is built, its status read and the
@@ -282,8 +248,8 @@ class GeminiBackend(
      *    ([recordGemini429]).
      *  - A 5xx climbs the rate-limit ladder.
      *  - A failure of the transport (no connection, the call timeout)
-     *    climbs the network ladder, whose first failure is forgiven, except
-     *    for an answer ([GenerateCall.isAnswer]). Every exception thrown on
+     *    climbs the network ladder, whose first failure is forgiven.
+     *    Every exception thrown on
      *    purpose here is a [ClassifiedFailure] and has done its own
      *    bookkeeping (a misconfigured key or model must not masquerade as
      *    "Connection failed"), so that is the test, never the catch order
@@ -324,13 +290,9 @@ class GeminiBackend(
                 .build()
 
             try {
-                val http = (if (call.isAnswer) answerClient else client).newCall(request)
-                // An answer is long and its user may put it away, so its
-                // coroutine's cancel cancels the call wherever the exchange
-                // stands, the reply's body included ([blockingOn] over
-                // [executeToEnd]); a translation is short and runs to its
-                // end.
-                val reply = if (call.isAnswer) blockingOn(http) { http.executeToEnd() } else http.execute()
+                // Detener la sesión corta también la petición en curso.
+                val http = client.newCall(request)
+                val reply = blockingOn(http) { http.executeToEnd() }
                 reply.use { response ->
                     val bodyStr = response.body.string()
                     when (response.code) {
@@ -378,7 +340,7 @@ class GeminiBackend(
                     text
                 }
             } catch (e: IOException) {
-                if (e !is ClassifiedFailure && !call.isAnswer) {
+                if (e !is ClassifiedFailure) {
                     cooldownState.recordNetworkFailure("Connection failed")
                 }
                 throw e

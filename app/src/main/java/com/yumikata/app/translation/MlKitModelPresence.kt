@@ -1,5 +1,16 @@
 package com.yumikata.app.translation
 
+import android.util.Log
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslateRemoteModel
+import com.yumikata.app.language.TranslationManagerProvider
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+
 import android.os.SystemClock
 import com.google.mlkit.nl.translate.TranslateLanguage
 import kotlinx.coroutines.sync.Mutex
@@ -7,29 +18,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Answers "are ML Kit's models for source→target ALREADY downloaded?" without
- * ever triggering a download. [MlKitBackend.isUsable] is deliberately always
- * true and its translate lazily downloads a cold pair's model — correct for
- * the waterfall's last-resort floor, wrong for the short-text offline route,
- * which must never spend the user's data/storage on a routing optimization.
+ * Qué modelos de traducción de ML Kit están ya en el teléfono, sin provocar
+ * nunca una descarga. ML Kit pasa todos los pares por el inglés, así que un par
+ * necesita {origen, destino, inglés}.
  *
- * Needed set = {source, target, English}: ML Kit pivots every pair through
- * English, mirroring [OfflineModelReclaimer.isOfflineTranslationReady].
- *
- * Caching: a positive verdict is sticky per pair (models only disappear via
- * [OfflineModelReclaimer], which calls [invalidate] around the delete); the
- * downloaded-codes set behind a negative verdict is re-probed after a short
- * TTL so a model the user downloads mid-session is noticed without a GMS
- * round-trip per capture cycle. The probe is time-bounded — a sick GMS (a
- * known failure class) must not stall the translation batch — and failure
- * yields the empty set → "not ready" → the caller fails open to online.
- *
- * [invalidate] bumps a generation; an in-flight probe that started before the
- * bump discards its result instead of republishing a stale set. Residual
- * accepted window: a probe that reads GMS DURING a delete can re-stick a pair
- * until the post-delete [invalidate] lands; and a user clearing GMS storage
- * outside the app never invalidates — in both cases the failure mode is one
- * unwanted background download, not a wrong translation.
+ * El «sí» se recuerda por par; el «no» se vuelve a preguntar cada minuto.
+ * [invalidate] descarta además el resultado de una consulta ya en curso.
  */
 internal object MlKitModelPresence {
     private const val PROBE_TTL_MS = 60_000L
@@ -64,10 +58,7 @@ internal object MlKitModelPresence {
         return ready
     }
 
-    /** Drop every cached verdict — called by [OfflineModelReclaimer] around a
-     *  model delete (before AND after, so a probe racing the delete can't
-     *  leave a re-stuck pair behind). The generation bump makes any in-flight
-     *  probe discard its result rather than republish it. */
+    /** Olvida lo sabido; llamar tras descargar y antes y después de borrar. */
     fun invalidate() {
         generation++
         readyPairs.clear()
@@ -79,7 +70,7 @@ internal object MlKitModelPresence {
         cachedCodes?.takeIf { now - cachedAtMs < PROBE_TTL_MS }?.let { return@withLock it }
         val startedGen = generation
         val probed = probeOverrideForTest?.invoke()
-            ?: withTimeoutOrNull(PROBE_TIMEOUT_MS) { OfflineModelReclaimer.downloadedMlKitCodes() }
+            ?: withTimeoutOrNull(PROBE_TIMEOUT_MS) { queryDownloadedCodes() }
             ?: emptySet()
         // Publish only if no invalidate landed while the probe was in flight —
         // a stale set republished after a delete would resurrect the verdict
@@ -89,5 +80,37 @@ internal object MlKitModelPresence {
             cachedAtMs = now
         }
         probed
+    }
+
+    /** Descarga el modelo de [code]. ML Kit no informa del avance. */
+    suspend fun download(code: String) {
+        val model = TranslateRemoteModel.Builder(code).build()
+        RemoteModelManager.getInstance().download(model, DownloadConditions.Builder().build()).await()
+        invalidate()
+    }
+
+    suspend fun delete(code: String) {
+        invalidate()
+        TranslationManagerProvider.evictLanguage(code)
+        try {
+            RemoteModelManager.getInstance()
+                .deleteDownloadedModel(TranslateRemoteModel.Builder(code).build()).await()
+        } finally {
+            invalidate()
+        }
+    }
+
+    suspend fun queryDownloadedCodes(): Set<String> = try {
+        RemoteModelManager.getInstance().getDownloadedModels(TranslateRemoteModel::class.java)
+            .await().map { it.language }.toSet()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("MlKitModelPresence", "No se pudo consultar los modelos de ML Kit", e)
+        emptySet()
+    }
+
+    private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+        addOnSuccessListener { cont.resume(it) }.addOnFailureListener { cont.resumeWithException(it) }
     }
 }

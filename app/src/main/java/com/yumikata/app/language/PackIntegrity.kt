@@ -122,4 +122,81 @@ object PackIntegrity {
     } catch (e: java.io.IOException) {
         false
     }
+
+    /**
+     * Rollback-safe directory swap: moves [tmpDir] into [finalDir] without
+     * deleting the old pack until the new one is confirmed in place.
+     * If the swap fails, the old pack is restored so the user never loses
+     * a working install.
+     *
+     * Refuses to promote a missing or empty [tmpDir]. Without that guard,
+     * the `copyDirectory(tmpDir, finalDir)` fallback path silently creates
+     * an empty `finalDir` (because `listFiles()` returns null when src is
+     * missing, and `copyDirectory` still calls `dst.mkdirs()`), and the
+     * post-step deletes the backup of the previous good install. Net
+     * effect: the on-device install gate believes the new pack/model is
+     * present while the directory is empty. Originally surfaced on the
+     * new MNN download path where a cancel between extract and swap
+     * could delete `tmpDir` mid-commit (Codex adversarial review,
+     * 2026-05-22); the same hole applies to language-pack installs where
+     * any path that loses `tmpDir` before this method is called would
+     * destroy the previous install without a replacement.
+     */
+    internal fun safeSwap(tmpDir: File, finalDir: File) {
+        if (!tmpDir.exists() || !tmpDir.isDirectory) {
+            throw IllegalStateException(
+                "safeSwap: source ${tmpDir.absolutePath} does not exist or is not a directory"
+            )
+        }
+        if (tmpDir.listFiles().isNullOrEmpty()) {
+            throw IllegalStateException(
+                "safeSwap: source ${tmpDir.absolutePath} is empty; refusing to promote"
+            )
+        }
+        val backupDir = File(finalDir.parentFile, finalDir.name + ".old")
+        if (backupDir.exists()) backupDir.deleteRecursively()
+
+        // Step 1: move old pack to backup (if it exists)
+        if (finalDir.exists()) {
+            val backedUp = try { finalDir.renameTo(backupDir) } catch (_: Exception) { false }
+            if (!backedUp) {
+                copyDirectory(finalDir, backupDir)
+                finalDir.deleteRecursively()
+            }
+        }
+
+        // Step 2: promote new pack
+        val promoted = try { tmpDir.renameTo(finalDir) } catch (_: Exception) { false }
+        if (!promoted) {
+            try {
+                copyDirectory(tmpDir, finalDir)
+                tmpDir.deleteRecursively()
+            } catch (e: Exception) {
+                // Promotion failed — restore from backup
+                if (backupDir.exists() && !finalDir.exists()) {
+                    try { backupDir.renameTo(finalDir) } catch (_: Exception) {
+                        copyDirectory(backupDir, finalDir)
+                    }
+                }
+                throw e
+            }
+        }
+
+        // Step 3: delete backup (new pack is confirmed)
+        if (backupDir.exists()) backupDir.deleteRecursively()
+    }
+
+    private fun copyDirectory(src: File, dst: File) {
+        dst.mkdirs()
+        src.listFiles()?.forEach { child ->
+            val target = File(dst, child.name)
+            if (child.isDirectory) {
+                copyDirectory(child, target)
+            } else {
+                child.inputStream().use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
+    }
 }

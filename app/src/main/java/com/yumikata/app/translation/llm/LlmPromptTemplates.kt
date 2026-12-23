@@ -5,7 +5,6 @@ import androidx.annotation.VisibleForTesting
 import com.yumikata.app.Prefs
 import com.yumikata.app.PtJson
 import com.yumikata.app.R
-import com.yumikata.app.ask.AskPrompts
 import java.util.Locale
 import kotlinx.serialization.encodeToString
 
@@ -26,7 +25,6 @@ sealed interface PromptIssue {
     data object Blank : PromptIssue
     data object MissingText : PromptIssue
     data object MissingStrings : PromptIssue
-    data object MissingWord : PromptIssue
 
     // Advisory — degraded but functional; Save allows a bypass.
     data object MissingSourceRef : PromptIssue
@@ -81,25 +79,6 @@ enum class PromptKind(
         ),
         readPref = { it.llmBatchPrompt },
         writePref = { p, v -> p.llmBatchPrompt = v },
-    ),
-
-    /** The Ask section's system prompt, sent with every question: a saved
-     *  one, the user's own words, and a word's. */
-    ASK_SYSTEM(
-        default = AskPrompts.SYSTEM,
-        keywords = LlmPromptTemplates.ASK_LANGUAGE_KEYWORDS,
-        readPref = { it.askSystemPrompt },
-        writePref = { p, v -> p.askSystemPrompt = v },
-    ),
-
-    /** The question a word row's explain button asks about its word. */
-    ASK_WORD(
-        default = AskPrompts.WORD_IN_SENTENCE,
-        keywords = LlmPromptTemplates.ASK_LANGUAGE_KEYWORDS + listOf(
-            KeywordInfo(LlmPromptTemplates.TOKEN_WORD, R.string.llm_prompt_kw_word_desc),
-        ),
-        readPref = { it.askWordPrompt },
-        writePref = { p, v -> p.askWordPrompt = v },
     );
 
     fun read(prefs: Prefs): String? = readPref(prefs)
@@ -131,17 +110,6 @@ object LlmPromptTemplates {
     const val TOKEN_TEXT = "{text}"
     const val TOKEN_COUNT = "{N}"
     const val TOKEN_STRINGS = "{strings}"
-
-    /** The user's own question, in the Ask section's prompts
-     *  ([com.yumikata.app.ask.AskPrompts]); no translation template gives
-     *  it a value, so there it passes through as written. */
-    const val TOKEN_QUESTION = "{question}"
-
-    /** The word a question is about, as its wording names it, in the Ask
-     *  prompt for one word of a sentence
-     *  ([com.yumikata.app.ask.AskPrompts.WORD_IN_SENTENCE]); like
-     *  [TOKEN_QUESTION], no translation template gives it a value. */
-    const val TOKEN_WORD = "{word}"
 
     /** What the text is translated in view of, or "" when there is none or
      *  the consumer is on-device ([onlineContext]). Two blocks, each
@@ -225,16 +193,6 @@ object LlmPromptTemplates {
         KeywordInfo(TOKEN_TARGET_CODE, R.string.llm_prompt_kw_target_code_desc),
     )
 
-    /** The language keywords as the Ask prompts fill them: [TOKEN_TARGET]
-     *  there is the answer's language named in full
-     *  ([AskPrompts.answerLanguage]), which its legend line says. */
-    val ASK_LANGUAGE_KEYWORDS = listOf(
-        KeywordInfo(TOKEN_SOURCE, R.string.llm_prompt_kw_source_desc),
-        KeywordInfo(TOKEN_SOURCE_CODE, R.string.llm_prompt_kw_source_code_desc),
-        KeywordInfo(TOKEN_TARGET, R.string.llm_prompt_kw_answer_language_desc),
-        KeywordInfo(TOKEN_TARGET_CODE, R.string.llm_prompt_kw_target_code_desc),
-    )
-
     /**
      * All recognized tokens, longer alternatives first (defensive hygiene —
      * no current token is a prefix of another, but `{source_code}` before
@@ -244,7 +202,7 @@ object LlmPromptTemplates {
         listOf(
             TOKEN_SOURCE_CODE, TOKEN_TARGET_CODE, TOKEN_STRINGS,
             TOKEN_SOURCE, TOKEN_TARGET, TOKEN_TEXT, TOKEN_COUNT,
-            TOKEN_CONTEXT, TOKEN_QUESTION, TOKEN_WORD,
+            TOKEN_CONTEXT,
         ).joinToString("|") { Regex.escape(it) }
     )
 
@@ -317,21 +275,6 @@ object LlmPromptTemplates {
         )
 
     /**
-     * Fill a caller's OWN [template]: the language tokens for [source] and
-     * [target], plus the caller's [values]. For prompts that are not
-     * translation prompts (the Ask section's), which share this object's
-     * token vocabulary and its substitution's guarantees (a literal,
-     * single pass: nothing a value contains is read as a token) and none of
-     * its editable templates.
-     */
-    fun fill(
-        template: String,
-        source: String,
-        target: String,
-        values: Map<String, String> = emptyMap(),
-    ): String = substitute(template, languageValues(source, target) + values)
-
-    /**
      * The `{context}` value for a consumer: the provider's block when the
      * consumer is online, "" when it is not. The single place the online-only
      * rule is enforced.
@@ -359,10 +302,7 @@ object LlmPromptTemplates {
      * text nearest the sentence stands nearest the instruction. "" when there
      * is neither, and each block ends in a blank line, which keeps
      * [TOKEN_CONTEXT]'s contract for both.
-     *
-     * Public for the one online backend that sends the value as a field of
-     * its own instead of in a prompt it writes
-     * ([com.yumikata.app.cloud.PtCloudBackend]).
+
      */
     fun onlineContext(source: String, target: String, screenText: String? = null): String =
         contextProvider(source, target, screenText) + screenTextBlock(screenText)
@@ -424,17 +364,13 @@ object LlmPromptTemplates {
         val fatal = mutableListOf<PromptIssue>()
         val advisory = mutableListOf<PromptIssue>()
         when (kind) {
-            PromptKind.SYSTEM, PromptKind.ASK_SYSTEM -> Unit
+            PromptKind.SYSTEM -> Unit
             PromptKind.TRANSLATION -> if (TOKEN_TEXT !in text) fatal += PromptIssue.MissingText
             PromptKind.BATCH -> if (TOKEN_STRINGS !in text) fatal += PromptIssue.MissingStrings
-            // Without it the model is never told which word is asked about.
-            PromptKind.ASK_WORD -> if (TOKEN_WORD !in text) fatal += PromptIssue.MissingWord
         }
         // Source/target refs are advised on SYSTEM and TRANSLATION only —
         // the batch user message legitimately omits them (its own default
-        // does; the languages are named by the batch *system* message), and
-        // an Ask message says the answer's language whatever its prompts
-        // say ([AskPrompts.build] ends every one with it).
+        // does; the languages are named by the batch *system* message).
         if (kind == PromptKind.SYSTEM || kind == PromptKind.TRANSLATION) {
             if (TOKEN_SOURCE !in text && TOKEN_SOURCE_CODE !in text) advisory += PromptIssue.MissingSourceRef
             if (TOKEN_TARGET !in text && TOKEN_TARGET_CODE !in text) advisory += PromptIssue.MissingTargetRef

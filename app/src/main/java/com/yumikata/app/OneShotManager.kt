@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.translation.GroupTranslation
-import com.yumikata.app.language.SourceLanguageEngines
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.ocr.ReaderAttribution
 import com.yumikata.app.ocr.ReaderTranslations
@@ -240,7 +239,7 @@ class OneShotManager(private val service: CaptureService) {
                         service.showLiveOverlay(
                             intermediate, cropLeft, cropTop, screenshotW, screenshotH,
                             force = true, oneShot = true, displayId = displayId,
-                            growthLimits = GrowthLimits(bounds = pipeline.cropBounds),
+                            growthLimits = GrowthLimits(pipeline.cropBounds, pipeline.ocrResult.keptBounds),
                         )
                     }
                 }
@@ -260,7 +259,7 @@ class OneShotManager(private val service: CaptureService) {
                 service.showLiveOverlay(
                     boxes, cropLeft, cropTop, screenshotW, screenshotH,
                     force = true, oneShot = true, displayId = displayId,
-                    growthLimits = GrowthLimits(bounds = pipeline.cropBounds),
+                    growthLimits = GrowthLimits(pipeline.cropBounds, pipeline.ocrResult.keptBounds),
                 )
             }
 

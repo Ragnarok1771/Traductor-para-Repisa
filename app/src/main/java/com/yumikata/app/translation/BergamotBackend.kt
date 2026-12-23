@@ -94,6 +94,6 @@ class BergamotBackend(
          *  refused too; the thread-local crash behind that is fixed in the
          *  build (bergamot/src/main/cpp/CMakeLists.txt). */
         fun supportsNativeRuntime(): Boolean =
-            com.yumikata.app.YumikataFeatures.NATIVE_TRANSLATION && Process.is64Bit()
+            Process.is64Bit()
     }
 }

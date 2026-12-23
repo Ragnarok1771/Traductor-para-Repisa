@@ -1002,7 +1002,8 @@ class PinholeOverlayMode(
             val lookGroups = pipeline?.ocrResult?.groups ?: emptyList()
             fun growthLimitsFor(committed: List<TextBox>) = GrowthLimits(
                 bounds = if (cropWidth > 0 && cropHeight > 0) Rect(0, 0, cropWidth, cropHeight) else null,
-                avoid = GrowthLimits.unboxedText(lookGroups.map { it.drawBounds }, committed),
+                avoid = GrowthLimits.unboxedText(lookGroups.map { it.drawBounds }, committed) +
+                    pipeline?.ocrResult?.keptBounds.orEmpty(),
             )
 
             if (debug && (anyChanged || farOcrGroups.isNotEmpty())) {

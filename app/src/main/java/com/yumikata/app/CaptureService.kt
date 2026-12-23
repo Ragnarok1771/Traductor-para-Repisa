@@ -59,11 +59,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -84,14 +81,13 @@ import com.yumikata.app.capture.MediaProjectionCaptureSource
 import com.yumikata.app.capture.MediaProjectionController
 import com.yumikata.app.capture.StreamKind
 import com.yumikata.app.overlay.OverlayHost
+import com.yumikata.app.language.AutoLanguage
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.translation.TranslationBackendRegistry
-import com.yumikata.app.ui.DegradedWarningKind
 import com.yumikata.app.ui.GrowthLimits
 import com.yumikata.app.ui.OverlayRenderConfig
 import com.yumikata.app.ui.TextBox
-import com.yumikata.app.ui.noTextStatusMessage
 import com.yumikata.app.overlay.OwnWindows
 
 private const val TAG = "CaptureService"
@@ -167,7 +163,6 @@ class CaptureService : Service() {
         set(value) {
             if (field == value) return
             field = value
-            recalcActiveRegionLiveData()
         }
 
     /**
@@ -240,31 +235,12 @@ class CaptureService : Service() {
     }
 
     /**
-     * Observable region for the in-app panel UI (button label, etc.).
-     * Tracks the *primary* display's active region — the user expects the
-     * UI to describe whatever display they last interacted with.
-     * Updated by [recalcActiveRegionLiveData] from setters that change the
-     * primary id or the primary's region.
-     */
-    val activeRegionLiveData = MutableLiveData(DEFAULT_REGION)
-
-    /**
      * Backwards-compat accessor for legacy single-display callers in the
      * in-app UI. Returns the primary display's active region — the same
      * value the LiveData tracks. Per-display logic in modes / one-shot
      * should call [activeRegionForDisplay] directly with their own id.
      */
     val activeRegion: RegionEntry get() = activeRegionForDisplay(primaryGameDisplayId())
-
-    /** Re-evaluate the primary's active region and emit it on the LiveData
-     *  if it changed. Cheap to call; safe to invoke from any setter that
-     *  could affect what the primary's region resolves to. */
-    private fun recalcActiveRegionLiveData() {
-        val current = activeRegionForDisplay(primaryGameDisplayId())
-        if (activeRegionLiveData.value != current) {
-            activeRegionLiveData.value = current
-        }
-    }
 
     // ── Outbound event streams ────────────────────────────────────────────
     //
@@ -291,16 +267,6 @@ class CaptureService : Service() {
      *  go through [statusUpdates] instead. */
     private val _panelState = MutableStateFlow<PanelState>(PanelState.Idle)
     val panelState: StateFlow<PanelState> = _panelState.asStateFlow()
-
-    /** Transient service-level status signals — used by [configureSaved]
-     *  and [resetConfiguration] to ask the activity to flip its panel
-     *  to "Idle" when a region/config change invalidates the current
-     *  display. SharedFlow with replay = 0 so the signal fires once;
-     *  late subscribers don't see it (which is intentional — a stale
-     *  "Idle" shouldn't override a later valid result on STOP→START
-     *  reattach). */
-    private val _statusUpdates = MutableSharedFlow<String>(extraBufferCapacity = 1)
-    val statusUpdates: SharedFlow<String> = _statusUpdates.asSharedFlow()
 
     // ── Internal emit helpers (callable from sibling capture modes) ──────
 
@@ -367,46 +333,7 @@ class CaptureService : Service() {
         panelEmissions.clear()
     }
 
-    /** Observable translation-degradation state — one [DegradedWarningKind]
-     *  drives every consumer:
-     *   - floating icon *color* (yellow when [kind] != [DegradedWarningKind.None]
-     *     and in live mode),
-     *   - floating icon *menu pill label* (None hides, Offline / LowMemory
-     *     pick their respective strings),
-     *   - inline result note (CaptureService.translate selects the matching
-     *     `R.string.note_*` based on the same enum).
-     *  Set atomically by [setDegraded] from the translate site (so the
-     *  whole translation outcome maps to one state value, not two
-     *  independently-mutable bits). */
-    val degradationState: MutableLiveData<DegradedWarningKind> =
-        MutableLiveData(DegradedWarningKind.None)
-
-    /** Convenience: any kind other than [DegradedWarningKind.None] counts
-     *  as "translation degraded" for icon-color and legacy boolean APIs. */
-    val translationDegraded: Boolean
-        get() = degradationState.value != DegradedWarningKind.None
-
     private val mainHandler = Handler(Looper.getMainLooper())
-
-    /** Set the degradation kind. [DegradedWarningKind.None] is the reset
-     *  state used by live-mode teardown, the source==target OCR-only
-     *  bypass, and overlay close — anything that means "no warning
-     *  applies right now." */
-    internal fun setDegraded(kind: DegradedWarningKind) {
-        if (degradationState.value == kind) return
-        degradationState.postValue(kind)
-        // Post to main thread: setDegraded is called from background coroutines,
-        // and syncIconState sets View properties. Posting also ensures the
-    }
-
-    /** Sugar for "no warning" — used by reset paths that don't care to spell
-     *  out [DegradedWarningKind.None] inline. */
-    internal fun setDegraded(degraded: Boolean) {
-        setDegraded(
-            if (degraded) DegradedWarningKind.Offline
-            else DegradedWarningKind.None
-        )
-    }
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
@@ -431,7 +358,15 @@ class CaptureService : Service() {
     /** Sin START_STICKY: una sesión que el sistema mató no debe volver a
      *  capturar por su cuenta; la reinicia el usuario. */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP_SESSION) stopCaptureSession("intent")
+        // Quien arranca con startForegroundService espera la notificación en
+        // segundos, haya sesión o no; updateForegroundState la retira si sobra.
+        enterForeground()
+        when (intent?.action) {
+            ACTION_STOP_SESSION -> stopCaptureSession("intent")
+            ACTION_TRANSLATE_NOW -> translateNow()
+            ACTION_START_LIVE -> if (!isLive && !isLiveStartPending) toggleLive()
+        }
+        updateForegroundState()
         return START_NOT_STICKY
     }
 
@@ -503,7 +438,6 @@ class CaptureService : Service() {
      *  overlay pixels in the next raw capture because hide and refresh
      *  scopes are now aligned). */
     private fun afterRegionChange(changedDisplayIds: Set<Int>) {
-        recalcActiveRegionLiveData()
         val ui = CaptureBackendResolver.activeOverlayUi
         ui?.hideRegionIndicator()
         for (id in changedDisplayIds) ui?.hideTranslationOverlayForDisplay(id)
@@ -584,7 +518,6 @@ class CaptureService : Service() {
         overrideRegions.clear()
         hasCaptureStateConfigured = true
         translator.reconcileBackendPreference()
-        _statusUpdates.tryEmit(getString(R.string.status_idle))
         // The activity flips the panel to Idle on that signal: it leaves its
         // Result state, so both delivery records clear (identical text read
         // after this must deliver again). livePanelRecord was not cleared
@@ -642,11 +575,8 @@ class CaptureService : Service() {
     }
 
     /** This service's translate handshake over the process's one cache
-     *  ([TranslationCache.shared]), with the floating icon's badge as its
-     *  degraded sink ([setDegraded]). Every translate entry point below
-     *  delegates to it; the camera tool, the import tool and
-     *  select-to-translate hold their own over the same cache. */
-    internal val translator by lazy { GroupTranslator(this, TranslationCache.shared, ::setDegraded) }
+     *  ([TranslationCache.shared]). */
+    internal val translator by lazy { GroupTranslator(this, TranslationCache.shared) }
 
     // ── Cancellation correctness for one-shot sessions ────────────────────
     //
@@ -755,7 +685,7 @@ class CaptureService : Service() {
 
     enum class SessionState { STOPPED, STARTING, READY, CAPTURING, LIVE }
 
-    private fun publishSessionState() {
+    internal fun publishSessionState() {
         val next = when {
             isLive -> SessionState.LIVE
             isLiveStartPending -> SessionState.STARTING
@@ -790,7 +720,6 @@ class CaptureService : Service() {
     /** Hay permiso de captura vigente: el sistema puede entregarnos la pantalla. */
     internal val mediaProjectionActivated: Boolean
         get() = mediaProjectionControllerIfInitialized?.hasConsent == true
-    internal var mediaProjectionActivated = false
 
     /** One-shot clean-capture source backed by [mediaProjectionController].
      *  Stored as an explicit [Lazy] so [onDestroy] can gate teardown on
@@ -997,6 +926,7 @@ class CaptureService : Service() {
                 liveFeedback?.armChipGrace()
                 beginLiveCapture()
             }
+            pendingLiveStart?.invokeOnCompletion { mainHandler.post { updateForegroundState() } }
         }
     }
 
@@ -1256,9 +1186,8 @@ class CaptureService : Service() {
         livePanelRecord.clear()
         panelEmissions.clear()
 
-        val prefs = Prefs(this)
         val activeIds = gameDisplayIds.ifEmpty { setOf(primaryGameDisplayId()) }
-        Log.d(TAG, "startLive: activeIds=$activeIds prefs.overlayMode=${prefs.overlayMode}")
+        Log.d(TAG, "startLive: activeIds=$activeIds")
         translationLogRecorderIfInitialized?.onLiveStarted()
         // setLiveDisplays handles capturableTargets + shouldSkipDisplay
         // resolution centrally — every caller (start, reconcile, multi-
@@ -1670,6 +1599,7 @@ class CaptureService : Service() {
             oneShotJob = null
             oneShotManager.cancel()
             stopLive()
+            autoLanguage.reset()
             _panelState.value = PanelState.Idle
             mediaProjectionControllerIfInitialized?.destroy()
             CaptureBackendResolver.activeOverlayUi?.hideAll()
@@ -1678,6 +1608,24 @@ class CaptureService : Service() {
         }
         updateForegroundState()
     }
+
+    /** Iniciar o pausar la traducción continua, para el botón, el azulejo y los atajos. */
+    fun toggleLive() {
+        if (isLive || isLiveStartPending) {
+            stopLive()
+        } else {
+            configureSavedIfNeeded()
+            startLive()
+            updateForegroundState()
+        }
+    }
+
+    /** La región o las exclusiones de [displayId] cambiaron en las preferencias. */
+    internal fun regionsChanged(displayId: Int) = clearOverride(displayId)
+
+    fun livePausedOn(@Suppress("UNUSED_PARAMETER") displayId: Int): Boolean = livePaused
+
+    private val autoLanguage by lazy { AutoLanguage(this) }
 
     /**
      * Pausa la traducción automática sin cerrar la sesión: conserva el
@@ -1692,7 +1640,6 @@ class CaptureService : Service() {
         dismissSlowOcrPrompt()
         tearDownAllLiveModes()
         translationLogRecorderIfInitialized?.onLiveStopped()
-        setDegraded(false)
         CaptureBackendResolver.active().liveCaptureSource?.stopAllLoops()
         CaptureBackendResolver.active().stopAllInputMonitoring()
         CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlay()
@@ -1882,11 +1829,6 @@ class CaptureService : Service() {
         endHoldPreview()
     }
 
-    /**
-     * Briefly flash the capture region indicator on the game display.
-     * Called after a screenshot is captured so the indicator doesn't
-     * appear in the screenshot.
-     */
     /** "No source-language text on $displayId in $region" message — the ONE
      *  builder for it, so every producer's status carries the tappable-language
      *  sentinels [noTextStatusMessage] adds. [region] defaults to [displayId]'s
@@ -1895,8 +1837,8 @@ class CaptureService : Service() {
     internal fun noTextMessage(
         displayId: Int,
         region: RegionEntry = activeRegionForDisplay(displayId),
-    ): String = noTextStatusMessage(
-        this, R.string.status_no_text, Prefs(this).sourceLangId,
+    ): String = getString(
+        R.string.status_no_text, Prefs(this).sourceLangId.displayName(),
         region.displayName(this),
     )
 
@@ -1957,14 +1899,6 @@ class CaptureService : Service() {
      *  read of a capture the user's engine pick keeps on the device, runs
      *  through [runFrameCycle], not here.
      *
-     *  [translate]: false asks the reader for the frame's text alone, as the
-     *  furigana tier does (its readings need no translation, and the panel
-     *  translates its own offers): the request names the same-language pair
-     *  ([ReadRequest.sameLanguage]), for which PlayTranslate Cloud skips
-     *  translation and so never spends a model call or a permit on the
-     *  frame, and whatever translations the reader hands over are cancelled
-     *  here, since nothing awaits them, so the result carries none.
-     *
      *  The slow-OCR prompt's pass timing ([LiveSessionFeedback.beginOcrPass])
      *  starts when the device engine is about to run
      *  ([ReadRequest.beforeDeviceOcr]), whether the device reader read the
@@ -1978,10 +1912,10 @@ class CaptureService : Service() {
         displayId: Int,
         frameIncludesSystemUi: Boolean = true,
         frameIncludesOwnOverlays: Boolean,
-        translate: Boolean = true,
         noTextMemo: NoTextMemo? = null,
     ): OverlayToolkit.OcrPipelineRead {
         val prefs = Prefs(this)
+        autoLanguage.probe(raw)
         val seedWriter: ((Bitmap, OcrManager.OcrResult?) -> Unit)? =
             if (BuildConfig.DEBUG && prefs.debugSaveOcrSeed) {
                 { bitmap, result -> OcrSeedWriter.writeSeed(this, bitmap, result) }
@@ -1995,13 +1929,8 @@ class CaptureService : Service() {
         // and inert — never the next one's ([LiveSessionFeedback]).
         val feedback = if (isLive) liveFeedback else null
         var passToken: LiveSessionFeedback.OcrPassToken? = null
-        val request = (
-            if (translate) {
-                ReadRequest(srcId, screenshotWidth = raw.width, targetLang = prefs.targetLang, frameId = frameId)
-            } else {
-                ReadRequest.sameLanguage(srcId, screenshotWidth = raw.width, frameId = frameId)
-            }
-        ).copy(beforeDeviceOcr = { passToken = feedback?.beginOcrPass(displayId) })
+        val request = ReadRequest(srcId, screenshotWidth = raw.width, targetLang = prefs.targetLang, frameId = frameId)
+            .copy(beforeDeviceOcr = { passToken = feedback?.beginOcrPass(displayId) })
         try {
             val read = OverlayToolkit.runOcrPipeline(
                 raw,
@@ -2020,9 +1949,10 @@ class CaptureService : Service() {
                 // re-entering OCR later they are today's positions, which
                 // only drift if the user moved the icon since or a pill came
                 // or went (accepted).
-                blackoutRects = if (frameIncludesOwnOverlays) {
-                    CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
-                } else emptyList(),
+                blackoutRects = prefs.exclusionZones(displayId).map { it.toRect(raw.width, raw.height) } +
+                    if (frameIncludesOwnOverlays) {
+                        CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
+                    } else emptyList(),
                 noTextMemo = noTextMemo,
             )
             // A completed pass — a null result means "nothing to translate",
@@ -2063,12 +1993,10 @@ class CaptureService : Service() {
         displayId: Int,
         frameIncludesSystemUi: Boolean = true,
         frameIncludesOwnOverlays: Boolean,
-        translate: Boolean = true,
     ): OverlayToolkit.OcrPipelineRead = runOcrRead(
         raw, displayId,
         frameIncludesSystemUi = frameIncludesSystemUi,
         frameIncludesOwnOverlays = frameIncludesOwnOverlays,
-        translate = translate,
         noTextMemo = liveNoTextMemos.getOrPut(displayId) { NoTextMemo() },
     )
 
@@ -2286,18 +2214,9 @@ class CaptureService : Service() {
         )
     }
 
-    /** Persist [raw] to the screenshot cache via the active capture backend:
-     *  one file per display, which this write replaces. Whoever still shows
-     *  a result of an earlier capture of that display is told
-     *  ([OverlayUiController.onCaptureImageSaved]), on the main thread.
-     *  [byCaptureJob] says the writer is the service's one capture job (a
-     *  capture or a re-read, [runFrameCycle]); a hold-to-preview and an
-     *  auto-translate cycle run beside that job and are not it. */
-    internal fun captureSaveToCache(raw: Bitmap, displayId: Int, byCaptureJob: Boolean = false): String? =
-        CaptureBackendResolver.active().captureSource?.saveToCache(raw, displayId)?.also {
-            val tell = { CaptureBackendResolver.activeOverlayUi?.onCaptureImageSaved(displayId, byCaptureJob) }
-            if (Looper.myLooper() == Looper.getMainLooper()) tell() else mainHandler.post { tell() }
-        }
+    /** Guarda [raw] en la caché de capturas, un archivo por pantalla. */
+    internal fun captureSaveToCache(raw: Bitmap, displayId: Int): String? =
+        CaptureBackendResolver.active().captureSource?.saveToCache(raw, displayId)
 
     /** Provenance for a panel-emitted live result — the panel presenter's
      *  path to the re-OCR gear (region + source language resolved the same
@@ -2389,6 +2308,7 @@ class CaptureService : Service() {
         internal fun frameIdFor(displayId: Int): String = FrameReaders.frameId("d$displayId")
 
         const val ACTION_STOP_SESSION = "com.yumikata.app.action.STOP_SESSION"
+        const val ACTION_START_LIVE = "com.yumikata.app.action.START_LIVE"
         const val ACTION_TRANSLATE_NOW = "com.yumikata.app.action.TRANSLATE_NOW"
 
         /** Empty-id, full-screen region used as the initial saved/active value
@@ -2405,7 +2325,6 @@ class CaptureService : Service() {
         gameDisplayIds = emptySet()
         overrideRegions.clear()
         hasCaptureStateConfigured = false
-        _statusUpdates.tryEmit(getString(R.string.status_idle))
         // The activity flips the panel to Idle on that signal: it leaves its
         // Result state, so both delivery records clear (identical text read
         // after this must deliver again). livePanelRecord was not cleared
@@ -2443,17 +2362,6 @@ class CaptureService : Service() {
         reader: ReaderTranslations?,
         sourceOverride: SourceLangId? = null,
     ): List<GroupTranslation?> = translator.translationsAtOnce(groupTexts, reader, sourceOverride)
-
-    /**
-     * Active cooldown for the floating-icon pill while the degradation
-     * kind is [DegradedWarningKind.Offline]: the soonest-ending cooldown
-     * (with its typed cause) among backends usable for the CURRENT
-     * language pair, or null when the degradation isn't cooldown-driven
-     * (genuinely offline, or a fresh failure nothing has cooled down
-     * yet). Null with no network — same ordering rule as the note above.
-     */
-    fun currentDegradedCooldown(): com.yumikata.app.translation.ActiveCooldown? =
-        translator.currentDegradedCooldown()
 
     /**
      * Returns the status bar height in pixels for [displayId], or 0 if there is no

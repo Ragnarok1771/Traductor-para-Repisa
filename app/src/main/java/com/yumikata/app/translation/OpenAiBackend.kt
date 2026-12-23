@@ -142,7 +142,7 @@ class OpenAiBackend(
      *  return null/no-op and the registry's skip check never fires. */
     private val cooldownState: CooldownState? = null,
     private val client: OkHttpClient = defaultClient(),
-) : TranslationBackend, BatchTranslator, ScreenTextTranslator, PromptCompleter, ModelLister, KeyValidator,
+) : TranslationBackend, BatchTranslator, ScreenTextTranslator, ModelLister, KeyValidator,
     Cooldownable, ThinkingReporter {
 
     override val requiresInternet: Boolean = true
@@ -292,13 +292,6 @@ class OpenAiBackend(
         return arr.map { cleanLlmOutput(it) }
     }
 
-    override fun canComplete(): Boolean = enabledProvider() && isSetUpToComplete()
-
-    override fun isSetUpToComplete(): Boolean = credential() != null
-
-    override suspend fun complete(system: String, user: String): String =
-        exchange(system, user, answerCall)
-
     /** How one kind of chat call differs from the others; everything else
      *  about the round trip is [exchange]'s. */
     private class ChatCall(
@@ -310,12 +303,6 @@ class OpenAiBackend(
         val on400: (body: String) -> IOException,
         /** What a reply with no message in it means. */
         val onEmptyReply: () -> IOException,
-        /** An answer to a free-form prompt ([PromptCompleter]), not a
-         *  translation. Three things follow, all in [exchange]: it goes out
-         *  on [answerClient] (an answer's wait), it is cancelled with its
-         *  coroutine, and a failure of the transport is not counted against
-         *  the service. */
-        val isAnswer: Boolean = false,
     )
 
     private val textCall = ChatCall(
@@ -372,28 +359,6 @@ class OpenAiBackend(
         onEmptyReply = { BatchParseException("OpenAI batch: empty message content") },
     )
 
-    private val answerCall = ChatCall(
-        label = "complete",
-        on400 = { body ->
-            StructuralFailureException(
-                "OpenAI error 400: ${body.take(300).replace('\n', ' ')}", httpStatusFailure(400),
-            )
-        },
-        onEmptyReply = {
-            StructuralFailureException("No answer in OpenAI response", BackendFailure.BAD_RESPONSE)
-        },
-        isAnswer = true,
-    )
-
-    /** The client an answer goes out on: this backend's own (its pool, its
-     *  endpoint policy) with an answer's wait for the reply
-     *  ([PromptCompleter.ANSWER_TIMEOUT_SECONDS]). */
-    private val answerClient: OkHttpClient by lazy {
-        client.newBuilder()
-            .readTimeout(PromptCompleter.ANSWER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .build()
-    }
-
     /**
      * One chat-completions round trip: [system] and [user] out, the reply's
      * text back. The ONE place a chat request is built, its status read and
@@ -407,7 +372,7 @@ class OpenAiBackend(
      *    call's own to interpret ([ChatCall.on400]).
      *  - A 5xx climbs the rate-limit ladder.
      *  - A failure of the transport (no connection, a timeout) climbs the
-     *    network ladder, except for an answer ([ChatCall.isAnswer]). Every
+     *    network ladder. Every
      *    exception thrown on purpose here is a [ClassifiedFailure] and has
      *    done its own bookkeeping, so that is the test, never the catch
      *    order (they are all IOExceptions).
@@ -442,13 +407,9 @@ class OpenAiBackend(
                 .build()
 
             try {
-                val http = (if (call.isAnswer) answerClient else client).newCall(request)
-                // An answer is long and its user may put it away, so its
-                // coroutine's cancel cancels the call wherever the exchange
-                // stands, the reply's body included ([blockingOn] over
-                // [executeToEnd]); a translation is short and runs to its
-                // end.
-                val reply = if (call.isAnswer) blockingOn(http) { http.executeToEnd() } else http.execute()
+                // Detener la sesión corta también la petición en curso.
+                val http = client.newCall(request)
+                val reply = blockingOn(http) { http.executeToEnd() }
                 reply.use { response ->
                     throwIfKeylessRefusal(credential, response)
                     when (response.code) {
@@ -493,7 +454,7 @@ class OpenAiBackend(
                     text
                 }
             } catch (e: IOException) {
-                if (e !is ClassifiedFailure && !call.isAnswer) {
+                if (e !is ClassifiedFailure) {
                     cooldownState?.recordNetworkFailure("Connection failed")
                 }
                 throw e

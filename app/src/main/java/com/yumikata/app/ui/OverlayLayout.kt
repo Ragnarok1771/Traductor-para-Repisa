@@ -148,16 +148,12 @@ internal object OverlayLayout {
         // draws over the reading's pixels too (TextBox.drawBounds).
         val finalRects = boxes.map { box ->
             val r = mapRect(box.drawBounds, cropLeft, cropTop, scaleX, scaleY)
-            if (box.isFurigana) {
-                RectF(r.left, r.top, r.right, r.bottom)
-            } else {
-                RectF(
-                    (r.left - boxPadding).coerceAtLeast(0f),
-                    (r.top - boxPadding).coerceAtLeast(0f),
-                    (r.right + boxPadding).coerceAtMost(dW),
-                    (r.bottom + boxPadding).coerceAtMost(dH),
-                )
-            }
+            RectF(
+                (r.left - boxPadding).coerceAtLeast(0f),
+                (r.top - boxPadding).coerceAtLeast(0f),
+                (r.right + boxPadding).coerceAtMost(dW),
+                (r.bottom + boxPadding).coerceAtMost(dH),
+            )
         }
 
         // Unpadded source rects: the carve floor for pass 1. A child that stops
@@ -181,7 +177,7 @@ internal object OverlayLayout {
         val chips = arrayOfNulls<OrientedChip>(boxes.size)
         for (i in boxes.indices) {
             val b = boxes[i]
-            if (b.isFurigana || b.angleDeg == 0f) continue
+            if (b.angleDeg == 0f) continue
             val src = sourceRects[i]
             chips[i] = OrientedChip(
                 src.centerX(), src.centerY(),
@@ -209,7 +205,7 @@ internal object OverlayLayout {
         // oriented dims rotated about the bounds center — would not follow,
         // so the carve would be both wrong (uncovered source) and invisible.
         val hBoxIndices = boxes.indices.filter {
-            !boxes[it].isFurigana && boxes[it].angleDeg == 0f &&
+            boxes[it].angleDeg == 0f &&
                 boxes[it].orientation != TextOrientation.VERTICAL
         }.sortedBy { finalRects[it].top }
         for (a in hBoxIndices.indices) {
@@ -256,7 +252,7 @@ internal object OverlayLayout {
         // adjacent columns in right-to-left reading order, so a narrow column and a wide one
         // still separate even though they render differently.
         val vBoxIndices = boxes.indices.filter {
-            !boxes[it].isFurigana && boxes[it].angleDeg == 0f &&
+            boxes[it].angleDeg == 0f &&
                 boxes[it].orientation == TextOrientation.VERTICAL
         }.sortedByDescending { finalRects[it].right }
         for (a in vBoxIndices.indices) {
@@ -436,7 +432,6 @@ internal object OverlayLayout {
         targetStackable: Boolean,
         growEnabled: Boolean,
     ): RenderMode {
-        if (box.isFurigana) return RenderMode.LEGACY_HORIZONTAL
         // Slanted source box. Checked before the horizontal guard below —
         // producers label every slanted box HORIZONTAL (tategaki is never
         // slanted by the OcrBox contract), so a check after it is unreachable.
@@ -498,7 +493,7 @@ internal object OverlayLayout {
         displayW: Float,
     ) {
         val growIdx = boxes.indices
-            .filter { !boxes[it].isFurigana && modes[it] == RenderMode.GROW_HORIZONTAL }
+            .filter { modes[it] == RenderMode.GROW_HORIZONTAL }
             .sortedByDescending { rects[it].right }
         for (gi in growIdx) {
             val r = rects[gi]
@@ -510,7 +505,7 @@ internal object OverlayLayout {
             var leftLimit = 0f
             var rightLimit = displayW
             for (j in boxes.indices) {
-                if (j == gi || boxes[j].isFurigana) continue
+                if (j == gi) continue
                 val o = rects[j]
                 if (o.bottom <= r.top || o.top >= r.bottom) continue  // no vertical overlap
                 if (o.right <= r.left) {
@@ -561,7 +556,6 @@ internal object OverlayLayout {
         for (i in a.indices) {
             val ba = a[i]; val bb = b[i]
             if (ba.translatedText != bb.translatedText) return false
-            if (ba.isFurigana != bb.isFurigana) return false
             if (ba.sourceText != bb.sourceText) return false
             if (ba.orientation != bb.orientation) return false
             if (ba.alignment != bb.alignment) return false

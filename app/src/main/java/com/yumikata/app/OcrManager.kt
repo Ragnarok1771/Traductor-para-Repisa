@@ -247,6 +247,8 @@ class OcrManager private constructor() {
          *  the display label to "… + MangaOCR". Attribution-only: [engineBackend]
          *  stays the base engine, so the re-OCR picker key is unaffected. */
         val mangaOcrUsed: Boolean = false,
+        /** Text the context filter left untranslated; no box may cover it. */
+        val keptBounds: List<Rect> = emptyList(),
     ) {
         /** Every group's lines as [OcrLine]s, in reading order: the one
          *  projection drag-to-lookup hit-tests against, for a device result
@@ -283,7 +285,6 @@ class OcrManager private constructor() {
         regionPreFilter: com.yumikata.app.ocr.core.RegionPreFilter? = null,
         /** Whose OCR selection to run: the global one, or a tool's own (the
          *  camera's, the import tool's), inheriting global until set. */
-        scope: com.yumikata.app.OcrTokenScope = com.yumikata.app.OcrTokenScope.GLOBAL,
         /** Document layout bias: grouping may borrow the page's dominant line
          *  rhythm as bootstrap evidence in the ambiguous gap band (airy
          *  document leading otherwise starves there — see
@@ -293,7 +294,7 @@ class OcrManager private constructor() {
     ): OcrResult? {
         val sourceLang = SourceLanguageProfiles[source].translationCode
         val output = OcrPipeline.run(
-            engineProvider = { registry.engineFor(source, scope) },
+            engineProvider = { registry.engineFor(source) },
             bitmap = bitmap,
             sourceLang = sourceLang,
             screenshotWidth = screenshotWidth,

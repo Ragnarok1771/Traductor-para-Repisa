@@ -65,10 +65,8 @@ class TranslationCache(private val capacity: Int = 500) {
         fun routingIdentity(
             preferredOnlineId: String,
             llmContextEnabled: Boolean,
-            bergamotEnabled: Boolean,
-            shortTextRoutingEnabled: Boolean,
         ): String =
-            "$preferredOnlineId|ctx=$llmContextEnabled|brg=$bergamotEnabled|str=$shortTextRoutingEnabled"
+            "$preferredOnlineId|ctx=$llmContextEnabled"
     }
 
     data class Key(val text: String, val source: String, val target: String)

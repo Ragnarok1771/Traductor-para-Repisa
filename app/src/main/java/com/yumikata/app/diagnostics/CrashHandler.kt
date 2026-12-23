@@ -35,7 +35,7 @@ class CrashHandler private constructor(
         }.toString()
 
         val header = buildString {
-            appendLine("PlayTranslate crash report")
+            appendLine("Informe de error de Traductor")
             appendLine("Time: ${HEADER_FORMAT.format(Date())}")
             appendLine("App: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
@@ -60,6 +60,9 @@ class CrashHandler private constructor(
         private const val MAX_FILES = 5
         private val FILE_NAME_FORMAT = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
         private val HEADER_FORMAT = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US)
+
+        fun lastReport(context: Context): String? =
+            File(context.filesDir, CRASHES_DIR).listFiles()?.maxByOrNull { it.lastModified() }?.readText()
 
         fun install(context: Context) {
             val app = context.applicationContext

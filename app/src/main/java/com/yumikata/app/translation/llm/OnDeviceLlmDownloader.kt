@@ -10,7 +10,6 @@ import com.yumikata.app.R
 import com.yumikata.app.language.CatalogEntry
 import com.yumikata.app.language.CatalogFile
 import com.yumikata.app.language.LanguagePackDownloader
-import com.yumikata.app.language.LanguagePackStore
 import com.yumikata.app.language.PackIntegrity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -71,7 +70,7 @@ fun RefusalReason.localize(ctx: Context): String = when (this) {
  *  3. Same streaming SHA-256 over the zip.
  *  4. Extract into a sibling `<final>.tmp/` directory (path-traversal-safe
  *     via [PackIntegrity.extractZip]).
- *  5. Directory swap via [LanguagePackStore.safeSwap] (same rollback-safe
+ *  5. Directory swap via [PackIntegrity.safeSwap] (same rollback-safe
  *     pattern language packs use).
  *  6. Write `<final>/.sentinel` containing the catalog sha256, then delete
  *     the verified zip partial. The sentinel is what
@@ -312,7 +311,7 @@ class OnDeviceLlmDownloader(
             // so cancellation wouldn't surface until the OkHttp-level
             // suspend points up the stack.
             coroutineContext.ensureActive()
-            LanguagePackStore.safeSwap(tmpDir, finalDir)
+            PackIntegrity.safeSwap(tmpDir, finalDir)
             // Delete the verified zip — already extracted; keeping it would
             // double the on-disk cost of the model.
             zipPartial.delete()
@@ -372,7 +371,7 @@ class OnDeviceLlmDownloader(
      *     [MultiFileSha.aggregate]. Written BEFORE safeSwap so the
      *     directory rename promotes contents AND install gate
      *     atomically.
-     *  5. [LanguagePackStore.safeSwap] promotes `<tmpDir>` → `<finalDir>`.
+     *  5. [PackIntegrity.safeSwap] promotes `<tmpDir>` → `<finalDir>`.
      *
      * Sequential not parallel: predictable progress, no HF rate-limit
      * risk, simpler resume semantics; bandwidth is the bottleneck at
@@ -549,7 +548,7 @@ class OnDeviceLlmDownloader(
         // cancellation pickup before the destructive op.
         coroutineContext.ensureActive()
         return try {
-            LanguagePackStore.safeSwap(tmpDir, finalDir)
+            PackIntegrity.safeSwap(tmpDir, finalDir)
             Log.i(TAG, "MultiFile install succeeded: ${finalDir.absolutePath}")
             Outcome.Success
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -569,7 +568,7 @@ class OnDeviceLlmDownloader(
      * Storage preflight for [CommitStrategy.MultiFile]. Each per-file
      * `.partial` is atomic-renamed in place inside `tmpDir`, so the
      * download peaks at ~1× the bundle size; no zip-extract expansion
-     * cost like [CommitStrategy.ZipExtract] has. [LanguagePackStore.safeSwap]
+     * cost like [CommitStrategy.ZipExtract] has. [PackIntegrity.safeSwap]
      * uses [File.renameTo] in the happy path (metadata-only), so the
      * upgrade swap window doesn't add disk pressure either — matches
      * the headroom posture in [preflightStorage].

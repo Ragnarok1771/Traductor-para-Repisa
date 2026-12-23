@@ -2,6 +2,7 @@ package com.yumikata.app
 
 import android.app.Activity
 import android.app.Application
+import com.yumikata.app.language.SourceLanguageProfiles
 import android.content.ComponentCallbacks2
 import android.os.Build
 import android.os.Bundle
@@ -9,17 +10,14 @@ import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.diagnostics.CrashHandler
 import android.content.Context
 import android.util.Log
-import com.yumikata.app.region.RegionPolicy
 import com.yumikata.app.translation.GemmaE2BMnnBackend
 import com.yumikata.app.translation.HyMt2Backend
-import com.yumikata.app.translation.HyMtBackend
 import com.yumikata.app.translation.BergamotBackend
 import com.yumikata.app.translation.MlKitBackend
 import com.yumikata.app.translation.OnlineBackendFactory
 import com.yumikata.app.translation.OnlineServiceMutations
 import com.yumikata.app.translation.OnlineServiceStore
 import com.yumikata.app.translation.ReportedThinkingRefresher
-import com.yumikata.app.translation.QwenMnnBackend
 import com.yumikata.app.translation.Qwen35Mnn2bBackend
 import com.yumikata.app.translation.TranslationBackendRegistry
 import com.yumikata.app.translation.mnn.MnnTranslator
@@ -43,35 +41,7 @@ class PlayTranslateApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Yumikata: la interfaz principal se muestra siempre en español latino,
-        // sea cual sea el idioma del sistema.
-        run {
-            if (Build.VERSION.SDK_INT >= 33) {
-                val lm = getSystemService(android.app.LocaleManager::class.java)
-                if (lm != null) {
-                    val current = lm.applicationLocales
-                    var hasEs = false
-                    for (i in 0 until current.size()) {
-                        if (current.get(i).language == "es") hasEs = true
-                    }
-                    if (!hasEs) lm.applicationLocales = android.os.LocaleList.forLanguageTags("es")
-                }
-            } else {
-                val tag = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()
-                if (tag != "es") androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
-                    androidx.core.os.LocaleListCompat.forLanguageTags("es")
-                )
-            }
-        }
-        // The kept window contexts belong to the Application that made them.
-        // A no-op in production (nothing reads a display before this); under
-        // Robolectric a fork's later tests would read through an earlier
-        // test's torn-down environment.
         DisplayWindowContexts.reset()
-        // The definition shells belong to the process that made them, for
-        // the same reason: a no-op in production (none exists yet), and
-        // under Robolectric no test inherits another's spare or its holders.
-        com.yumikata.app.ui.DefinitionShells.reset()
         CrashHandler.install(this)
         // Translation-waterfall forensics (failure ring + connectivity
         // summary for the log-export header). Before the registry init so
@@ -80,22 +50,9 @@ class PlayTranslateApplication : Application() {
         // Process-death forensics for the same header: the platform's
         // record of why earlier processes died, read at export time.
         com.yumikata.app.diagnostics.ProcessExitDiag.init(this)
-        // Was the previous process killed with the floating controls on?
-        // Decided once, here, before any writer can overwrite the record.
-        com.yumikata.app.capture.SessionMarker.evaluate(this)
-        // Collect Anki screenshot pins orphaned by a crash/process death
-        // (their send's finally never ran). Also swept opportunistically on
-        // every pin; this catches the "never sends again" tail. Off-main:
-        // cold start shouldn't pay for cache hygiene.
-        Thread { com.yumikata.app.ui.AnkiScreenshotPin.sweepStale(this) }.start()
         // History capture images orphaned by FIFO prune / row deletes /
         // process death mid-copy — reconciled against surviving rows.
         com.yumikata.app.translationlog.HistoryImageStore.sweepAsync(this)
-        // Hidden words for the current source language: load off-main now so
-        // the first results list and sentence card draw their stubs on the
-        // first pass. Structural fallback for every other language (and a
-        // load that lands late): the hosts collect HiddenWordsStore.revision.
-        com.yumikata.app.vocab.HiddenWordsStore.warm(this, Prefs(this).sourceLangId)
         // Push the persisted grouping-debug flag into the process-wide
         // OcrManager singleton before any OCR can run. The SettingsRenderer
         // toggle also writes this on change, so the in-memory copy stays in
@@ -161,11 +118,6 @@ class PlayTranslateApplication : Application() {
             CaptureService.instance?.translationLogRecorderIfInitialized
                 ?.contextBlockFor(source, target, screenText) ?: ""
         }
-        // PlayTranslate Cloud's composition root (its settings, its one
-        // client and its persisted cooldown): before the registry, whose
-        // cloud backend reads all three at each call, and before the
-        // connectivity install below, whose registration replays the
-        // current network at once and must find the cooldown.
         val sharedPrefs = getSharedPreferences("yumikata_prefs", Context.MODE_PRIVATE)
         OnlineServiceStore.init(this)
         val onlineBackends = OnlineServiceStore.all().map {
@@ -173,49 +125,14 @@ class PlayTranslateApplication : Application() {
         }
         TranslationBackendRegistry.init(
             onlineBackends + listOf(
-                GemmaE2BMnnBackend(
-                    context         = this,
-                    enabledProvider = { Prefs(this).gemmaE2bEnabled },
-                ),
-                HyMtBackend(
-                    context         = this,
-                    // AND-gate the region check at runtime, not just in the
-                    // Settings UI: a restored backup, a region change after
-                    // install, or any path that leaves hyMtEnabled=true in a
-                    // restricted region would otherwise let the waterfall
-                    // run Hunyuan against the HY Community License.
-                    enabledProvider = {
-                        Prefs(this).hyMtEnabled &&
-                            !RegionPolicy.isHunyuanRestricted(this)
-                    },
-                    // The same check without the switch: a run the user
-                    // asks this one model for is not gated by the switch,
-                    // and must still be refused here.
-                    permitted = { !RegionPolicy.isHunyuanRestricted(this) },
-                ),
-                HyMt2Backend(
-                    // No region AND-gate here, unlike the 1.5 backend above:
-                    // Hy-MT2 is Apache-2.0 with no Territory restriction, so
-                    // the only gate is the user's own toggle.
-                    context         = this,
-                    enabledProvider = { Prefs(this).hyMt2Enabled },
-                ),
-                QwenMnnBackend(
-                    context         = this,
-                    enabledProvider = { Prefs(this).qwenMnnEnabled },
-                ),
-                Qwen35Mnn2bBackend(
-                    context         = this,
-                    enabledProvider = { Prefs(this).qwen35Mnn2bEnabled },
-                ),
-                BergamotBackend(
-                    context         = this,
-                    enabledProvider = { Prefs(this).bergamotEnabled },
-                ),
-                MlKitBackend(),
+                GemmaE2BMnnBackend(this) { chosenEngine() == "gemma_e2b_mnn" },
+                HyMt2Backend(this) { chosenEngine() == "hymt2_mnn" },
+                Qwen35Mnn2bBackend(this) { chosenEngine() == "qwen35_mnn_2b" },
+                BergamotBackend(this) { true },
+                MlKitBackend(isFallback = ::mlKitIsFallback),
             )
         )
-        OnlineServiceMutations.applyOnlineOrder()
+        OnlineServiceMutations.applyOnlineOrder(this)
         // What each service's provider reports about its model's thinking,
         // asked in the background through the backends just registered,
         // wherever a report is missing, about another model or a day old.
@@ -244,43 +161,6 @@ class PlayTranslateApplication : Application() {
             this, com.yumikata.app.ui.ActiveOverlayErrorPills,
         )
 
-        // Launch-time cleanup: drop in-flight download partials for any
-        // deprecated model (generic — driven by CatalogEntry.deprecated), so a
-        // retired model can't resume a stale partial download. No-op for live
-        // models and for fully-installed deprecated models (their install is
-        // kept; only the .partial / .tmp staging artifacts are removed).
-        //
-        // The unlinks run on [appScope] (IO), not here: a directory-mode model
-        // stages its verified parts in `<model>.tmp`, so an interrupted
-        // MultiFile download can leave up to a model's worth of bytes to free
-        // (Hunyuan-MT 1.5 is ~1 GB across five files), and how long that takes
-        // is entirely a property of the device's storage. Nothing downstream
-        // orders against it — a deprecated model's row is hidden unless it is
-        // fully installed, so the stale partial this deletes cannot be resumed
-        // by the user in the meantime. Backends are resolved on the main
-        // thread, where the registry was just initialized; only the deletes
-        // are deferred.
-        val deprecatedCleanup = TranslationBackendRegistry.orderedBackends()
-            .filterIsInstance<com.yumikata.app.translation.llm.OnDeviceLlmBackend>()
-        appScope.launch {
-            deprecatedCleanup.forEach {
-                runCatching { it.cleanupPartialsIfDeprecated() }
-                    .onFailure { e -> Log.w(TAG, "deprecated partial cleanup failed: $e") }
-            }
-        }
-        // Same launch-time-cleanup rationale for game-audio snapshots: the
-        // in-session sweep runs only when a NEW snapshot is taken, so a
-        // ~16 MB zombie from a killed-and-never-restored card flow would
-        // otherwise linger until the OS purges the cache. A couple of stats
-        // + unlinks; negligible on cold start.
-        com.yumikata.app.capture.GameAudioSnapshot.sweepOrphans(this)
-        // And for a local audio import the process died under: its part
-        // file is up to several gigabytes that nothing will finish. On
-        // [appScope], as the model partials above, for the same reason:
-        // how long freeing that much takes is the storage's to say. The
-        // sweep waits for an import already running, so it cannot delete
-        // a part that is being written.
-        appScope.launch { com.yumikata.app.audio.localaudio.LocalAudioStore.sweepPart(this@PlayTranslateApplication) }
         // Track the currently-resumed PlayTranslate activity so display-id
         // queries always reflect the live state instead of a value cached
         // at lifecycle boundaries — Android can move an activity between
@@ -303,14 +183,12 @@ class PlayTranslateApplication : Application() {
             override fun onActivityResumed(activity: Activity) {
                 resumedActivity = WeakReference(activity)
                 CaptureService.instance?.reconcileLiveModes("activityResumed=${activity.javaClass.simpleName}")
-                CaptureService.instance?.reconcileGameAudio()
                 drainPendingForegroundOps(activity)
             }
             override fun onActivityPaused(activity: Activity) {
                 if (resumedActivity?.get() === activity) {
                     resumedActivity = null
                     CaptureService.instance?.reconcileLiveModes("activityPaused=${activity.javaClass.simpleName}")
-                    CaptureService.instance?.reconcileGameAudio()
                 }
             }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
@@ -319,9 +197,6 @@ class PlayTranslateApplication : Application() {
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
             override fun onActivityDestroyed(activity: Activity) {}
         })
-        // Right-stick scrolling on every in-app page — one Window.Callback
-        // wrap per activity, so no page implements it.
-        com.yumikata.app.ui.ActivityStickScroll.install(this)
         // Keep our own activity windows out of captured frames (the
         // FLAG_SECURE replacement) — tracks started opaque activities so the
         // capture sources can mask them at serve time.
@@ -332,14 +207,22 @@ class PlayTranslateApplication : Application() {
         // added and removed); it brings no controls up and starts no
         // service and no activity.
         com.yumikata.app.overlay.OwnActivities.install(this)
-        com.yumikata.app.overlay.OwnActivities.onChanged = {
-            CaptureBackendResolver.activeOverlayUi?.applyControlsForms()
-        }
         // Timestamp every window event of ours (activity transitions here;
         // overlay adds, removes and blanks at their funnels) so the
         // MediaProjection session creates its VirtualDisplay only in a
         // window-quiet moment — the Thor display-service deadlock guard.
         com.yumikata.app.overlay.OwnWindowClock.install(this)
+    }
+
+    private fun chosenEngine(): String = Prefs(this).translationEngine
+
+    /** ML Kit solo cuenta como traducción «degradada» si otro motor debía contestar. */
+    private fun mlKitIsFallback(): Boolean {
+        val prefs = Prefs(this)
+        if (prefs.translationEngine == MlKitBackend.ID) return false
+        val source = SourceLanguageProfiles[prefs.sourceLangId].translationCode
+        return TranslationBackendRegistry.orderedBackends()
+            .any { it.id != MlKitBackend.ID && it.isUsable(source, prefs.targetLang) }
     }
 
     companion object {

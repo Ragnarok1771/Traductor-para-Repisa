@@ -38,7 +38,6 @@ object PaddleOcrBridge {
      *  or null if det/rec files absent. */
     @Synchronized
     fun engine(ctx: Context, recPackKey: String, fast: Boolean = false): OcrEngine? {
-        if (!com.yumikata.app.YumikataFeatures.NATIVE_OCR) return null
         val key = Key(recPackKey, fast)
         engines[key]?.let { return it }
         val s = sessionFor(ctx, key) ?: return null

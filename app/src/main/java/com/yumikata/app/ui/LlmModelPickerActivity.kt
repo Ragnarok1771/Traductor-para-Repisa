@@ -22,6 +22,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.yumikata.app.R
 import com.yumikata.app.applyEdgeToEdge
 import com.yumikata.app.applyTheme
+import com.yumikata.app.blendColors
 import com.yumikata.app.themeColor
 import com.yumikata.app.translation.OnlineServiceMutations
 import com.yumikata.app.translation.OnlineServiceStore
@@ -212,7 +213,12 @@ class LlmModelPickerActivity : AppCompatActivity() {
             trailing.isClickable = false
             trailing.isFocusable = false
             trailing.foreground = null
-            view.background = pickerSelectedRowBackground(topRadius, bottomRadius)
+            view.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(blendColors(themeColor(R.attr.ptAccent), themeColor(R.attr.ptCard), 0.10f))
+                cornerRadii = floatArrayOf(
+                    topRadius, topRadius, topRadius, topRadius, bottomRadius, bottomRadius, bottomRadius, bottomRadius,
+                )
+            }
         }
         view.setOnClickListener { onTap() }
         return view

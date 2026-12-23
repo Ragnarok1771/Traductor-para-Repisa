@@ -3,6 +3,7 @@ package com.yumikata.app.translation
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.yumikata.app.Prefs
 
 /**
  * The canonical mutation recipes for online service instances. Every UI
@@ -46,7 +47,7 @@ object OnlineServiceMutations {
         TranslationBackendRegistry.addOnlineBackend(
             OnlineBackendFactory.build(context, sharedPrefs(context), instance)
         )
-        applyOnlineOrder()
+        applyOnlineOrder(context)
         TranslationErrors.forget(instance.id)
         GroupTranslator.clearShared()
         GroupTranslator.reconcileShared(context)
@@ -61,7 +62,7 @@ object OnlineServiceMutations {
         TranslationBackendRegistry.addOnlineBackend(
             OnlineBackendFactory.build(context, sharedPrefs(context), instance)
         )
-        applyOnlineOrder()
+        applyOnlineOrder(context)
         GroupTranslator.reconcileShared(context)
         ReportedThinkingRefresher.refreshIfNeeded(instance.id)
     }
@@ -134,33 +135,23 @@ object OnlineServiceMutations {
             remove("usage_${id}_tokens")
         }
         TranslationErrors.forget(id)
-        applyOnlineOrder()
+        applyOnlineOrder(context)
         GroupTranslator.reconcileShared(context)
     }
 
     /** Persist the edit-mode drag order. List order = waterfall priority. */
     fun reorder(context: Context, orderedIds: List<String>) {
         OnlineServiceStore.reorder(orderedIds)
-        applyOnlineOrder()
+        applyOnlineOrder(context)
         GroupTranslator.reconcileShared(context)
     }
 
-    /**
-     * The waterfall's online order, the one writer of
-     * [TranslationBackendRegistry.setOrder]: PlayTranslate Cloud pinned
-     * first among the online services (2026-10-17), then the store's
-     * instances in the user's list order; offline tiers follow by priority.
-     * The cloud's place is its id at the head of the override, not its
-     * priority: [TranslationBackendRegistry.orderedBackends] puts every
-     * override id before any priority, and every store instance is in the
-     * override, so no priority could put the cloud ahead of them. The id
-     * stays in the list while the cloud is off or has no key; the waterfall
-     * skips a backend that is not usable. Called by every mutation here that
-     * changes membership or order (a save, an add, a delete, a reorder) and
-     * once from [com.yumikata.app.PlayTranslateApplication.onCreate].
-     */
-    fun applyOnlineOrder() =
-        TranslationBackendRegistry.setOrder(OnlineServiceStore.all().map { it.id })
+    /** Orden de la cascada: el motor elegido, los servicios en línea en el
+     *  orden del usuario y el resto como respaldo. */
+    fun applyOnlineOrder(context: Context) {
+        val engine = Prefs(context).translationEngine.takeIf { it != Prefs.ENGINE_AUTO }
+        TranslationBackendRegistry.setOrder(listOfNotNull(engine) + OnlineServiceStore.all().map { it.id })
+    }
 
     private fun sharedPrefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences("yumikata_prefs", Context.MODE_PRIVATE)

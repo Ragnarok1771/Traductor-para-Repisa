@@ -364,16 +364,6 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
             }
             elevation = ELEVATION_DP * dp
         }
-        row.addView(appIconCircle(ctx, px(LOGO_DP)).apply {
-            layoutParams = LinearLayout.LayoutParams(px(LOGO_DP), px(LOGO_DP)).apply {
-                marginStart = px(LOGO_INSET_DP)
-                topMargin = px(LOGO_INSET_DP)
-                bottomMargin = px(LOGO_INSET_DP)
-            }
-            // Decorative: TalkBack reads the message and the two buttons,
-            // not an unlabeled image.
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        })
         val text = TextView(ctx).apply {
             text = message
             setTextColor(ctx.themeColor(R.attr.ptText))

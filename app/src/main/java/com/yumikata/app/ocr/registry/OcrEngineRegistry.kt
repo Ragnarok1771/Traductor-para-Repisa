@@ -6,7 +6,6 @@ import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import com.yumikata.app.OcrTokenScope
 import com.yumikata.app.language.OcrBackend
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
@@ -35,16 +34,15 @@ class OcrEngineRegistry {
     private val engines = ConcurrentHashMap<OcrBackend, OcrEngine>()
 
     /** The engine for the EXACT source language [id] (its selection is
-     *  per-language, Chinese variants included) under [scope]: the global
-     *  selection, or a tool's own, inheriting global until set. */
-    fun engineFor(id: SourceLangId, scope: OcrTokenScope = OcrTokenScope.GLOBAL): ResolvedOcr {
+     *  per-language, Chinese variants included) */
+    fun engineFor(id: SourceLangId): ResolvedOcr {
         // Production: the user's chosen Meiki/Paddle engine if its pack is
         // installed — built + owned by the bridge (NOT cached here, so a selection
         // switch never closes a live session out from under a capture). Falls
         // through to the ML Kit floor (cached; thread-safe, no native teardown).
         // This is the single point where the real chosen→floor→empty fallback is
         // observable, so it reports the resolved backend alongside the engine.
-        OcrModelManager.engineForSelected(id, scope)?.let { (backend, engine) ->
+        OcrModelManager.engineForSelected(id)?.let { (backend, engine) ->
             return ResolvedOcr(engine, backend)
         }
         val profile = SourceLanguageProfiles[id]

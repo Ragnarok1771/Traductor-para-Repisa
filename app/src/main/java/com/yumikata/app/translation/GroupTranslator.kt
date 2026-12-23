@@ -3,20 +3,16 @@ package com.yumikata.app.translation
 import android.content.Context
 import android.util.Log
 import com.yumikata.app.Prefs
+import com.yumikata.app.filter.TextFilter
 import com.yumikata.app.R
 import com.yumikata.app.TranslationCache
 import com.yumikata.app.language.ChineseScriptVariant
-import com.yumikata.app.language.ShortTextTokenCounters
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
-import com.yumikata.app.language.isShortText
 import com.yumikata.app.model.TranslationLangContext
 import com.yumikata.app.net.NetworkConnectivity
 import com.yumikata.app.ocr.ReaderTranslations
 import com.yumikata.app.ui.DegradedMessages
-import com.yumikata.app.ui.DegradedWarningKind
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private const val TAG = "GroupTranslator"
 
@@ -27,8 +23,6 @@ data class GroupTranslation(
     val text: String,
     val note: String?,
     val backendDisplayName: String?,
-    /** 0.3.0: line was kept untouched by the context filter; no box is drawn. */
-    val keepOriginal: Boolean = false,
 )
 
 /**
@@ -65,7 +59,6 @@ data class GroupTranslation(
 class GroupTranslator(
     private val context: Context,
     private val cache: TranslationCache,
-    private val onDegraded: (DegradedWarningKind) -> Unit = {},
 ) {
 
     companion object {
@@ -156,8 +149,6 @@ class GroupTranslator(
                 preferredOnlineId =
                     TranslationBackendRegistry.preferredOnlineId(target.source, target.target),
                 llmContextEnabled = prefs.llmContextEnabled,
-                bergamotEnabled = prefs.bergamotEnabled,
-                shortTextRoutingEnabled = prefs.debugShortTextRouting,
             )
         )
     }
@@ -180,7 +171,12 @@ class GroupTranslator(
      *  Hits carry the producing backend's display name so cache-filled boxes
      *  stay attributable. */
     fun cachedTranslation(sourceText: String, sourceOverride: SourceLangId? = null): GroupTranslation? =
-        cachedTranslation(sourceText, snapshotTranslationTarget(sourceOverride))
+        withGlossary(sourceText, glossary()) { cachedTranslation(sourceText, snapshotTranslationTarget(sourceOverride)) }
+
+    private inline fun withGlossary(
+        text: String, glossary: List<TextFilter.Term>, translated: () -> GroupTranslation?,
+    ): GroupTranslation? = glossaryTranslation(text, glossary)
+        ?: translated()?.let { it.copy(text = TextFilter.applyGlossary(text, it.text, glossary)) }
 
     /** Shared by [cachedTranslation], [translationsAtOnce] and
      *  [readerTranslationsToTake]. */
@@ -242,63 +238,36 @@ class GroupTranslator(
         onProgress: (suspend (List<GroupTranslation?>) -> Unit)? = null,
     ): List<GroupTranslation> {
         val target = snapshotTranslationTarget(sourceOverride)
-        val prefs = Prefs(context)
-        if (prefs.textFilterEnabled && target.source != target.target) {
-            val decisions = groupTexts.map {
-                com.yumikata.app.filter.TextFilter.filter(
-                    it, target.sourceId.code, prefs.textGlossary, enabled = true,
-                )
-            }
-            if (decisions.any { it.action != com.yumikata.app.filter.TextFilter.Action.TRANSLATE }) {
-                val direct = arrayOfNulls<GroupTranslation>(groupTexts.size)
-                val indices = ArrayList<Int>(groupTexts.size)
-                decisions.forEachIndexed { i, d ->
-                    when (d.action) {
-                        com.yumikata.app.filter.TextFilter.Action.KEEP ->
-                            direct[i] = GroupTranslation(d.text, null, null, keepOriginal = true)
-                        com.yumikata.app.filter.TextFilter.Action.REPLACE ->
-                            direct[i] = GroupTranslation(d.text, null, null)
-                        com.yumikata.app.filter.TextFilter.Action.TRANSLATE -> indices.add(i)
-                    }
-                }
-                if (indices.isNotEmpty()) {
-                    val subset = indices.map { decisions[it].text }
-                    // Reader positions would not align with the subset; the
-                    // filtered path waits for the normal waterfall instead.
-                    val translated = translateGroupsSeparately(subset, sourceOverride, null, null)
-                    indices.forEachIndexed { k, originalIndex ->
-                        val r = translated.getOrNull(k)
-                        direct[originalIndex] = if (r == null) {
-                            GroupTranslation(decisions[originalIndex].text, null, null)
-                        } else {
-                            r.copy(
-                                text = com.yumikata.app.filter.TextFilter.applyGlossary(
-                                    decisions[originalIndex].text, r.text, prefs.textGlossary,
-                                ),
-                                keepOriginal = false,
-                            )
-                        }
-                    }
-                }
-                return direct.map { it ?: GroupTranslation("", null, null) }
-            }
-        }
-
-        // OCR-only bypass: when source and target language are the same,
-        // skip translation entirely — OCR output is the final result.
-        // This handles all paths: one-shot hold, live mode, and in-app panel.
-        // Clear degraded state too — bypass means we aren't going through a
-        // backend, so any stale "Offline"/"degraded" badge from a prior
-        // fallback should drop.
         if (target.source == target.target) {
-            onDegraded(DegradedWarningKind.None)
-            // Edge case: Chinese source → Chinese-Traditional target. The OCR
-            // text is the result, but a Simplified (ZH) source still needs
-            // s2t/s2tw/s2hk applied; an already-Traditional (ZH_HANT) source is
-            // a no-op (target.localize handles both via sourceIsTraditional).
             return groupTexts.map { GroupTranslation(target.localize(it), null, null) }
         }
+        // Lo que el glosario resuelve por completo no llega a ningún motor.
+        val glossary = glossary()
+        val direct = groupTexts.map { glossaryTranslation(it, glossary) }
+        val asked = groupTexts.filterIndexed { i, _ -> direct[i] == null }
+        if (asked.isEmpty()) return direct.filterNotNull()
+        val answers = translateAsked(asked, target, reader.takeIf { asked.size == groupTexts.size }, onProgress)
+            .mapIndexed { i, t -> t.copy(text = TextFilter.applyGlossary(asked[i], t.text, glossary)) }
+            .iterator()
+        return direct.map { it ?: answers.next() }
+    }
 
+    private fun glossary(): List<TextFilter.Term> = Prefs(context).run {
+        if (textFilterEnabled) TextFilter.parseGlossary(activeGlossary) else emptyList()
+    }
+
+    private fun glossaryTranslation(text: String, glossary: List<TextFilter.Term>): GroupTranslation? {
+        if (glossary.isEmpty()) return null
+        val decision = TextFilter.decide(text, glossary, TextFilter.Rules())
+        return if (decision.action == TextFilter.Action.REPLACE) GroupTranslation(decision.text, null, null) else null
+    }
+
+    private suspend fun translateAsked(
+        groupTexts: List<String>,
+        target: TranslationTarget,
+        reader: ReaderTranslations?,
+        onProgress: (suspend (List<GroupTranslation?>) -> Unit)?,
+    ): List<GroupTranslation> {
         val provided: Map<Int, String> = when {
             reader == null -> emptyMap()
             !reader.isFor(target.source, target.target) -> {
@@ -374,7 +343,8 @@ class GroupTranslator(
     ): List<GroupTranslation?> {
         val target = snapshotTranslationTarget(sourceOverride)
         if (target.source == target.target) return List(groupTexts.size) { null }
-        val cached = groupTexts.map { cachedTranslation(it, target) }
+        val glossary = glossary()
+        val cached = groupTexts.map { withGlossary(it, glossary) { cachedTranslation(it, target) } }
         if (reader == null || !reader.isFor(target.source, target.target)) return cached
         // The reader's text wins over a cache entry: it is the fresher one.
         return takeReaderTranslations(groupTexts, reader.ready, reader, target)
@@ -460,81 +430,7 @@ class GroupTranslator(
             // structured-cancellation guarantee (children of the
             // calling capture job) is preserved end-to-end.
             val texts = uncached.map { it.value.text }
-
-            // Short-text offline routing — OFF BY DEFAULT, debug-row gated
-            // (Prefs.debugShortTextRouting; device-pass verdict 2026-09-02:
-            // 2★ output too poor even on ordinary short phrases). When on:
-            // texts with ≤2 content words (menu items, HUD labels, one-word
-            // lines) go to the fast offline tier instead of spending online
-            // quota; everything else still travels as ONE online batch.
-            // Bypassed entirely when the backend that
-            // would serve is a context-carrying batching LLM — shorts then
-            // ride its batch so dialogue-choice one-worders keep the context
-            // ring (user decision; the cost is one LLM request on all-short
-            // pages). NOTE: translateOnce (deliberate re-translate / edit /
-            // select) stays online-only by design. Short results — including
-            // deliberately-routed ML Kit ones (user decision: cached, no
-            // degraded note) — enter the cache as first-class entries. The
-            // cache's routing identity folds in llmContextEnabled +
-            // bergamotEnabled (TranslationCache.routingIdentity), so flipping
-            // either toggle clears cached shorts and routing changes apply
-            // immediately; the residual pin (a pack/model INSTALL
-            // mid-session, identity unchanged) is accepted — bounded by the
-            // 500-entry LRU and process restart. The whole routing decision
-            // runs off-main: the bypass check and route resolve do filesystem
-            // probes (Bergamot's isUsable) and possibly a GMS round-trip
-            // (ML Kit model presence), and a first JA/ZH/TH classification
-            // pays lazy segmenter init (Sudachi mmap / HanLP models / Thai
-            // trie). Resolve happens only AFTER classification found shorts,
-            // so all-sentence pages pay nothing beyond the classifier. No
-            // cache access crosses the dispatcher — only the (route, shorts)
-            // pair comes back; null = today's single batch.
-            val routing: Pair<ShortTextOfflineRoute, List<Boolean>>? =
-                if (!Prefs(context).debugShortTextRouting) null
-                else withContext(Dispatchers.Default) {
-                    val llmBypass = shouldBypassForLlm(
-                        TranslationBackendRegistry.preferredBackend(target.source, target.target),
-                        Prefs(context).llmContextEnabled,
-                    )
-                    if (llmBypass) return@withContext null
-                    val profile = SourceLanguageProfiles[target.sourceId]
-                    val counter = ShortTextTokenCounters.forLanguage(context, target.sourceId)
-                    val shorts = texts.map { isShortText(it, profile, counter) }
-                    if (shorts.none { it }) return@withContext null
-                    ShortTextOfflineRoute.resolve(target.source, target.target)
-                        ?.let { it to shorts }
-                }
-
-            val dispatch = if (routing == null) {
-                translateBatch(texts, target).let { PartitionedResult(it, it) }
-            } else {
-                val (route, shorts) = routing
-                dispatchPartitioned(
-                    texts, shorts,
-                    offline = { t ->
-                        withContext(Dispatchers.Default) {
-                            route.translateOrNull(t, target.source, target.target)
-                        }?.let {
-                            TranslateOutcome(it, null, DegradedWarningKind.None, null, route.displayName)
-                        }
-                    },
-                    online = { batch -> translateBatch(batch, target) },
-                )
-            }
-            val outcomes = dispatch.all
-
-            // Set the icon/menu state ONCE from the worst outcome the ONLINE
-            // waterfall produced. Each child's `translate` no longer touches
-            // the global state, so a clean group that happens to finish after
-            // a displaced sibling can't clear the warning. Deliberately-offline
-            // short results are excluded: their kind is None by construction,
-            // and letting an all-short page aggregate to None would CLEAR the
-            // "Offline" badge while the online tier is still cooling down
-            // (flapping between all-short and mixed pages). When no online
-            // call ran at all (fully-cached batch, or an all-short page), the
-            // state is left untouched — the same rule the fully-cached early
-            // return has always followed.
-            dispatch.fromOnline.maxByOrNull { it.kind.severity() }?.let { onDegraded(it.kind) }
+            val outcomes = translateBatch(texts, target)
 
             // Re-reconcile AFTER translate too. A backend may have entered
             // or left a cooldown DURING translateBatch, so preferredOnlineId
@@ -614,7 +510,6 @@ class GroupTranslator(
         screenText: String?,
     ): GroupTranslation {
         val outcome = translate(text, target, screenText)
-        onDegraded(outcome.kind)
         return GroupTranslation(target.localize(outcome.text), outcome.note, outcome.backendDisplayName)
     }
 
@@ -671,20 +566,6 @@ class GroupTranslator(
         }
     }
 
-    /**
-     * Active cooldown for the floating-icon pill while the degradation
-     * kind is [DegradedWarningKind.Offline]: the soonest-ending cooldown
-     * (with its typed cause) among backends usable for the CURRENT
-     * language pair, or null when the degradation isn't cooldown-driven
-     * (genuinely offline, or a fresh failure nothing has cooled down
-     * yet). Null with no network — same ordering rule as the note.
-     */
-    fun currentDegradedCooldown(): ActiveCooldown? {
-        if (!NetworkConnectivity.isAvailable(context)) return null
-        val target = snapshotTranslationTarget()
-        return TranslationBackendRegistry.earliestCooldownEnd(target.source, target.target)
-    }
-
     /** Internal translation outcome. Carries the user-visible (text, note)
      *  pair plus the [WaterfallResult.displacedLlmId] cache-skip signal and
      *  the per-call [kind] used to aggregate degradation state across the
@@ -695,18 +576,9 @@ class GroupTranslator(
     private data class TranslateOutcome(
         val text: String,
         val note: String?,
-        val kind: DegradedWarningKind,
         val displacedLlmId: BackendId?,
         val backendDisplayName: String?,
     )
-
-    /** Order DegradedWarningKind by severity so a batch's worst outcome
-     *  drives the icon/menu state, regardless of completion order. */
-    private fun DegradedWarningKind.severity(): Int = when (this) {
-        DegradedWarningKind.None -> 0
-        DegradedWarningKind.Offline -> 1
-        DegradedWarningKind.LowMemory -> 2
-    }
 
     /**
      * Run the translation waterfall and synthesise an inline note when
@@ -739,7 +611,7 @@ class GroupTranslator(
         // bypass in translateGroupsSeparately is a redundant early-return
         // for the group/cache path.
         if (target.source == target.target) {
-            return TranslateOutcome(text, null, DegradedWarningKind.None, null, null)
+            return TranslateOutcome(text, null, null, null)
         }
 
         reconcileCache(target)
@@ -774,7 +646,7 @@ class GroupTranslator(
         target: TranslationTarget,
     ): List<TranslateOutcome> {
         if (target.source == target.target) {
-            return texts.map { TranslateOutcome(it, null, DegradedWarningKind.None, null, null) }
+            return texts.map { TranslateOutcome(it, null, null, null) }
         }
         reconcileCache(target)
         val results = TranslationBackendRegistry.translateBatch(texts, target.source, target.target)
@@ -789,42 +661,17 @@ class GroupTranslator(
         source: String,
         target: String,
     ): TranslateOutcome {
-        // Per-group kind. Displacement that bottomed out at ML Kit is the
-        // LowMemory kind; ML Kit chosen for network/service reasons is
-        // Offline. Displacement that stayed in the offline tier (Qwen
-        // picked up after TG) is None — the result is high-quality offline
-        // output, so we don't visually flag it; the Settings row's
-        // live availMem check carries that signal on its own.
-        //
-        // We do NOT call onDegraded here — that would let one group's
-        // outcome clobber a sibling group's worse outcome in a batched
-        // translation. Aggregation happens once per batch in
-        // [translateGroupsSeparately] / per call in [translateOnce].
-        val kind = when {
-            !this.isDegraded -> DegradedWarningKind.None
-            this.displacedLlmId != null -> DegradedWarningKind.LowMemory
-            else -> DegradedWarningKind.Offline
+        // Un motor local que cedió por falta de memoria lo dice; si no, explica
+        // por qué falló el servicio en línea. Sin red, eso va primero.
+        val note = when {
+            !isDegraded -> null
+            displacedLlmId != null -> context.getString(R.string.note_low_memory_fallback)
+            !NetworkConnectivity.isAvailable(context) -> context.getString(R.string.note_mlkit_no_internet)
+            else -> DegradedMessages.onlineFailureNote(
+                context,
+                TranslationBackendRegistry.earliestCooldownEnd(source, target),
+            )
         }
-        // The inline note adds more detail than the icon needs — when the
-        // cause is "Offline", distinguish network-not-present from the
-        // active-cooldown wordings (transient / quota / account, selected
-        // by the typed CooldownCause inside DegradedMessages) and the
-        // generic service-unavailable. The floating icon's pill makes the
-        // same cooldown query at render time via [currentDegradedCooldown].
-        // Network is checked FIRST: with no internet, a cooldown still
-        // ticking on some backend is not what the user needs to fix.
-        val note = when (kind) {
-            DegradedWarningKind.None -> null
-            DegradedWarningKind.LowMemory ->
-                context.getString(R.string.note_low_memory_fallback)
-            DegradedWarningKind.Offline ->
-                if (!NetworkConnectivity.isAvailable(context))
-                    context.getString(R.string.note_mlkit_no_internet)
-                else DegradedMessages.onlineFailureNote(
-                    context,
-                    TranslationBackendRegistry.earliestCooldownEnd(source, target),
-                )
-        }
-        return TranslateOutcome(this.text, note, kind, this.displacedLlmId, this.backend.displayName)
+        return TranslateOutcome(this.text, note, this.displacedLlmId, this.backend.displayName)
     }
 }

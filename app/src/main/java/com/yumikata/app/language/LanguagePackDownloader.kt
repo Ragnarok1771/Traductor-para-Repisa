@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 /**
- * Progress phases emitted by [LanguagePackStore.install].
+ * Progress phases emitted by [LanguagePackDownloader].
  *
  * [Downloading] is emitted continuously as bytes arrive. [Verifying] and
  * [Extracting] are emitted once each, when the post-download validation and
@@ -26,18 +26,6 @@ sealed interface DownloadProgress {
     data class Downloading(val bytesReceived: Long, val totalBytes: Long) : DownloadProgress
     data object Verifying : DownloadProgress
     data object Extracting : DownloadProgress
-}
-
-/**
- * Terminal result from [LanguagePackStore.install]. [Failed.reason] is a
- * human-readable string suitable for logging and UI display; [Failed.cause]
- * is the underlying exception if any (null for logic failures like a SHA
- * mismatch).
- */
-sealed interface InstallResult {
-    data object Success : InstallResult
-    data object Cancelled : InstallResult
-    data class Failed(val reason: String, val cause: Throwable? = null) : InstallResult
 }
 
 /**

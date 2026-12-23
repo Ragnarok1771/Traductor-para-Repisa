@@ -69,13 +69,4 @@ object LanguageDetector {
             Result(best.languageTag, best.confidence, true)
         }
     }
-
-    /** Combine a per-block result with the recent context: a short block that
-     *  disagrees with a confident previous context is treated as ambiguous. */
-    fun resolve(block: Result, recentCode: String?): String? {
-        if (block.indeterminate) return recentCode
-        val code = block.code ?: return recentCode
-        if (recentCode != null && recentCode != code && block.confidence < 0.75f) return recentCode
-        return code
-    }
 }

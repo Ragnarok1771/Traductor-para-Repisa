@@ -92,7 +92,7 @@ internal object MinTextLayout {
         for (i in boxes.indices) {
             val box = boxes[i]
             val mode = modes[i]
-            if (box.isFurigana || box.angleDeg != 0f || mode == RenderMode.SOURCE_ANGLE) continue
+            if (box.angleDeg != 0f || mode == RenderMode.SOURCE_ANGLE) continue
             if (box.translatedText.isEmpty()) continue
 
             val r = RectF(rects[i])

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
-import com.yumikata.app.BuildConfig
 import com.yumikata.app.Prefs
 import com.yumikata.app.PtJson
 import kotlinx.serialization.encodeToString
@@ -179,11 +178,8 @@ object OnlineServiceStore {
      *  [LEGACY_SLOTS]); everything else gets a namespaced slot. */
     fun keySlot(id: String): String = LEGACY_SLOTS[id] ?: "svc_api_key_$id"
 
-    /** Only the migrated DeepL instance keeps the personal-build baked
-     *  key as its absent-slot bootstrap — same semantics as the legacy
-     *  [Prefs.deeplApiKey] getter. */
     fun readKey(id: String): String =
-        prefs.readInstanceSecret(keySlot(id), if (id == "deepl") BuildConfig.DEEPL_API_KEY else "")
+        prefs.readInstanceSecret(keySlot(id))
 
     fun writeKey(id: String, value: String) = prefs.writeInstanceSecret(keySlot(id), value)
 

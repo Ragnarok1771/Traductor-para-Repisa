@@ -3,17 +3,12 @@ import com.android.build.api.variant.BuiltArtifactsLoader
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Properties
 import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
 }
-
-val localProps = Properties()
-val localPropsFile = rootProject.file("local.properties")
-if (localPropsFile.exists()) localPropsFile.inputStream().use { localProps.load(it) }
 
 android {
     namespace = "com.yumikata.app"
@@ -33,16 +28,6 @@ android {
             // El objetivo es ARM64 (AYN Thor). x86_64 solo sirve para el emulador.
             abiFilters += listOf("arm64-v8a")
             if (project.hasProperty("emulador")) abiFilters += "x86_64"
-        }
-
-        buildConfigField("String", "DEEPL_API_KEY",
-            "\"${localProps.getProperty("deepl.api.key", "")}\"")
-
-    }
-
-    signingConfigs {
-        getByName("debug") {
-            // Uses default debug keystore at ~/.android/debug.keystore
         }
     }
 
@@ -71,24 +56,10 @@ android {
     }
 
     buildFeatures {
-        viewBinding = true
         buildConfig = true
     }
 
-    androidResources {
-        // Generate res/xml/localeConfig from the values-* folders and wire
-        // android:localeConfig into the merged manifest, so the app appears
-        // under Settings -> System -> Languages -> App Languages on Android 13+.
-        // The unqualified values/ resources are English; declared in
-        // res/resources.properties (unqualifiedResLocale).
-        generateLocaleConfig = true
-    }
-
     packaging {
-        // MNN ships standard .so libs that work fine with modern (mmap-loaded)
-        // packaging. The legacy-packaging flag that lived here for `:llama`'s
-        // GGML_BACKEND_DL=ON dlopen pattern is no longer needed after the
-        // :llama strip.
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/LICENSE.md"

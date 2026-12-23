@@ -214,6 +214,8 @@ internal class VerticalTextView(context: Context) : View(context) {
         typeface = Typeface.DEFAULT_BOLD
     }
 
+    var typeface: Typeface by paint::typeface
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (cells.isEmpty() || width <= 0 || height <= 0) return

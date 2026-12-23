@@ -29,9 +29,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.overlay.OverlayHost
 import com.yumikata.app.overlay.OverlayPlacement
-import com.yumikata.app.ui.DimController
 import com.yumikata.app.ui.OverlayAlert
-import com.yumikata.app.ui.OcrDebugOverlayView
 import com.yumikata.app.ui.RegionDragView
 import com.yumikata.app.ui.TranslationOverlayView
 import com.yumikata.app.overlay.OwnWindows
@@ -59,10 +57,7 @@ import kotlinx.coroutines.launch
  */
 class PlayTranslateAccessibilityService : AccessibilityService() {
 
-    private var debugOverlayView: OcrDebugOverlayView? = null
-    private val debugOcrManager get() = OcrManager.instance
-    private val debugHandler = Handler(Looper.getMainLooper())
-    private var debugRunning = false
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** Centralized screenshot manager — all takeScreenshot calls go through here. */
@@ -157,7 +152,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
     /** Ejecuta un atajo de pulsación en el hilo principal. */
     private fun fireTapOnMain(assignment: HotkeyAssignment) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            debugHandler.post { fireTapOnMain(assignment) }
+            mainHandler.post { fireTapOnMain(assignment) }
             return
         }
         if (!isUserReachable()) return
@@ -173,7 +168,6 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         Log.w(TAG, "onUnbind: tearing down overlays and cancelling scope", Throwable("onUnbind callsite"))
         try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
         stopInputMonitoring()
-        stopDebugOcrLoop()
         overlayUiController.destroy()
         overlayHost.removeAll()
         screenshotManager?.destroy()
@@ -230,129 +224,6 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
     /** Restore overlays blanked by [prepareForCleanCapture]. */
     fun restoreAfterCapture(state: OverlayHost.OverlayState) =
         overlayHost.restoreAfterCapture(state)
-
-    // ── Self-contained OCR debug overlay ─────────────────────────────────
-
-    private val DEBUG_INTERVAL_MS = 2000L
-
-    /**
-     * Starts a self-contained loop: capture → OCR → draw bounding boxes.
-     * Completely independent of the translation pipeline.
-     */
-    fun startDebugOcrLoop() {
-        if (debugRunning) return
-        debugRunning = true
-        scheduleDebugCapture()
-    }
-
-    fun stopDebugOcrLoop() {
-        debugRunning = false
-        debugHandler.removeCallbacksAndMessages(null)
-        hideDebugOverlay()
-    }
-
-    private fun scheduleDebugCapture() {
-        if (!debugRunning) return
-        debugHandler.postDelayed({ runDebugCapture() }, DEBUG_INTERVAL_MS)
-    }
-
-    private fun runDebugCapture() {
-        if (!debugRunning) return
-        val prefs = Prefs(this)
-        val displayId = prefs.captureDisplayIds.firstOrNull()
-            ?: android.view.Display.DEFAULT_DISPLAY
-        val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-        val display = dm.getDisplay(displayId) ?: run { scheduleDebugCapture(); return }
-
-        serviceScope.launch {
-            val raw = screenshotManager?.requestClean(displayId)?.bitmap
-            if (raw == null || !debugRunning) {
-                raw?.recycle()
-                scheduleDebugCapture()
-                return@launch
-            }
-            val screenshotW = raw.width
-            val screenshotH = raw.height
-
-            // Mirror the production OCR pipeline so the debug overlay shows
-            // what runOcrPipeline would see — same active region, same
-            // status-bar clamp, same floating-icon blackout. Falls back to
-            // a full-screen unclamped crop if the capture service isn't bound.
-            val captureSvc = CaptureService.instance
-            val region = captureSvc?.activeRegionForDisplay(displayId)
-                ?: RegionEntry("", 0f, 1f, 0f, 1f)
-            // Sanctioned manual crop: this debug path OCRs ACCESSIBILITY
-            // frames only, which always contain the status bar.
-            val statusBarHeight = captureSvc?.getStatusBarHeightForDisplay(displayId) ?: 0
-            val crop = OverlayToolkit.computeOcrCrop(raw.width, raw.height, region, statusBarHeight)
-            val needsCrop = crop.top > 0 || crop.left > 0 ||
-                crop.bottom < raw.height || crop.right < raw.width
-            val cropped = if (needsCrop) Bitmap.createBitmap(
-                raw, crop.left, crop.top,
-                (crop.right - crop.left).coerceAtLeast(1),
-                (crop.bottom - crop.top).coerceAtLeast(1),
-            ) else raw
-
-            val ocr = debugOcrManager
-            val result = try {
-                kotlinx.coroutines.withContext(Dispatchers.Default) {
-                    // No pre-OCR icon blackout: this frame is a CLEAN capture
-                    // (requestClean above blanks our windows pre-grab), so
-                    // the floating icon is structurally absent — filling its
-                    // rect would hide real content from the debug overlay.
-                    ocr.recognise(
-                        cropped,
-                        prefs.sourceLangId,
-                        collectDebugBoxes = true,
-                        screenshotWidth = raw.width,
-                    )
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Debug OCR failed: ${e.message}")
-                null
-            } finally {
-                if (cropped !== raw && !cropped.isRecycled) cropped.recycle()
-                raw.recycle()
-            }
-
-            val boxes = result?.debugBoxes
-            if (boxes != null && debugRunning) {
-                showDebugOverlay(display, boxes, crop.left, crop.top, screenshotW, screenshotH)
-            } else {
-                hideDebugOverlay()
-            }
-            scheduleDebugCapture()
-        }
-    }
-
-    private fun showDebugOverlay(
-        display: Display,
-        boxes: OcrManager.OcrDebugBoxes,
-        cropLeft: Int, cropTop: Int,
-        screenshotW: Int, screenshotH: Int
-    ) {
-        hideDebugOverlay()
-        val wm = OwnWindows.manager(createDisplayContext(display)) ?: return
-        val view = OcrDebugOverlayView(this).apply {
-            setBoxes(boxes, cropLeft, cropTop, screenshotW, screenshotH)
-        }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        )
-        addOverlayWindow(view, wm, params, display.displayId, OverlayPlacement.CaptureSpace)
-        debugOverlayView = view
-    }
-
-    fun hideDebugOverlay() {
-        debugOverlayView?.let { removeOverlayWindow(it) }
-        debugOverlayView = null
-    }
 
     // ── Input monitoring for live mode ──────────────────────────────────
 
@@ -432,7 +303,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
             heldKeyCodes.clear()
             heldGameKeys.clear()
             touchActive = false
-            debugHandler.removeCallbacks(touchTimeoutRunnable)
+            mainHandler.removeCallbacks(touchTimeoutRunnable)
         }
     }
 
@@ -442,7 +313,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         heldKeyCodes.clear()
         heldGameKeys.clear()
         touchActive = false
-        debugHandler.removeCallbacks(touchTimeoutRunnable)
+        mainHandler.removeCallbacks(touchTimeoutRunnable)
         overlayHost.removeAllTouchSentinels()
     }
 
@@ -460,8 +331,8 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
             // Track which display the user touched so hotkey routing lands on
             // the right place (P5).
             CaptureService.instance?.lastInteractedDisplayId = displayId
-            debugHandler.removeCallbacks(touchTimeoutRunnable)
-            debugHandler.postDelayed(touchTimeoutRunnable, TOUCH_HOLD_TIMEOUT_MS)
+            mainHandler.removeCallbacks(touchTimeoutRunnable)
+            mainHandler.postDelayed(touchTimeoutRunnable, TOUCH_HOLD_TIMEOUT_MS)
             // Display-bound dispatch — only the touched display's overlay is
             // invalidated; other displays keep their own scene detection.
             // Gated by "Touches refresh translation": when off, a screen touch
@@ -572,7 +443,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
             is HotkeyAction.NoChange -> Unit
 
             is HotkeyAction.ActivateNow -> {
-                debugHandler.removeCallbacks(pendingActivationRunnable)
+                mainHandler.removeCallbacks(pendingActivationRunnable)
                 pendingActivationAssignment = null
                 // Latch as "active" (so a key-up releases it) only while the keys
                 // are still held. A tap fired on quick-release of a shadowed combo
@@ -585,9 +456,9 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
             }
 
             is HotkeyAction.DeferActivation -> {
-                debugHandler.removeCallbacks(pendingActivationRunnable)
+                mainHandler.removeCallbacks(pendingActivationRunnable)
                 pendingActivationAssignment = action.assignment
-                debugHandler.postDelayed(pendingActivationRunnable, HOTKEY_COMBO_WINDOW_MS)
+                mainHandler.postDelayed(pendingActivationRunnable, HOTKEY_COMBO_WINDOW_MS)
             }
 
             HotkeyAction.Release -> {
@@ -597,7 +468,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
             }
 
             HotkeyAction.ClearPending -> {
-                debugHandler.removeCallbacks(pendingActivationRunnable)
+                mainHandler.removeCallbacks(pendingActivationRunnable)
                 val cleared = pendingActivationAssignment
                 pendingActivationAssignment = null
             }

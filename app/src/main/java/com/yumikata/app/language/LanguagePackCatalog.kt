@@ -24,6 +24,13 @@ data class LanguagePackCatalog(
  * [sha256] are null for bundled packs (the APK itself guarantees integrity).
  */
 @Serializable
+data class ManifestLicense(
+    val component: String,
+    val license: String,
+    val attribution: String,
+)
+
+@Serializable
 data class CatalogEntry(
     val display: String,
     val script: String,
@@ -198,13 +205,6 @@ object LanguagePackCatalogLoader {
             Log.d(TAG, "Loaded catalog v${parsed.catalogVersion}, ${parsed.packs.size} pack(s)")
             parsed
         }
-    }
-
-    fun entryFor(ctx: Context, id: SourceLangId): CatalogEntry? = try {
-        load(ctx).packs[id.packId.code]
-    } catch (e: Exception) {
-        Log.w(TAG, "Catalog unavailable: ${e.message}")
-        null
     }
 
     /** Look up a catalog entry by its raw key (e.g. "target-fr"). */

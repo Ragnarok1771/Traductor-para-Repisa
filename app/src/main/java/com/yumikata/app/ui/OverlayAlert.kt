@@ -58,7 +58,6 @@ class OverlayAlert private constructor(
     /** Where the footer begins in [items] ([Builder.beginFooter]); their
      *  count when there is none. */
     private val footerStart: Int,
-    private val showAppIcon: Boolean,
     private val onCancel: ((DismissReason) -> Unit)?,
 ) {
     private val context: Context = overlayThemedContext(rawContext)
@@ -95,7 +94,6 @@ class OverlayAlert private constructor(
         private val items = mutableListOf<Item>()
         /** Set by [beginFooter]: the index in [items] its buttons start at. */
         private var footerStart: Int? = null
-        private var showAppIcon = false
         /** Set by [addCancelButton]. Invoked on cancel-button tap, scrim
          *  tap, back-press, AND host-activity pause — all paths receive a
          *  [DismissReason] so callers with side effects can branch on USER. */
@@ -126,12 +124,6 @@ class OverlayAlert private constructor(
 
         fun setTitle(title: String) = apply { this.title = title }
         fun setMessage(message: String) = apply { this.message = message }
-
-        /** Shows the circular app-icon header above the title. Off by
-         *  default — on the app's utility popups the brand mark is just
-         *  noise, so callers opt in only where it belongs (currently only
-         *  the floating-icon Turn Off / Hide confirmation). */
-        fun showIcon() = apply { this.showAppIcon = true }
 
         /** [iconWithLabel] stands the icon beside the label, the two centred
          *  as one ([ButtonConfig.iconWithLabel]): for a button that is the
@@ -227,7 +219,7 @@ class OverlayAlert private constructor(
                 "OverlayAlert.showAsOverlay() requires the " +
                     "(context, overlayHost, wm, displayId) constructor"
             )
-            val alert = OverlayAlert(context, title, message, items, footerStart ?: items.size, showAppIcon, onCancel)
+            val alert = OverlayAlert(context, title, message, items, footerStart ?: items.size, onCancel)
             // wm is non-null whenever overlayHost is — both are set together
             // by the overlay-window constructor.
             alert.showAsOverlay(host, wm!!, displayId)
@@ -247,7 +239,7 @@ class OverlayAlert private constructor(
          *  app dismisses the alert instead of leaving it hidden behind the
          *  new top window. Back-press dismisses the same way. */
         fun show(): OverlayAlert {
-            val alert = OverlayAlert(context, title, message, items, footerStart ?: items.size, showAppIcon, onCancel)
+            val alert = OverlayAlert(context, title, message, items, footerStart ?: items.size, onCancel)
             PlayTranslateApplication.runWithForegroundActivity { activity ->
                 if (alert.dismissed || activity.isFinishing || activity.isDestroyed) return@runWithForegroundActivity
                 alert.attachToForeground(activity)
@@ -261,7 +253,7 @@ class OverlayAlert private constructor(
          *  must pin the alert to a specific [dialog] not reachable from the
          *  foreground activity's fragment tree. */
         fun showInDialog(dialog: Dialog): OverlayAlert {
-            val alert = OverlayAlert(context, title, message, items, footerStart ?: items.size, showAppIcon, onCancel)
+            val alert = OverlayAlert(context, title, message, items, footerStart ?: items.size, onCancel)
             alert.showInDialog(dialog)
             return alert
         }
@@ -274,7 +266,7 @@ class OverlayAlert private constructor(
          *  while the alert is up (workspace dismissal), the cancel handler
          *  fires with [DismissReason.LIFECYCLE_PAUSE]. */
         fun showInParent(parent: ViewGroup): OverlayAlert {
-            val alert = OverlayAlert(context, title, message, items, footerStart ?: items.size, showAppIcon, onCancel)
+            val alert = OverlayAlert(context, title, message, items, footerStart ?: items.size, onCancel)
             alert.showInParent(parent)
             return alert
         }
@@ -561,21 +553,9 @@ class OverlayAlert private constructor(
         return card
     }
 
-    /** The icon (when asked for), the title and the message, into [body]. */
+    /** The title and the message, into [body]. */
     private fun addHeader(body: LinearLayout) {
         val dp = context.resources.displayMetrics.density
-        // App icon in a circle ([appIconCircle]). Shown only when the caller
-        // opted in via Builder.showIcon() — off by default because the app's
-        // utility popups don't need the brand mark.
-        if (showAppIcon) {
-            val circleSize = (56 * dp).toInt()
-            body.addView(appIconCircle(context, circleSize).apply {
-                layoutParams = LinearLayout.LayoutParams(circleSize, circleSize).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = (16 * dp).toInt()
-                }
-            })
-        }
 
         // Title
         body.addView(TextView(context).apply {

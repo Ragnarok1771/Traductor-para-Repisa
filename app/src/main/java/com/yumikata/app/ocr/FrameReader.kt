@@ -4,7 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import com.yumikata.app.OcrManager
-import com.yumikata.app.OcrTokenScope
+import com.yumikata.app.Prefs
+import com.yumikata.app.filter.OcrFilter
 import com.yumikata.app.TranslationCache
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
@@ -261,38 +262,10 @@ data class ReadRequest(
     val screenshotWidth: Int,
     val targetLang: String,
     val frameId: String,
-    val scope: OcrTokenScope = OcrTokenScope.GLOBAL,
     val regionPreFilter: RegionPreFilter? = null,
     val documentLayoutBias: Boolean = false,
     val beforeDeviceOcr: (suspend () -> Unit)? = null,
-) {
-    companion object {
-        /** The request of a consumer that wants the frame's text and no
-         *  translation (the drag lookup's [readLines], the furigana tier,
-         *  the camera's furigana acquire): the source's own translationCode
-         *  as the target, the same-language pair, for which a translating
-         *  reader asks its service for none
-         *  ([com.yumikata.app.cloud.PtCloudFrameReader] sends `target`
-         *  equal to `source`, and the server skips translation). The
-         *  engine's facts default as in the constructor. */
-        fun sameLanguage(
-            sourceLangId: SourceLangId,
-            screenshotWidth: Int,
-            frameId: String,
-            scope: OcrTokenScope = OcrTokenScope.GLOBAL,
-            regionPreFilter: RegionPreFilter? = null,
-            documentLayoutBias: Boolean = false,
-        ) = ReadRequest(
-            sourceLangId,
-            screenshotWidth = screenshotWidth,
-            targetLang = SourceLanguageProfiles[sourceLangId].translationCode,
-            frameId = frameId,
-            scope = scope,
-            regionPreFilter = regionPreFilter,
-            documentLayoutBias = documentLayoutBias,
-        )
-    }
-}
+)
 
 /**
  * The seam between a capture and whatever reads its pixels: the on-device OCR
@@ -321,31 +294,6 @@ interface FrameReader {
 }
 
 /**
- * The lines this reader finds in [bitmap] ([OcrManager.OcrResult.lines]), for
- * a consumer that looks words up in the frame and translates nothing
- * (drag-to-lookup); null = no text found. [frameId] is the request's
- * [ReadRequest.frameId].
- *
- * The request is the same-language pair ([ReadRequest.sameLanguage]), for
- * which a translating reader asks its service for no translation, so a
- * lookup never pays for one. Its screenshotWidth is
- * 0, no menu split, as a lookup has always read on the device. The reader's
- * translations, if it hands any over, are cancelled, since nothing awaits
- * them (the seam's rule: whoever drops a reading without awaiting its
- * translations cancels them).
- *
- * Like [FrameReader.read], call it directly in the job meant to own the
- * reader's work, never inside a scoped builder (`withContext`,
- * `coroutineScope`, `withTimeout`): that work is a child of the calling job,
- * and a scope waits for its children.
- */
-suspend fun FrameReader.readLines(bitmap: Bitmap, sourceLangId: SourceLangId, frameId: String): List<OcrManager.OcrLine>? {
-    val reading = read(bitmap, ReadRequest.sameLanguage(sourceLangId, screenshotWidth = 0, frameId = frameId))
-    reading.translations?.cancel()
-    return reading.ocr?.lines()?.ifEmpty { null }
-}
-
-/**
  * The on-device reader: [OcrManager.recognise] with the engine selected for the
  * request's language. It only reads; translation is the caller's waterfall.
  *
@@ -371,13 +319,12 @@ class DeviceFrameReader(
             val ocr = ocrManager.recognise(
                 bitmap, request.sourceLangId, screenshotWidth = request.screenshotWidth,
                 regionPreFilter = request.regionPreFilter,
-                scope = request.scope,
                 documentLayoutBias = request.documentLayoutBias,
-            )
+            )?.let { OcrFilter.apply(it, Prefs(context)) }
             // Text found: the engine that produced it (null for the empty engine, which
             // keeps today's null provenance). Nothing found: the engine that looked.
             val attribution = if (ocr != null) attributionOf(ocr, context)
-                else noTextAttribution(context, request.sourceLangId, request.scope)
+                else noTextAttribution(context, request.sourceLangId)
             FrameReading(ocr, attribution, translations = null)
         }
     }
@@ -408,44 +355,9 @@ class DeviceFrameReader(
         fun noTextAttribution(
             ctx: Context,
             srcId: SourceLangId,
-            scope: OcrTokenScope = OcrTokenScope.GLOBAL,
         ): ReaderAttribution? {
-            val backend = OcrModelManager.selectedBackend(ctx, srcId, scope) ?: return null
+            val backend = OcrModelManager.selectedBackend(ctx, srcId) ?: return null
             return ReaderAttribution(backend.ocrLabel(ctx), backend.selectionToken)
-        }
-    }
-}
-
-/**
- * Reads with [primary] and, when it cannot read at all (an [IOException]), with
- * [fallback]. Cancellation is never a failure: it propagates, and a primary that
- * failed while the caller was being cancelled does not start the fallback. Any
- * other exception is a bug in the primary and propagates too.
- *
- * The fallback's reading is returned marked as one
- * ([FrameReading.fromFallback]). Why the primary could not
- * read is not carried on it: a cloud read's failure has already recorded its
- * cooldown and reported its attempt
- * ([com.yumikata.app.cloud.PtCloudClient.postFrame]), which is how the
- * router and the error pill learn of it; a cloud read refused before its
- * upload ([com.yumikata.app.cloud.PtCloudRefusedException], the router's
- * question asked again after the encode) has nothing to record.
- */
-class FallbackFrameReader(
-    private val primary: FrameReader,
-    private val fallback: FrameReader,
-) : FrameReader {
-
-    override suspend fun read(bitmap: Bitmap, request: ReadRequest): FrameReading = try {
-        primary.read(bitmap, request)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: IOException) {
-        currentCoroutineContext().ensureActive()
-        // Class name only: an exception message can carry a URL.
-        Log.i(TAG, "primary reader unavailable (${e.javaClass.simpleName}); reading on device")
-        fallback.read(bitmap, request).let {
-            FrameReading(it.ocr, it.attribution, it.translations, fromFallback = true)
         }
     }
 }

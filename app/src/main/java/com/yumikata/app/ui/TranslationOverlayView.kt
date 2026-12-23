@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
@@ -17,7 +18,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
-import androidx.core.view.doOnLayout
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.isEmpty
 import androidx.core.view.isVisible
 import androidx.core.widget.TextViewCompat
@@ -172,18 +173,16 @@ class TranslationOverlayView(
     /** The autosize floor. It IS the minimum text size's default, so the
      *  setting's resting value means "overlays as they always were". */
     private val minTextSizeSp = Prefs.OVERLAY_MIN_TEXT_SP_DEFAULT
-    private val maxTextSizeSp = 200
+    private val maxTextSizeSp get() = renderConfig.maxTextSp
     /** Capped autosize ceiling (sp) for GROW boxes — keeps the translation a small, centred
      *  block in the tall on-source background instead of ballooning to fill the column height. */
     private val growMaxTextSizeSp = 18
     /** Small inset so text doesn't touch the edges of the background. */
-    private val textMargin = (3f * dp).toInt()
-    /** Measures a reading the way this view draws it; see [FuriganaMetrics]. */
-    private val furiganaMeasure by lazy { FuriganaMetrics.measuringPaint(dp) }
+    private val textMargin get() = (renderConfig.marginDp * dp).toInt()
     /** Bold paint at the legibility floor, used to measure each vertical box's minimum legible
      *  horizontal width (reused across boxes; see [computeMinWidthPx]). */
     private val minWidthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = renderConfig.typeface
         textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP, VerticalTextLayout.MIN_WIDTH_SP, context.resources.displayMetrics
         )
@@ -195,7 +194,7 @@ class TranslationOverlayView(
      *  one place: pass 4's measurer builds its template through here too, so
      *  what the layout certifies is what the child's autosize lays out. */
     private fun configureTranslationText(tv: android.widget.TextView) {
-        tv.typeface = Typeface.DEFAULT_BOLD
+        tv.typeface = renderConfig.typeface
         tv.setPadding(textMargin, textMargin, textMargin, textMargin)
     }
 
@@ -211,13 +210,12 @@ class TranslationOverlayView(
      *  children, so what it certifies is what their autosize lays out. Built
      *  once, under the configuration (locale, bold text) current then, and
      *  kept for the view's life: its memo is what makes a live rebuild cheap. */
-    private val minTextMeasurer: OverlayTextMeasurer by lazy {
-        OverlayTextMeasurer(
+    private var minTextMeasurer = newMeasurer()
+    private fun newMeasurer() = OverlayTextMeasurer(
             OutlinedTextView(context).also(::configureTranslationText),
             stackPadPx = 3f * dp,
             multiColumnStacks = renderConfig.verticalTextTarget,
         )
-    }
 
     /** Pass 4's inputs for this view, or null at the default minimum (the
      *  layout then stays exactly the historical one). Sizes are the px a
@@ -267,6 +265,8 @@ class TranslationOverlayView(
     fun updateRenderConfig(config: OverlayRenderConfig) {
         if (config == renderConfig) return
         renderConfig = config
+        minWidthPaint.typeface = config.typeface
+        minTextMeasurer = newMeasurer()
         if (width > 0 && height > 0) rebuildChildren()
     }
 
@@ -438,265 +438,181 @@ class TranslationOverlayView(
         val scaleY = height.toFloat() / screenshotH
 
         measured.zip(resolved).forEach { (box, resolvedBox) ->
-            val rect = resolvedBox.rect
             val mode = resolvedBox.mode
-            if (box.isFurigana) {
-                if (box.angleDeg != 0f) {
-                    // Slanted ruby: screen-scaled oriented dims, rotated
-                    // about the center like SOURCE_ANGLE — bounds are the
-                    // band's exact AABB, so the center pin lands the band on
-                    // its baseline offset. The view wraps its text's height,
-                    // at least the band's, with its bottom on the band's
-                    // bottom (the upright path's bottom pin, along the
-                    // band's own axis): a font whose line is taller than
-                    // the band (the CJK fallback's metrics at the size ratio)
-                    // grows the view away from the base instead of
-                    // scrolling the text, which the outlined stroke pass
-                    // cannot draw.
-                    val bandW = (box.orientedWidth * scaleX).toInt().coerceAtLeast(1)
-                    val fh = (box.orientedHeight * scaleY).toInt().coerceAtLeast(1)
-                    val textSizePx = FuriganaMetrics.textSizePx(fh.toFloat())
-                    val strokeW = FuriganaMetrics.outlinePx(dp)
-                    val child = OutlinedTextView(context).apply {
-                        text = box.translatedText
-                        setTextColor(Color.WHITE)
-                        outlineColor = Color.BLACK
-                        outlineWidth = strokeW
-                        typeface = FuriganaMetrics.typeface
-                        includeFontPadding = false
-                        setShadowLayer(strokeW, 0f, 0f, Color.TRANSPARENT)
-                        setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx)
-                        gravity = Gravity.BOTTOM or Gravity.START
-                    }
-                    child.setTag(R.id.tag_bg_color, Color.BLACK)
-                    // Wrap the reading along the baseline, as the upright
-                    // path's WRAP_CONTENT does: the band is the base's
-                    // extent, and a reading wider than its base (わたし over
-                    // 私, or a compound the wrap cut after its first kanji)
-                    // clipped in a fixed-width view. Measured by the one
-                    // metric the placement's collision merge uses, so what
-                    // passed the merge fits; anchored at the band's start,
-                    // which is what the merge assumed.
-                    val textW = FuriganaMetrics.renderedWidth(box.translatedText, fh.toFloat(), furiganaMeasure).toInt()
-                    val fw = maxOf(bandW, textW)
-                    child.measure(
-                        MeasureSpec.makeMeasureSpec(fw, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-                    )
-                    val viewH = maxOf(fh, child.measuredHeight)
-                    val extra = (fw - bandW) / 2f
-                    // Half the growth past the band moves the centre up the
-                    // band's axis, (sin, -cos) of its angle, so the bottom
-                    // edge stays where the band's is.
-                    val lift = (viewH - fh) / 2f
-                    val rad = Math.toRadians(box.angleDeg.toDouble())
-                    val cos = kotlin.math.cos(rad).toFloat()
-                    val sin = kotlin.math.sin(rad).toFloat()
-                    val cx = rect.centerX() + extra * cos + lift * sin
-                    val cy = rect.centerY() + extra * sin - lift * cos
-                    addView(child, LayoutParams(fw, viewH))
-                    applyRotatedPin(child, cx, cy, fw, viewH, box.angleDeg)
-                    return@forEach
-                }
-                val isVerticalFurigana = box.orientation == TextOrientation.VERTICAL
-                // Vertical furigana: size from box width; horizontal: from box height
-                val textSizePx = FuriganaMetrics.textSizePx(if (isVerticalFurigana) rect.width() else rect.height())
-                val strokeW = FuriganaMetrics.outlinePx(dp)
-                val strokePad = (strokeW / 2f + 0.5f).toInt()
-                // Vertical: stack characters top-to-bottom with newlines
-                val displayText = if (isVerticalFurigana) {
-                    box.translatedText.toList().joinToString("\n")
-                } else {
-                    box.translatedText
-                }
-                val child = OutlinedTextView(context).apply {
-                    text = displayText
-                    setTextColor(Color.WHITE)
-                    outlineColor = Color.BLACK
-                    outlineWidth = strokeW
-                    typeface = FuriganaMetrics.typeface
-                    includeFontPadding = false
-                    setShadowLayer(strokeW, 0f, 0f, Color.TRANSPARENT)
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx)
-                    if (isVerticalFurigana) {
-                        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                        setPadding(strokePad, 0, strokePad, 0)
-                        setLineSpacing(0f, 0.8f)
-                    } else {
-                        setPadding(strokePad, strokePad, strokePad, strokePad)
-                    }
-                }
-                child.setTag(R.id.tag_bg_color, Color.BLACK)
-                addView(child, LayoutParams(
-                    LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT
-                ))
-                // Position after measurement but before draw — no (0,0) flash
-                child.doOnLayout {
-                    if (isVerticalFurigana) {
-                        // Vertical: align to top of OCR box, no Y offset
-                        child.translationX = rect.left - strokePad
-                        child.translationY = rect.top
-                    } else {
-                        child.translationX = rect.left - strokePad
-                        child.translationY = (rect.bottom - child.measuredHeight).coerceAtLeast(0f)
-                    }
-                }
-            } else {
-                val rectW = rect.width().toInt().coerceAtLeast(1)
-                val rectH = rect.height().toInt().coerceAtLeast(1)
+            // Desplazar solo mueve el texto: la caja crece y sigue tapando el original.
+            val upright = mode != RenderMode.ROTATE && mode != RenderMode.SOURCE_ANGLE
+            val dx = if (upright) renderConfig.offsetXDp * dp else 0f
+            val dy = if (upright) renderConfig.offsetYDp * dp else 0f
+            val rect = RectF(resolvedBox.rect).apply {
+                union(left + dx, top + dy)
+                union(right + dx, bottom + dy)
+                intersect(0f, 0f, width.toFloat(), height.toFloat())
+            }
+            val rectW = rect.width().toInt().coerceAtLeast(1)
+            val rectH = rect.height().toInt().coerceAtLeast(1)
 
-                // Shared background fill for every non-skeleton child. Pinholes
-                // need opaque bg (pinholes handle transparency); without
-                // pinholes, native alpha (~224 = 88% opaque). When
-                // [boostContrast] is on (MP backend where the BSP clamps window
-                // α to ~0.8), the composited box only ends up at ~80% over the
-                // game, so we push the sampled bgColor *away from* the sampled
-                // textColor's luminance to preserve readability. Pinhole
-                // detection math is invariant under bg colour changes because
-                // overlay_rendered reflects whatever colour we actually drew —
-                // so this fill is load-bearing on the vertical path too: a
-                // transparent box would break renderToOffscreen's reference and
-                // oscillate REMOVE.
-                val boxTextColor = renderConfig.textColorOverride ?: box.textColor
-                val boxBgColor = renderConfig.bgColorOverride ?: box.bgColor
-                var fillColor = when {
-                    boostContrast -> pushBgAwayFromText(boxBgColor, boxTextColor)
-                    pinholeMode -> boxBgColor or 0xFF000000.toInt()
-                    else -> boxBgColor
-                }
-                if (renderConfig.bgOpacityPercent < 100) {
-                    val a = (android.graphics.Color.alpha(fillColor) * renderConfig.bgOpacityPercent / 100)
-                    fillColor = android.graphics.Color.argb(
-                        a, android.graphics.Color.red(fillColor),
-                        android.graphics.Color.green(fillColor), android.graphics.Color.blue(fillColor),
-                    )
-                }
+            // Shared background fill for every non-skeleton child. Pinholes
+            // need opaque bg (pinholes handle transparency); without
+            // pinholes, native alpha (~224 = 88% opaque). When
+            // [boostContrast] is on (MP backend where the BSP clamps window
+            // α to ~0.8), the composited box only ends up at ~80% over the
+            // game, so we push the sampled bgColor *away from* the sampled
+            // textColor's luminance to preserve readability. Pinhole
+            // detection math is invariant under bg colour changes because
+            // overlay_rendered reflects whatever colour we actually drew —
+            // so this fill is load-bearing on the vertical path too: a
+            // transparent box would break renderToOffscreen's reference and
+            // oscillate REMOVE.
+            val boxTextColor = renderConfig.textColorOverride ?: box.textColor
+            val boxBgColor = renderConfig.bgColorOverride ?: box.bgColor
+            var fillColor = when {
+                boostContrast || lacksContrast(boxBgColor, boxTextColor) -> pushBgAwayFromText(boxBgColor, boxTextColor)
+                pinholeMode -> boxBgColor or 0xFF000000.toInt()
+                else -> boxBgColor
+            }
+            if (renderConfig.bgOpacityPercent < 100 && !pinholeMode) {
+                val a = (android.graphics.Color.alpha(fillColor) * renderConfig.bgOpacityPercent / 100)
+                fillColor = android.graphics.Color.argb(
+                    a, android.graphics.Color.red(fillColor),
+                    android.graphics.Color.green(fillColor), android.graphics.Color.blue(fillColor),
+                )
+            }
 
-                // GROW boxes cap their font so the translation stays a small, centred block in the
-                // tall on-source background rather than ballooning to fill the height. On top of
-                // that, cap every box so the font can't grow past the point where the longest word
-                // fits on one line — otherwise autosize (which maximizes against the box height)
-                // breaks single words across rows in a tall, narrow column. ROTATE wraps along the
-                // tall side, so its wrap width is rectH.
-                val baseMax = if (mode == RenderMode.GROW_HORIZONTAL) growMaxTextSizeSp else maxTextSizeSp
-                // SOURCE_ANGLE lays out at the resolved chip's dims (the
-                // pre-rotation frame) — the carve may have moved/shrunk it —
-                // so its wrap axis is the chip width, the same idea as ROTATE
-                // wrapping along its tall side. Defensive fallback: a missing
-                // chip payload derives the dims from the box, the pre-carve
-                // behavior.
-                val chip = resolvedBox.chip
-                val angledW = (chip?.width?.toInt() ?: (box.orientedWidth * scaleX).toInt()).coerceAtLeast(1)
-                val angledH = (chip?.height?.toInt() ?: (box.orientedHeight * scaleY).toInt()).coerceAtLeast(1)
-                val wrapWidthPx = when (mode) {
-                    RenderMode.ROTATE -> rectH
-                    RenderMode.SOURCE_ANGLE -> angledW
-                    else -> rectW
+            // GROW boxes cap their font so the translation stays a small, centred block in the
+            // tall on-source background rather than ballooning to fill the height. On top of
+            // that, cap every box so the font can't grow past the point where the longest word
+            // fits on one line — otherwise autosize (which maximizes against the box height)
+            // breaks single words across rows in a tall, narrow column. ROTATE wraps along the
+            // tall side, so its wrap width is rectH.
+            val baseMax = if (mode == RenderMode.GROW_HORIZONTAL) growMaxTextSizeSp else maxTextSizeSp
+            // SOURCE_ANGLE lays out at the resolved chip's dims (the
+            // pre-rotation frame) — the carve may have moved/shrunk it —
+            // so its wrap axis is the chip width, the same idea as ROTATE
+            // wrapping along its tall side. Defensive fallback: a missing
+            // chip payload derives the dims from the box, the pre-carve
+            // behavior.
+            val chip = resolvedBox.chip
+            val angledW = (chip?.width?.toInt() ?: (box.orientedWidth * scaleX).toInt()).coerceAtLeast(1)
+            val angledH = (chip?.height?.toInt() ?: (box.orientedHeight * scaleY).toInt()).coerceAtLeast(1)
+            val wrapWidthPx = when (mode) {
+                RenderMode.ROTATE -> rectH
+                RenderMode.SOURCE_ANGLE -> angledW
+                else -> rectW
+            }
+            val autoMax = unbreakableFitMaxSp(box.translatedText, wrapWidthPx, baseMax)
+
+            val child: View = when {
+                box.translatedText.isEmpty() -> {
+                    // Skeleton bars follow the SOURCE orientation: a vertical OCR box shows
+                    // vertical column-stripes (matching the text being covered) even when its
+                    // translation will land horizontally once it arrives. A SOURCE_ANGLE
+                    // skeleton builds at the oriented dims — the placement branch below
+                    // rotates it onto the slanted source like the text child.
+                    val verticalSkeleton = box.orientation == TextOrientation.VERTICAL
+                    val sw = if (mode == RenderMode.SOURCE_ANGLE) angledW else rectW
+                    val sh = if (mode == RenderMode.SOURCE_ANGLE) angledH else rectH
+                    buildSkeletonView(sw, sh, box.lineCount, boxBgColor, boxTextColor, box.alignment, verticalSkeleton)
                 }
-                val autoMax = unbreakableFitMaxSp(box.translatedText, wrapWidthPx, baseMax)
-
-                val child: View = when {
-                    box.translatedText.isEmpty() -> {
-                        // Skeleton bars follow the SOURCE orientation: a vertical OCR box shows
-                        // vertical column-stripes (matching the text being covered) even when its
-                        // translation will land horizontally once it arrives. A SOURCE_ANGLE
-                        // skeleton builds at the oriented dims — the placement branch below
-                        // rotates it onto the slanted source like the text child.
-                        val verticalSkeleton = box.orientation == TextOrientation.VERTICAL
-                        val sw = if (mode == RenderMode.SOURCE_ANGLE) angledW else rectW
-                        val sh = if (mode == RenderMode.SOURCE_ANGLE) angledH else rectH
-                        buildSkeletonView(sw, sh, box.lineCount, boxBgColor, boxTextColor, box.alignment, verticalSkeleton)
-                    }
-                    mode == RenderMode.STACK_UPRIGHT -> VerticalTextView(context).apply {
-                        text = box.translatedText
-                        textColor = boxTextColor
-                        outlineColor = boxTextColor xor 0x00FFFFFF  // invert RGB, keep alpha
-                        outlineWidth = 1f * dp
-                        setBackgroundColor(fillColor)
-                    }
-                    else -> OutlinedTextView(context).apply {
-                        text = box.translatedText
-                        setTextColor(boxTextColor)
-                        outlineColor = boxTextColor xor 0x00FFFFFF  // invert RGB, keep alpha
-                        outlineWidth = 1f * dp
-                        configureTranslationText(this)
-                        // GROW centres the block in its tall background; otherwise keep the
-                        // source group's alignment (vertical boxes classify LEFT in OcrManager,
-                        // and on the ROTATE path the inner alignment maps to screen-horizontal
-                        // after the 90° rotation).
-                        gravity = if (mode == RenderMode.GROW_HORIZONTAL || box.alignment == TextAlignment.CENTER)
-                            Gravity.CENTER
-                        else
-                            Gravity.CENTER_VERTICAL
-                        setBackgroundColor(fillColor)
-                        val floorPx = resolvedBox.floorPx
-                        if (floorPx == null) {
-                            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                                this, minTextSizeSp, autoMax, 1, TypedValue.COMPLEX_UNIT_SP
-                            )
-                        } else {
-                            // Pass 4 sized this rect for floorPx. A 1px ladder contains
-                            // floorPx exactly (the sp ladder need not, under Android 14's
-                            // non-linear font scaling); the caps are lifted to it, since
-                            // the certified rect already fits the widest run there; the
-                            // bottom stays the historical floor, so a boxed-in box's text
-                            // shrinks only as far as it must.
-                            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                                this,
-                                spToPx(minTextSizeSp.toFloat()).roundToInt(),
-                                maxOf(spToPx(autoMax.toFloat()).roundToInt(), floorPx),
-                                1,
-                                TypedValue.COMPLEX_UNIT_PX,
-                            )
-                        }
-                    }
+                mode == RenderMode.STACK_UPRIGHT -> VerticalTextView(context).apply {
+                    text = box.translatedText
+                    textColor = boxTextColor
+                    typeface = renderConfig.typeface
+                    outlineColor = if (ColorUtils.calculateLuminance(boxTextColor) > 0.4) Color.BLACK else Color.WHITE
+                    outlineWidth = renderConfig.outlineDp * dp
+                    background = boxBackground(fillColor)
                 }
-
-                child.setTag(R.id.tag_bg_color, box.bgColor)
-
-                if (mode == RenderMode.ROTATE) {
-                    // Narrow vertical box with grow off / non-stackable script: lay out with
-                    // swapped dimensions (width=rectH, height=rectW) so auto-sizing picks a
-                    // readable font, then rotate 90° CW so text reads top-to-bottom in the
-                    // original narrow footprint. The visual center aligns with the box center
-                    // (after rotation the rectH×rectW layout visually becomes rectW×rectH).
-                    val lp = LayoutParams(rectH, rectW)
-                    addView(child, lp)
-                    child.rotation = 90f
-                    child.translationX = rect.centerX() - rectH / 2f
-                    child.translationY = rect.centerY() - rectW / 2f
-                } else if (mode == RenderMode.SOURCE_ANGLE) {
-                    // Slanted source: lay out at the chip's dims, rotate about the
-                    // child's center (the default pivot) by the chip's angle, and pin
-                    // on the chip's center — the resolved payload carries the carve's
-                    // outcome, so autosize, skeletons, and placement all follow it.
-                    // Exact only while scaleX == scaleY; unequal scales would need a
-                    // shear no single View rotation can express (both derive from the
-                    // same display, so they agree in every production caller).
-                    if (scaleX != 0f && kotlin.math.abs(scaleX - scaleY) > 0.01f * scaleX) {
-                        android.util.Log.w(
-                            "DetectionLog",
-                            "[layout] SOURCE_ANGLE under non-uniform scale ($scaleX vs $scaleY) — chip angle is approximate",
+                else -> OutlinedTextView(context).apply {
+                    text = box.translatedText
+                    setTextColor(boxTextColor)
+                    outlineColor = if (ColorUtils.calculateLuminance(boxTextColor) > 0.4) Color.BLACK else Color.WHITE
+                    outlineWidth = renderConfig.outlineDp * dp
+                    configureTranslationText(this)
+                    if (dx != 0f || dy != 0f) {
+                        setPadding(
+                            textMargin + maxOf(dx, 0f).toInt(), textMargin + maxOf(dy, 0f).toInt(),
+                            textMargin + maxOf(-dx, 0f).toInt(), textMargin + maxOf(-dy, 0f).toInt(),
                         )
                     }
-                    addView(child, LayoutParams(angledW, angledH))
-                    if (chip != null) {
-                        applyRotatedPin(child, chip.centerX, chip.centerY, angledW, angledH, chip.angleDeg)
+                    if (renderConfig.shadow) setShadowLayer(3f * dp, 0f, 1.5f * dp, Color.BLACK)
+                    // GROW centres the block in its tall background; otherwise keep the
+                    // source group's alignment (vertical boxes classify LEFT in OcrManager,
+                    // and on the ROTATE path the inner alignment maps to screen-horizontal
+                    // after the 90° rotation).
+                    gravity = when {
+                        mode == RenderMode.GROW_HORIZONTAL || renderConfig.align == "center" -> Gravity.CENTER
+                        renderConfig.align == "left" -> Gravity.CENTER_VERTICAL or Gravity.LEFT
+                        renderConfig.align == "right" -> Gravity.CENTER_VERTICAL or Gravity.RIGHT
+                        box.alignment == TextAlignment.CENTER -> Gravity.CENTER
+                        else -> Gravity.CENTER_VERTICAL
+                    }
+                    background = boxBackground(fillColor)
+                    val floorPx = resolvedBox.floorPx
+                    if (floorPx == null) {
+                        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                            this, minTextSizeSp, autoMax, 1, TypedValue.COMPLEX_UNIT_SP
+                        )
                     } else {
-                        // Defensive: no payload — pre-carve pin on the unpadded
-                        // mapped bounds center at the box's own angle.
-                        val src = OverlayLayout.mapRect(box.drawBounds, cropOffsetX, cropOffsetY, scaleX, scaleY)
-                        applyRotatedPin(child, src.centerX(), src.centerY(), angledW, angledH, box.angleDeg)
+                        // Pass 4 sized this rect for floorPx. A 1px ladder contains
+                        // floorPx exactly (the sp ladder need not, under Android 14's
+                        // non-linear font scaling); the caps are lifted to it, since
+                        // the certified rect already fits the widest run there; the
+                        // bottom stays the historical floor, so a boxed-in box's text
+                        // shrinks only as far as it must.
+                        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                            this,
+                            spToPx(minTextSizeSp.toFloat()).roundToInt(),
+                            maxOf(spToPx(autoMax.toFloat()).roundToInt(), floorPx),
+                            1,
+                            TypedValue.COMPLEX_UNIT_PX,
+                        )
                     }
-                } else {
-                    // STACK_UPRIGHT / HORIZONTAL_IN_PLACE / GROW_HORIZONTAL / LEGACY_HORIZONTAL
-                    // and skeletons: fill the (possibly grown) box footprint at its rect.
-                    val lp = LayoutParams(rectW, rectH).apply {
-                        leftMargin = rect.left.toInt()
-                        topMargin = rect.top.toInt()
-                    }
-                    addView(child, lp)
                 }
+            }
+
+            child.setTag(R.id.tag_bg_color, box.bgColor)
+
+            if (mode == RenderMode.ROTATE) {
+                // Narrow vertical box with grow off / non-stackable script: lay out with
+                // swapped dimensions (width=rectH, height=rectW) so auto-sizing picks a
+                // readable font, then rotate 90° CW so text reads top-to-bottom in the
+                // original narrow footprint. The visual center aligns with the box center
+                // (after rotation the rectH×rectW layout visually becomes rectW×rectH).
+                val lp = LayoutParams(rectH, rectW)
+                addView(child, lp)
+                child.rotation = 90f
+                child.translationX = rect.centerX() - rectH / 2f
+                child.translationY = rect.centerY() - rectW / 2f
+            } else if (mode == RenderMode.SOURCE_ANGLE) {
+                // Slanted source: lay out at the chip's dims, rotate about the
+                // child's center (the default pivot) by the chip's angle, and pin
+                // on the chip's center — the resolved payload carries the carve's
+                // outcome, so autosize, skeletons, and placement all follow it.
+                // Exact only while scaleX == scaleY; unequal scales would need a
+                // shear no single View rotation can express (both derive from the
+                // same display, so they agree in every production caller).
+                if (scaleX != 0f && kotlin.math.abs(scaleX - scaleY) > 0.01f * scaleX) {
+                    android.util.Log.w(
+                        "DetectionLog",
+                        "[layout] SOURCE_ANGLE under non-uniform scale ($scaleX vs $scaleY) — chip angle is approximate",
+                    )
+                }
+                addView(child, LayoutParams(angledW, angledH))
+                if (chip != null) {
+                    applyRotatedPin(child, chip.centerX, chip.centerY, angledW, angledH, chip.angleDeg)
+                } else {
+                    // Defensive: no payload — pre-carve pin on the unpadded
+                    // mapped bounds center at the box's own angle.
+                    val src = OverlayLayout.mapRect(box.drawBounds, cropOffsetX, cropOffsetY, scaleX, scaleY)
+                    applyRotatedPin(child, src.centerX(), src.centerY(), angledW, angledH, box.angleDeg)
+                }
+            } else {
+                // STACK_UPRIGHT / HORIZONTAL_IN_PLACE / GROW_HORIZONTAL / LEGACY_HORIZONTAL
+                // and skeletons: fill the (possibly grown) box footprint at its rect.
+                val lp = LayoutParams(rectW, rectH).apply {
+                    leftMargin = rect.left.toInt()
+                    topMargin = rect.top.toInt()
+                }
+                addView(child, lp)
             }
         }
 
@@ -741,7 +657,6 @@ class TranslationOverlayView(
         fun rs(r: android.graphics.RectF) =
             "(${r.left.toInt()},${r.top.toInt()},${r.right.toInt()},${r.bottom.toInt()})"
         boxes.forEachIndexed { i, box ->
-            if (box.isFurigana) return@forEachIndexed
             val src = box.sourceText.take(16).replace('\n', ' ')
             val tr = box.translatedText.take(16).replace('\n', ' ')
             android.util.Log.d(
@@ -753,7 +668,7 @@ class TranslationOverlayView(
                     (resolved[i].grownFrom?.let { " grownFrom=${rs(it)}" } ?: ""),
             )
         }
-        val idx = boxes.indices.filter { !boxes[it].isFurigana }
+        val idx = boxes.indices.toList()
         for (a in idx.indices) for (b in a + 1 until idx.size) {
             val i = idx[a]; val j = idx[b]
             if (android.graphics.RectF.intersects(resolved[i].rect, resolved[j].rect)) {
@@ -1007,7 +922,7 @@ class TranslationOverlayView(
      *  hue. Light text gets a darker bg; dark text gets a lighter bg.
      *  Returned bg is always fully opaque — pinhole mode requires it. */
     private fun pushBgAwayFromText(bgColor: Int, textColor: Int): Int {
-        val textLum = androidx.core.graphics.ColorUtils.calculateLuminance(textColor)
+        val textLum = ColorUtils.calculateLuminance(textColor)
         val r = Color.red(bgColor)
         val g = Color.green(bgColor)
         val b = Color.blue(bgColor)
@@ -1033,6 +948,16 @@ class TranslationOverlayView(
         return Color.argb(0xFF, nr.coerceIn(0, 255), ng.coerceIn(0, 255), nb.coerceIn(0, 255))
     }
 
+    /** Con un solo color fijo, el otro lo pone el juego y pueden parecerse demasiado. */
+    private fun lacksContrast(bg: Int, text: Int): Boolean =
+        (renderConfig.textColorOverride == null) != (renderConfig.bgColorOverride == null) &&
+            ColorUtils.calculateContrast(text or OPAQUE, bg or OPAQUE) < 3.0
+
+    private fun boxBackground(color: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = renderConfig.cornerDp * dp
+    }
+
     private fun startShimmer() {
         shimmerAnimator = ValueAnimator.ofFloat(0.8f, 0.3f).apply {
             duration = 800
@@ -1049,3 +974,5 @@ class TranslationOverlayView(
         }
     }
 }
+
+private const val OPAQUE = 0xFF shl 24

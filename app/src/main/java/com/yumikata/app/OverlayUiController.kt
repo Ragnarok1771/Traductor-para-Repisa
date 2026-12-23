@@ -21,6 +21,7 @@ import com.yumikata.app.overlay.OverlayHost
 import com.yumikata.app.overlay.OverlayPlacement
 import com.yumikata.app.overlay.OwnWindows
 import com.yumikata.app.translation.TranslationError
+import com.yumikata.app.translation.TranslationErrorKey
 import com.yumikata.app.ui.GrowthLimits
 import com.yumikata.app.ui.OverlayRenderConfig
 import com.yumikata.app.ui.TextBox
@@ -206,13 +207,6 @@ class OverlayUiController(
         authoritativeBounds: Boolean = false,
         growthLimits: GrowthLimits = GrowthLimits.NONE,
     ) {
-        // Overlay is appearing — dismiss the loading spinner across all icons.
-        // Through the service rather than straight at the icons: the service
-        // holds the state of record, and [syncIconState] re-pushes it whenever
-        // an icon is installed. Clearing only the views here would leave that
-        // record armed, so the next sync would resurrect a spinner for a hold
-        // that already delivered.
-        CaptureService.instance?.setHoldLoading(false)
 
         val displayId = display.displayId
         // Reuse the existing view only if its pinhole mode, oneShot flag, AND
@@ -393,25 +387,19 @@ class OverlayUiController(
 
     // ── Región ────────────────────────────────────────────────────────────
 
-    private val regionController = RegionOverlayController(
-        context, overlayHost,
-        hideTranslationOverlay = { hideTranslationOverlay() },
-        onRegionCleared = { id ->
-            Prefs(context).setSelectedRegionIdForDisplay(id, Prefs.DEFAULT_REGION_LIST[0].id)
-            CaptureService.instance?.clearOverride(id)
-        },
-    )
+    private val regionController = RegionOverlayController(context, overlayHost) { hideTranslationOverlay() }
 
     val isRegionEditorActive: Boolean get() = regionController.isRegionEditorActive
 
-    fun showRegionEditor(display: Display) = regionController.showRegionEditor(display)
+    fun showRegionEditor(display: Display, mode: RegionOverlayController.Mode) =
+        regionController.showRegionEditor(display, mode)
 
     fun hideRegionEditor() = regionController.hideRegionEditor()
 
     fun showRegionIndicator(display: Display, region: RegionEntry) =
         regionController.showRegionIndicator(display, region)
 
-    fun hideRegionIndicator() = regionController.hideRegionIndicator(force = true)
+    fun hideRegionIndicator() = regionController.hideRegionIndicator()
 
     // ── Avisos breves ─────────────────────────────────────────────────────
 
@@ -422,7 +410,7 @@ class OverlayUiController(
         it.onWithdrawn = com.yumikata.app.translation.TranslationErrors::onPillsWithdrawn
         it.onSettings = { _, _ ->
             context.startActivity(
-                Intent(context, com.yumikata.app.ui.TranslationServicesActivity::class.java)
+                Intent(context, com.yumikata.app.ui.OnlineServicesActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
@@ -602,7 +590,6 @@ class OverlayUiController(
     fun destroy() {
         displayManager.unregisterDisplayListener(displayListener)
         hideAll()
-        regionController.destroy()
         pillHandler.removeCallbacksAndMessages(null)
     }
 }

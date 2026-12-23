@@ -9,7 +9,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.addCallback
-import androidx.core.view.isVisible
 import com.google.android.material.appbar.MaterialToolbar
 import com.yumikata.app.Prefs
 import com.yumikata.app.R
@@ -31,11 +30,7 @@ import com.yumikata.app.translation.llm.PromptValidation
  * "Save anyway". Leaving with unsaved edits asks before discarding;
  * nothing is ever persisted on back.
  *
- * Save is a strip across the bottom, and while the keyboard is up a small
- * one at the toolbar's end, where Reset is otherwise ([SaveBarSwap]). The
- * two take turns in one place, and Reset throws typed text away for good,
- * so Reset asks first when there are edits that are not saved
- * ([onReset]).
+ * Reset throws typed text away, so it asks first when there are unsaved edits.
  */
 class LlmPromptEditorActivity : SettingsSubPageActivity() {
 
@@ -70,21 +65,12 @@ class LlmPromptEditorActivity : SettingsSubPageActivity() {
         populateLegend(findViewById(R.id.legendContainer))
 
         findViewById<View>(R.id.btnSave).setOnClickListener { onSave() }
-        val navSave = findViewById<View>(R.id.btnNavSave)
-        navSave.setOnClickListener { onSave() }
-        val reset = toolbar.menu.findItem(R.id.action_reset)
-        SaveBarSwap(etPrompt, findViewById(R.id.saveBar)) { keyboardUp ->
-            navSave.isVisible = keyboardUp
-            reset.isVisible = !keyboardUp
-        }
     }
 
     private fun titleRes(kind: PromptKind): Int = when (kind) {
         PromptKind.SYSTEM -> R.string.llm_prompt_row_system_title
         PromptKind.TRANSLATION -> R.string.llm_prompt_row_translation_title
         PromptKind.BATCH -> R.string.llm_prompt_row_batch_title
-        PromptKind.ASK_SYSTEM -> R.string.ask_prompt_system_editor_title
-        PromptKind.ASK_WORD -> R.string.ask_prompt_word_editor_title
     }
 
     /** One row per keyword: the literal token (monospace) over its
@@ -200,7 +186,6 @@ class LlmPromptEditorActivity : SettingsSubPageActivity() {
                 PromptIssue.Blank -> getString(R.string.llm_prompt_fatal_blank)
                 PromptIssue.MissingText -> getString(R.string.llm_prompt_fatal_missing_text)
                 PromptIssue.MissingStrings -> getString(R.string.llm_prompt_fatal_missing_strings)
-                PromptIssue.MissingWord -> getString(R.string.llm_prompt_fatal_missing_word)
                 PromptIssue.MissingSourceRef -> getString(R.string.llm_prompt_advisory_missing_source)
                 PromptIssue.MissingTargetRef -> getString(R.string.llm_prompt_advisory_missing_target)
                 PromptIssue.MissingCount -> getString(R.string.llm_prompt_advisory_missing_count)

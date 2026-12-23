@@ -507,6 +507,7 @@ class ReconcilerLiveMode(
             }
 
             val groups = pipeline?.ocrResult?.groups ?: emptyList()
+            keptBounds = pipeline?.ocrResult?.keptBounds.orEmpty()
 
             // Reconcile in text space; then the sentence-gated typewriter
             // dispatch. Prefix substitution (in-place sentence-granularity
@@ -702,6 +703,9 @@ class ReconcilerLiveMode(
         return if (engine.inInputBurst()) floor else prefs.captureIntervalMs
     }
 
+    /** Texto que el filtro dejó sin traducir: ninguna traducción debe taparlo. */
+    private var keptBounds: List<Rect> = emptyList()
+
     /** Render the anchors' DISPLAY boxes (identity for most presenters;
      *  furigana maps anchors to annotation boxes). Panel-only presenters
      *  paint nothing — anchors still back hold-to-preview. [groups] is what
@@ -711,7 +715,7 @@ class ReconcilerLiveMode(
     private fun showBoxes(anchors: List<TextBox>, groups: List<OcrManager.OcrGroup>) {
         overlayHidden = false
         if (!presenter.rendersOverlays) return
-        val avoid = GrowthLimits.unboxedText(groups.map { it.drawBounds }, anchors)
+        val avoid = GrowthLimits.unboxedText(groups.map { it.drawBounds }, anchors) + keptBounds
         shownUnboxedText = avoid.isNotEmpty()
         service.showLiveOverlay(
             anchors.flatMap { presenter.displayBoxesFor(it) },
