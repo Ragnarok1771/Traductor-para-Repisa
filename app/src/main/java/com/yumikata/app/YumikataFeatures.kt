@@ -20,9 +20,9 @@ object YumikataFeatures {
     const val CLOUD: Boolean = false
     /** MNN OCR packs (Meiki, PaddleOCR): native lib missing in 0.1.0, so the
      *  bundled ML Kit OCR engine is always used. */
-    const val NATIVE_OCR: Boolean = false
+    const val NATIVE_OCR: Boolean = true
     /** Bergamot / MNN LLM translators: native libs missing in 0.1.0. */
-    const val NATIVE_TRANSLATION: Boolean = false
+    const val NATIVE_TRANSLATION: Boolean = true
     /** Launch-time "language pack updates available" prompt. Off in 0.1.0:
      *  the upstream catalog marks installed packs stale without blocking use. */
     const val PACK_UPGRADE_PROMPTS: Boolean = false

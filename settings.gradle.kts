@@ -19,7 +19,10 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         // KOMORAN (Korean morphological analyzer) is distributed via JitPack.
-        maven { url = uri("https://jitpack.io") }
+        maven {
+            url = uri("https://jitpack.io")
+            content { includeGroupByRegex("com\\.github\\.shin285.*") }
+        }
     }
 }
 rootProject.name = "Traductor"
