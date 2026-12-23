@@ -1,0 +1,56 @@
+# PROGRESS — Traductor (antes Yumikata)
+
+## 0.3.0 — 2026-12-21 (entrega para revisión)
+- APK: `releases/Traductor-0.3.0-debug.apk` (arm64-v8a, 120.683.966 bytes, SHA-256 `a460314c1431e4e5fe3e277fcbc0ab3ef8d97186e6104e6b2f41ccdca52c6bc8`).
+- Hecho: identidad Traductor e icono A/あ; panel de control en Inicio; Detener real (código); icono flotante neutralizado (código); Cloud eliminado; ajustes separados en Captura/OCR/Superposición con hub de 9 categorías; estilos en vivo (opacidad, colores, tamaño mínimo, adaptación, vertical); filtros de texto y glosario; detección automática tras OCR; Preparar para viajar; textos eInfo actualizados; migración v030.
+- Verificado en emulador x86_64 API 34: compilación; pruebas unitarias enfocadas (18); arranque limpio en Inicio con panel; chip Detectar auto y par Automático → Español; hub de Ajustes; apertura de páginas Captura, OCR (ML Kit visible) y Superposición con controles nuevos; diálogo de accesibilidad al pulsar Traducir; actualización real 101→102 con datos y prefs migradas (0.2.0 recompilada x86_64).
+- No verificado: captura real inicio/parada, Detener a mitad, notificación, superposición sobre juego, filtros en captura real, estilos en vivo sobre overlay activo, traducción offline en esta versión, doble pantalla, rendimiento, físico AYN Thor.
+- Bloqueado: módulos nativos (NDK 28.2.13676358, CMake 3.22.1, fuentes MNN/slimt/OpenCL); AYN Thor física.
+- Capturas reales: `docs/capturas_v030/` (6 imágenes). Detalle: `docs/NOTAS_PARCHE_0.3.0.md` e `docs/INFORME_TECNICO_0.3.0.md`.
+
+## 0.2.0 — 2026-12-21 (auditoría oficial, entrega para revisión)
+- APK: `releases/Yumikata-0.2.0-debug.apk` (arm64-v8a, 121.075.774 bytes, SHA-256 `aa26041c611be63b612aef278ec1cf49339f706889257f6f1af02651496e3156`).
+- Hecho: inicio directo; identidad visual (encabezado e iconos propios); hub de 12 categorías; superposición con colores adaptados (fondo opaco + color de texto); eliminación de Furigana/Definiciones/OCR aprendizaje de la UI; Lingva desactivado por defecto; estados de motores corregidos; permisos reducidos; APK solo ARM64; documentación de licencia corregida.
+- Verificado en emulador: arranque directo en español; instalación -r conserva preferencias; inglés→español con ML Kit local; superposición sobre fondo oscuro y claro; Lingva off en instalación limpia.
+- Pendiente: controles rápidos (intercambio de idiomas, motor, pantalla, región, modo) en portada; dividir Captura/OCR/Superposición en páginas; ajustes de tipografía/contorno/sombra/duración/color manual; borrar código de aprendizaje; recuperar módulos nativos; pruebas en AYN Thor física (incluida actualización desde 0.1.0).
+
+---
+
+# Historial 0.1.0
+
+Última actualización: 2026-12-20 (fin del Bloque 0 y Bloque 1).
+
+## Estado general
+- Versión: 0.1.0 (versionCode 100).
+- APK de prueba: `releases/Yumikata-0.1.0-debug.apk`
+  (debug, arm64-v8a + armeabi-v7a, 156.998.818 bytes,
+  SHA-256 `47dcedc27f1461c812ec3275783b29257a82a210aafd460777adde45573b31af`).
+- Compilación final: `./gradlew assembleDebug` → BUILD SUCCESSFUL.
+- Bloque 2 no iniciado (a la espera de revisión del propietario).
+
+## Verificado con pruebas reales (emulador x86_64, API 34, imagen propia de prueba con texto japonés)
+- Instalación y arranque de la APK.
+- Onboarding completo: bienvenida en español con tema oscuro/morado, descarga de paquete de japonés, descarga del modelo de traducción ML Kit, permiso de notificaciones.
+- Ajustes en español: "Captura y superposición: ML Kit → Traducción", "Servicios de traducción: Ninguno · Firefox Translations", "Apariencia: Oscuro · Violeta", sin filas de aprendizaje, sin Cloud.
+- OCR con ML Kit sobre imagen japonesa (horizontal): texto reconocido correctamente (RPGの世界へようこそ, ユウキ, おはようございます、勇者さま。, 今日は冒険に出かけますか？, はい／いいえ).
+- Traducción con Lingva (online): correcta.
+- Traducción con ML Kit local sin ningún servicio online activo: correcta
+  ("Bienvenido al mundo de RPG", "Yuuki", "Buenos días, héroe.", "¿Puedes ir a una aventura hoy?", "Si / no") con aviso de traducción sin conexión.
+- Superposición de la traducción encima del texto original en la vista de imagen.
+- Corrección de cierre inesperado por `libbergamot_jni.so` ausente y nueva prueba sin cierre.
+
+## No verificado (requiere dispositivo físico AYN Thor)
+- Captura de la pantalla superior por AccessibilityService y doble pantalla.
+- Ventana de superposición sobre un juego real y paso de toques al juego.
+- Icono flotante y menú rápido sobre un juego real, tamaño/transparencia/posición.
+- Renderizado de superposición sobre MediaProjection en juego (solo se probó la vista de resultado de importación de imagen).
+- OCR vertical japonés y fuentes estilizadas.
+- Rendimiento, consumo de batería, RAM y latencia reales.
+- Instalación junto a PlayTranslate en el mismo dispositivo (paquete distinto; no probado en físico).
+
+## Limitaciones conocidas de 0.1.0
+- Sin módulos nativos (MNN/Bergamot/AudioProbe): OCR PaddleOCR/Meiki/MangaOCR y traducción offline Bergamot/MNN no disponibles; cámara/audio/VAD asociados tampoco.
+- La página "Atajos" aún muestra acciones de Furigana.
+- El cronómetro de "se cerró inesperadamente" se disparó en pruebas por `am force-stop`, no por fallos reales.
+- El paquete de idioma japonés se descarga desde `packs.playtranslate.com` (CDN público del upstream).
+- La APK es debug (firmada con keystore de depuración), no de producción.

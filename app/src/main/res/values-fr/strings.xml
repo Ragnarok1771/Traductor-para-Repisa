@@ -1,0 +1,2529 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Yumikata French (fr) localization.
+
+    Auto-localized from res/values/strings.xml. Per-string translator
+    notes live in that default file; this file keeps only section banners.
+
+    Formatting preserved from the source:
+      • <xliff:g …>…</xliff:g> wraps placeholders / brand names — never
+        translate or reorder their inner content (the %1$s, %2$d, … inside).
+      • <b>…</b> renders bold. \n is a newline. \{ \} are escaped braces.
+        \' is an escaped apostrophe (REQUIRED for every French apostrophe).
+        Brand names stay untranslated. « » are French quotes.
+      • translatable="false" entries are omitted and fall back to English.
+      • Plurals use one / other. Register: formal « vous ».
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         ACTIONS
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="btn_translate_once">Utiliser sans enregistrer</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         ACCESSIBILITY SERVICE
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="accessibility_service_description"><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> utilise le service d\'accessibilité pour réaliser des captures de l\'écran de jeu et afficher une icône flottante. Aucun contenu d\'interface, événement de saisie ni donnée personnelle n\'est lu ou surveillé.</string>
+
+    <string name="accessibility_service_summary">Pour traduire le texte du jeu à l\'écran</string>
+
+    <string name="accessibility_dialog_title">Autorisation d\'accessibilité requise</string>
+
+    <string name="accessibility_dialog_message"><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> a besoin de l\'autorisation d\'accessibilité pour capturer l\'écran de jeu sur l\'écran du haut tout en restant ouvert sur l\'écran du bas.\n\n<xliff:g id="app_name2" example="Yumikata">Yumikata</xliff:g> ne lit aucun contenu d\'interface, ne surveille pas la saisie et n\'accède à aucune donnée personnelle : il réalise des captures uniquement lorsque vous appuyez sur Traduire ou démarrez le mode en direct.\n\nAccédez à Paramètres → Accessibilité → Applications téléchargées → <xliff:g id="app_name3" example="Yumikata">Yumikata</xliff:g> → Activer.</string>
+
+    <string name="accessibility_dialog_open">Ouvrir les paramètres d\'accessibilité</string>
+
+    <string name="status_accessibility_needed">Activez d\'abord <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> dans les paramètres d\'accessibilité</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         QUICK SETTINGS TILE
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="tile_subtitle_a11y_required">Activer l\'accessibilité</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         STATUS MESSAGES
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="status_idle">Appuyez sur Traduire pour capturer l\'écran de jeu</string>
+
+    <string name="status_hold_hint">Appuyez longuement sur Zones ou Auto pour les menus de sélection rapide</string>
+
+    <string name="words_none">Aucun mot détecté</string>
+
+    <string name="status_capturing">Capture de l\'écran…</string>
+
+    <string name="status_ocr">Reconnaissance du texte…</string>
+
+    <string name="status_translating">Traduction…</string>
+
+    <string name="capture_show_on_screen">Afficher à l\'écran</string>
+
+    <string name="status_no_text">Aucun texte en <xliff:g id="source_language" example="Japanese">%1$s</xliff:g> détecté dans « <xliff:g id="region_label" example="Dialogue box">%2$s</xliff:g> »</string>
+
+    <string name="status_error">Erreur : <xliff:g id="error_message" example="Network timeout">%1$s</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         NOTIFICATION
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="notif_channel_name">Capture d\'écran</string>
+
+    <string name="notif_title"><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> est actif</string>
+
+    <string name="notif_text">Appuyez pour revenir à <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         ONBOARDING
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="onboarding_welcome_title">Bienvenue dans <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> !</string>
+
+    <string name="onboarding_welcome_tagline">Comprenez tout ce que vous jouez ou lisez, dans n\'importe quelle langue.</string>
+
+    <string name="onboarding_welcome_play_title">Vous ne parlez pas la langue ?</string>
+
+    <string name="onboarding_welcome_play_body">La traduction automatique affiche votre langue directement à l\'écran, en se mettant à jour au fil des dialogues. Même hors ligne !</string>
+
+    <string name="onboarding_welcome_learn_title">Vous apprenez la langue ?</string>
+
+    <string name="onboarding_welcome_learn_body">Recevez de l\'aide uniquement quand vous le souhaitez : recherche de mots, furigana et pinyin, cartes <xliff:g id="brand_anki" example="Anki">Anki</xliff:g> en un seul appui, et plus encore.</string>
+
+    <string name="onboarding_welcome_row_placeholder">Appuyez pour choisir</string>
+
+    <string name="onboarding_welcome_continue">Continuer</string>
+
+    <string name="onboarding_welcome_select_source">Sélectionnez la langue du jeu</string>
+
+    <string name="onboarding_notif_title">Autoriser les notifications</string>
+
+    <string name="onboarding_notif_intro">Android exige que les applications fonctionnant en arrière-plan affichent une notification dans la barre d\'état lorsqu\'elles sont actives.</string>
+
+    <string name="onboarding_notif_row_alerts_title">Aucune alerte ni bannière</string>
+
+    <string name="onboarding_notif_row_alerts_sub">Rien ne s\'affichera ni ne vous interrompra</string>
+
+    <string name="onboarding_notif_row_silent_title">Aucun son ni vibration</string>
+
+    <string name="onboarding_notif_row_silent_sub">Reste totalement silencieux en arrière-plan</string>
+
+    <string name="onboarding_notif_row_status_title">Juste une icône dans la barre d\'état</string>
+
+    <string name="onboarding_notif_row_status_sub">Un discret indicateur signalant que <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> est actif</string>
+
+    <string name="onboarding_a11y_hint">Recherchez <b><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g></b></string>
+
+    <string name="onboarding_a11y_title">Superposition aux autres applis</string>
+
+    <string name="onboarding_a11y_enable_title">Activer « <xliff:g id="setting_name" example="Display over other apps">%1$s</xliff:g> »</string>
+
+    <string name="onboarding_a11y_intro"><b><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g></b> doit s\'afficher par-dessus les autres applis pour :</string>
+
+    <string name="onboarding_a11y_row_translate_title">Afficher le texte traduit</string>
+
+    <string name="onboarding_a11y_row_translate_sub">Les traductions apparaissent directement sur le texte original</string>
+
+    <string name="onboarding_a11y_row_menu_title">Afficher le menu rapide</string>
+
+    <string name="onboarding_a11y_row_menu_sub">Accédez aux fonctionnalités de <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> sans changer d\'application</string>
+
+    <string name="onboarding_a11y_row_lookup_title">Rechercher des mots</string>
+
+    <string name="onboarding_a11y_row_lookup_sub">Obtenez des définitions instantanées pour les mots à l\'écran</string>
+
+    <string name="btn_grant_permission">Accorder l\'autorisation</string>
+
+    <string name="btn_open_a11y_settings">Ouvrir les paramètres d\'accessibilité</string>
+
+    <string name="btn_open_overlay_settings">Ouvrir les paramètres</string>
+
+    <string name="a11y_restricted_settings_addendum">Sur Android 13 ou une version ultérieure, si l\'interrupteur est grisé, appuyez dessus une fois, puis ouvrez la page « Infos sur l\'appli » de <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, appuyez sur le menu ⋮ et sélectionnez « Autoriser les paramètres restreints ».</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         WORD DETAIL
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="word_detail_no_definitions">Aucune définition trouvée.</string>
+    <string name="definitions_need_webview">Les définitions nécessitent Android System WebView.</string>
+    <string name="dictionary_title_builtin">Intégré</string>
+
+    <string name="word_detail_more_examples">Plus d\'exemples</string>
+
+    <string name="word_detail_more_examples_loading">Chargement des exemples…</string>
+
+    <string name="word_detail_more_examples_error">Impossible de charger les exemples.</string>
+
+    <string name="word_detail_tatoeba_attribution">Phrases de <xliff:g id="brand_tatoeba" example="Tatoeba">Tatoeba</xliff:g> · <xliff:g id="license_cc_by_2_fr" example="CC BY 2.0 FR">CC BY 2.0 FR</xliff:g></string>
+
+    <string name="word_detail_common">Courant</string>
+
+    <string name="card_words_in_sentence">Mots de la phrase</string>
+
+    <string name="word_anki_in_decks"><xliff:g id="count" example="3">%1$d</xliff:g> paquets Anki</string>
+    <string name="word_anki_deck_badge_cd">Déjà dans Anki : <xliff:g id="label" example="Core 2k">%1$s</xliff:g></string>
+
+    <string name="word_detail_numbered_definition"><xliff:g id="number" example="1">%1$d</xliff:g>. <xliff:g id="definition" example="to eat">%2$s</xliff:g></string>
+
+    <string name="word_detail_label_format"><xliff:g id="label" example="READING">%1$s</xliff:g> :</string>
+
+    <plurals name="word_detail_senses_count">
+        <item quantity="one"><xliff:g id="senses_count" example="1">%d</xliff:g> sens</item>
+        <item quantity="other"><xliff:g id="senses_count" example="3">%d</xliff:g> sens</item>
+    </plurals>
+
+    <plurals name="word_detail_chars_count">
+        <item quantity="one"><xliff:g id="char_count" example="1">%d</xliff:g> caractère</item>
+        <item quantity="other"><xliff:g id="char_count" example="3">%d</xliff:g> caractères</item>
+    </plurals>
+
+    <string name="word_detail_group_definitions">Définitions</string>
+    <string name="word_detail_group_conjugation">Conjugaison</string>
+    <string name="word_detail_group_declension">Déclinaison</string>
+    <string name="word_detail_group_forms">Formes</string>
+
+    <string name="word_detail_group_kanji">Kanji</string>
+
+    <string name="word_detail_group_hanzi">Hanzi</string>
+
+    <string name="word_detail_mt_banner">Traduction automatique</string>
+
+    <string name="word_detail_mt_banner_named">Traduction automatique : <xliff:g id="backend_name" example="DeepL">%1$s</xliff:g></string>
+
+    <string name="word_detail_char_meanings_mt">Traduction automatique · <xliff:g id="backend_name" example="DeepL">%1$s</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — general
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="settings_title">Paramètres</string>
+
+    <string name="lang_translate_from">Langue du jeu</string>
+
+    <string name="lang_translate_to">Votre langue</string>
+
+    <string name="lang_download">Télécharger</string>
+
+    <string name="lang_download_error_title">Échec du téléchargement</string>
+
+    <string name="lang_setup_preloading_message">Préchargement, veuillez patienter une minute</string>
+
+    <string name="lang_setup_offline_model_unavailable">La traduction hors ligne n\'est pas disponible sur cet appareil pour le moment. Les recherches dans le dictionnaire et la traduction en ligne fonctionnent toujours.</string>
+
+    <string name="lang_setup_requires_64bit">Nécessite un appareil 64 bits</string>
+    <string name="lang_setup_requires_64bit_msg">La reconnaissance du texte en <xliff:g id="language" example="Russian">%1$s</xliff:g> nécessite un appareil 64 bits, ce que cet appareil n\'est pas.</string>
+
+    <string name="lang_delete_pack">Supprimer le pack de langue</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         LANGUAGE PICKER — search and filter
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="lang_search_hint">Rechercher des langues</string>
+
+    <string name="lang_search_clear_cd">Effacer la recherche</string>
+
+    <string name="lang_search_no_results">Aucun résultat</string>
+
+    <string name="lang_section_suggested">Suggérées</string>
+
+    <string name="lang_pick_any">N\'importe quelle langue</string>
+
+    <string name="lang_section_all">Toutes</string>
+
+    <plurals name="lang_search_match_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> résultat</item>
+        <item quantity="other"><xliff:g id="count" example="5">%d</xliff:g> résultats</item>
+    </plurals>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         PACK-UPGRADE FLOW
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="pack_upgrade_title">Mises à jour de packs de langue disponibles</string>
+
+    <string name="pack_upgrade_button_now">Mettre à jour</string>
+
+    <string name="pack_upgrade_button_later">Plus tard</string>
+
+    <string name="pack_upgrade_mandatory_title">Mise à jour requise</string>
+
+    <string name="pack_upgrade_mandatory_message"><xliff:g id="pack_list" example="Game Language (Japanese)">%1$s</xliff:g>\n\nCette mise à jour est obligatoire — la version installée n\'est plus prise en charge. Mettez à jour maintenant, ou supprimez le pack pour choisir une autre langue.</string>
+
+    <string name="pack_upgrade_button_delete">Supprimer</string>
+
+    <string name="pack_upgrade_progress_title">Mise à jour des packs de langue</string>
+
+    <string name="pack_upgrade_progress_format">Téléchargement de <xliff:g id="pack_name" example="Japanese">%1$s</xliff:g>…</string>
+
+    <string name="pack_upgrade_progress_format_with_bytes">Téléchargement de <xliff:g id="pack_name" example="Japanese">%1$s</xliff:g>… <xliff:g id="bytes_so_far" example="12 MB">%2$s</xliff:g> sur <xliff:g id="bytes_total" example="84 MB">%3$s</xliff:g></string>
+
+    <string name="pack_upgrade_priming_models">Chargement des modèles de traduction…</string>
+
+    <string name="pack_upgrade_label_source">Langue du jeu (<xliff:g id="source_language" example="Japanese">%1$s</xliff:g>)</string>
+
+    <string name="pack_upgrade_label_target">Votre langue (<xliff:g id="target_language" example="English">%1$s</xliff:g>)</string>
+
+    <string name="lang_section_update_packs_title">Mettre à jour les packs de langue</string>
+    <string name="lang_section_offline_models_title">Télécharger les modèles hors ligne</string>
+    <string name="lang_section_offline_models_subtitle">La traduction hors ligne pour <xliff:g id="source_language" example="Japanese">%1$s</xliff:g> → <xliff:g id="target_language" example="English">%2$s</xliff:g> n\'est pas téléchargée. L\'application fonctionne toujours en ligne.</string>
+
+    <string name="settings_no_displays_found">Aucun écran trouvé</string>
+
+    <string name="settings_capture_display_footer">Sélectionnez un ou plusieurs écrans. L\'écran sur lequel vous regardez <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> est ignoré.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         DEEPL — settings hints
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="hint_deepl_key">Collez ici votre clé d\'API <xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         TRANSLATION FALLBACK NOTES
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="note_mlkit_no_internet">⚠ Aucune connexion Internet — affichage de la traduction hors ligne (qualité inférieure).</string>
+
+    <string name="note_mlkit_service_unavailable">⚠ Service de traduction indisponible — affichage de la traduction hors ligne (qualité inférieure).</string>
+    <string name="note_mlkit_service_cooldown">⚠ Service de traduction temporairement indisponible. Affichage de la traduction hors ligne (qualité inférieure) jusqu\'à <xliff:g id="retry_time" example="3:42 PM">%1$s</xliff:g>.</string>
+    <string name="note_mlkit_quota_exhausted">⚠ Quota de traduction épuisé. Affichage de la traduction hors ligne (qualité inférieure) jusqu\'à <xliff:g id="retry_time" example="3:42 PM">%1$s</xliff:g>.</string>
+    <string name="note_mlkit_account_issue">⚠ Problème de compte du service de traduction (facturation ou crédit). Affichage de la traduction hors ligne (qualité inférieure). Vérifiez le service dans les réglages.</string>
+
+    <string name="note_low_memory_fallback">⚠ Mémoire insuffisante — affichage de la traduction hors ligne (qualité inférieure).</string>
+
+    <string name="translation_source_label">Traduit par <xliff:g id="backend_name" example="DeepL">%1$s</xliff:g></string>
+
+    <string name="ocr_source_label">Reconnu par <xliff:g id="ocr_engine" example="PaddleOCR">%1$s</xliff:g></string>
+
+    <string name="ocr_picker_title">Choisir l\'outil OCR</string>
+
+    <string name="ocr_picker_message">L\'OCR sert à extraire le texte d\'une capture d\'écran. Différents outils peuvent mieux convenir à différentes polices.</string>
+
+    <string name="cd_choose_ocr">Choisir l\'outil OCR</string>
+
+    <string name="translation_picker_title">Choisir le service de traduction</string>
+
+    <string name="translation_picker_message">Le service que vous choisissez traduit à nouveau ce texte. Vos paramètres restent inchangés.</string>
+
+    <string name="cd_choose_translation_service">Choisir le service de traduction</string>
+
+    <string name="translation_pick_failed_title">Impossible de traduire</string>
+
+    <string name="translation_pick_failed_generic"><xliff:g id="service" example="Firefox Translations">%1$s</xliff:g> n\'a pas pu traduire ce texte.</string>
+
+    <string name="cd_change_source_language">Changer la langue du jeu</string>
+
+    <string name="cd_change_target_language">Changer votre langue</string>
+
+    <string name="error_live_mode_unsupported_backend">Le mode en direct n\'est pas disponible avec la méthode de capture d\'écran actuelle.</string>
+
+    <string name="error_screen_capture_denied">Mode en direct arrêté — l\'autorisation de capture d\'écran a été refusée.</string>
+
+    <string name="error_single_app_not_fullscreen">La traduction est en pause — l\'appli capturée n\'occupe pas tout l\'écran. Elle reprend dès que l\'appli repasse en plein écran.</string>
+
+    <string name="error_capture_blocked_secure">Impossible de lire quoi que ce soit. Le contenu protégé bloque la capture d\'écran.</string>
+
+    <string name="probe_initializing">Initialisation…</string>
+
+    <string name="startup_initializing_auto_mode">Initialisation du mode automatique…</string>
+
+    <string name="slow_ocr_prompt_title">La reconnaissance de texte est lente</string>
+
+    <string name="slow_ocr_prompt_message">Cet appareil met du temps à lire l\'écran. Passez au moteur plus rapide pour accélérer le traitement, même si la qualité de lecture peut être légèrement inférieure. Vous pouvez changer à tout moment dans les paramètres :\n\n<xliff:g id="settings" example="Settings">%1$s</xliff:g> → <xliff:g id="section" example="Capture &amp; overlay">%2$s</xliff:g> → <xliff:g id="ocr_header" example="Text recognition (OCR)">%3$s</xliff:g></string>
+
+    <string name="slow_ocr_prompt_message_camera">Cet appareil met du temps à lire le texte de l\'appareil photo. Passez au moteur plus rapide pour accélérer le traitement, même si la qualité de lecture peut être légèrement inférieure. Vous pouvez changer le moteur de l\'appareil photo à tout moment via l\'engrenage des paramètres sur cet écran.</string>
+
+    <string name="slow_ocr_prompt_switch">Utiliser le moteur rapide</string>
+
+    <string name="slow_ocr_prompt_keep">Conserver le moteur actuel</string>
+
+    <string name="stream_kind_prompt_title">Quelle option de partage avez-vous choisie ?</string>
+
+    <string name="stream_kind_prompt_message">La traduction en direct ne fonctionne pas de la même manière pour une seule appli que pour tout l\'écran, et le système n\'indique pas ce qui a été partagé.</string>
+
+    <string name="stream_kind_share_one_app">Partager une appli</string>
+
+    <string name="stream_kind_share_entire_screen">Partager tout l\'écran</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SECTION HEADERS (translation-result screen)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="section_original">Original</string>
+
+    <string name="section_translation">Traduction</string>
+
+    <string name="section_words">Mots</string>
+    <string name="section_words_count">Mots · <xliff:g id="count" example="6">%1$d</xliff:g></string>
+    <string name="section_ask">Questions</string>
+    <string name="ask_question_hint">Posez votre propre question…</string>
+    <string name="cd_ask_send">Envoyer la question</string>
+    <string name="cd_ask_close">Fermer la réponse</string>
+    <string name="cd_toggle_ask_visibility">Afficher ou masquer les questions</string>
+    <string name="ask_status_asking">Question posée à <xliff:g id="service_name" example="Gemini">%1$s</xliff:g>…</string>
+    <string name="ask_status_asking_unnamed">Envoi de la question…</string>
+    <string name="ask_answered_by">Réponse fournie par <xliff:g id="service_name" example="Gemini">%1$s</xliff:g></string>
+    <string name="ask_picker_title">Choisir l\'IA qui répond</string>
+    <string name="ask_picker_message">L\'IA que vous choisissez répond à nouveau à cette question. Vos paramètres restent inchangés.</string>
+    <string name="ask_picker_header_online">Services d\'IA en ligne</string>
+    <string name="ask_picker_header_offline">Modèles sur l\'appareil</string>
+    <string name="cd_choose_ask_service">Choisir l\'IA qui répond</string>
+    <string name="ask_answer_cut">Cette réponse a atteint la limite de longueur et a été tronquée.</string>
+    <string name="ask_spoiler_warning">⚠ Les réponses peuvent dévoiler la traduction masquée.</string>
+    <string name="ask_out_of_scope"><xliff:g id="service_name" example="Yumikata Cloud">%1$s</xliff:g> ne répond qu\'aux questions sur cette phrase, comme son sens, sa grammaire ou son vocabulaire.</string>
+    <string name="ask_failed">Impossible d\'obtenir une réponse.</string>
+    <string name="ask_retry">Réessayer</string>
+    <string name="ask_no_llm_title">Les questions nécessitent un modèle d\'IA</string>
+    <string name="ask_no_llm_message">Vos questions sur cette phrase sont envoyées à un modèle d\'IA. Ajoutez un service d\'IA en ligne, ou activez un modèle sur l\'appareil, dans « Services de traduction ».</string>
+    <string name="ask_no_llm_open_services">Services de traduction</string>
+    <string name="ask_preset_grammar_breakdown">Analyse grammaticale</string>
+    <string name="cd_ask_add_question">Ajouter une question enregistrée</string>
+    <string name="ask_question_editor_new_title">Nouvelle question enregistrée</string>
+    <string name="ask_question_editor_edit_title">Modifier la question</string>
+    <string name="ask_question_editor_title_hint">Titre</string>
+    <string name="ask_question_editor_question_hint">Question à poser sur le texte capturé</string>
+    <string name="ask_question_editor_delete">Supprimer</string>
+    <string name="ask_question_delete_title">Supprimer « <xliff:g id="title" example="Grammar breakdown">%1$s</xliff:g> » ?</string>
+    <string name="ask_question_delete_message">Cette action retire la question enregistrée de la section « Questions ».</string>
+    <string name="ask_question_delete_confirm">Supprimer</string>
+    <string name="ask_settings_header_saved">Questions enregistrées</string>
+    <string name="ask_settings_add_title">Ajouter une question enregistrée</string>
+    <string name="ask_settings_header_advanced">Avancé</string>
+    <string name="ask_prompt_system_row_title">Prompt système pour toutes les questions</string>
+    <string name="ask_prompt_system_row_subtitle">Les instructions envoyées avec chaque question, qu\'il s\'agisse d\'une question enregistrée, d\'une question que vous saisissez ou de celle du bouton qui explique un mot.</string>
+    <string name="ask_prompt_word_row_title">Question sur un mot</string>
+    <string name="ask_prompt_word_row_subtitle">La question posée lorsque vous appuyez sur le bouton qui explique un mot. Le prompt système ci-dessus l\'accompagne, comme pour toute question.</string>
+    <string name="ask_prompt_word_editor_title">Question sur un mot</string>
+    <string name="ask_prompt_system_editor_title">Prompt Questions</string>
+    <string name="cd_word_explain">Expliquer le mot dans cette phrase</string>
+    <string name="word_explain_title">Dans cette phrase</string>
+    <string name="word_explain_ask">Expliquer comment ce mot est employé</string>
+
+    <string name="words_loading">Recherche des mots…</string>
+
+    <string name="lens_loading">Recherche…</string>
+    <string name="load_more_count">Charger plus (<xliff:g id="count" example="2">%1$d</xliff:g>)</string>
+    <string name="section_other_matches">Autres correspondances</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         REGION PICKER
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="label_select_region">Sélectionner une zone</string>
+
+    <string name="region_overlay_drag_instruction">Faites glisser les bords pour limiter les captures d\'écran à cette zone</string>
+
+    <string name="label_edit">Modifier</string>
+
+    <string name="label_done">Terminé</string>
+
+    <string name="label_add_custom_region">+ Ajouter une zone personnalisée</string>
+
+    <string name="label_add_custom_region_title">Ajouter une zone personnalisée</string>
+
+    <string name="label_region_drag_hint">Faites glisser le cadre de la zone sur l\'écran de jeu pour sélectionner la zone souhaitée. Faites glisser le bord supérieur ou inférieur, ou faites glisser le milieu pour déplacer tout le cadre.</string>
+
+    <string name="label_region_name">Nom de la zone</string>
+
+    <string name="hint_region_name">ex. : Boîte de dialogue</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         FLOATING ICON CELL
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="settings_show_overlay_icon">Sur l\'icône flottante</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         CAPTURE LIFECYCLE
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="capture_lifecycle_start">Activer</string>
+
+    <string name="capture_lifecycle_stop">Désactiver</string>
+
+    <string name="capture_lifecycle_state_on">Activé</string>
+
+    <string name="capture_lifecycle_state_off">Désactivé</string>
+
+    <string name="capture_lifecycle_on_subtitle">Capture d\'écran autorisée</string>
+
+    <string name="capture_lifecycle_off_subtitle">Autoriser la capture d\'écran</string>
+
+    <string name="capture_lifecycle_standby_subtitle">Capture d\'écran en veille</string>
+
+    <string name="game_screen_controls_title">Afficher les commandes à l\'écran</string>
+
+    <string name="record_audio_action">Enregistrer l\'audio</string>
+
+    <string name="audio_recording_row_start">Démarrer l\'enregistrement audio</string>
+
+    <string name="audio_recording_row_active">Enregistrement audio en cours</string>
+    <string name="audio_recording_row_failed">Échec de l\'enregistrement audio</string>
+
+    <string name="fast_path_alert_title">Erreur d\'enregistrement audio</string>
+    <string name="fast_path_alert_message">Pour rétablir l\'enregistrement audio, fermez complètement votre jeu, puis rouvrez-le pendant que <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> est déjà lancé.\n\nCertains jeux diffusent leur audio de telle sorte qu\'il ne peut être enregistré que si l\'enregistrement est activé avant l\'ouverture du jeu.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         MEDIAPROJECTION OVERLAY-PERMISSION DIALOG
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="mp_overlay_permission_title">Superposition aux autres applis</string>
+
+    <string name="mp_overlay_permission_message"><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> a besoin de l\'autorisation de s\'afficher par-dessus les autres applis afin que les commandes flottantes de l\'écran de jeu puissent apparaître au-dessus de votre jeu.</string>
+
+    <string name="mp_overlay_permission_button">Ouvrir les paramètres</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         FLOATING-ICON GESTURES
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="icon_gesture_drag">Faire glisser</string>
+
+    <string name="icon_gesture_hold">Maintenir</string>
+
+    <string name="icon_gesture_tap">Appuyer</string>
+
+    <string name="icon_action_lookup_words">Survoler un mot pour voir sa définition</string>
+
+    <string name="icon_action_pull_out_window">Sortir la fenêtre de résultats</string>
+
+    <string name="icon_action_show_translations">Afficher les traductions à l\'écran</string>
+
+    <string name="icon_action_open_quick_menu">Ouvrir le menu rapide</string>
+
+    <string name="icon_action_capture_screen">Capturer l\'écran</string>
+
+    <string name="icon_action_toggle_auto_translate">Lancer/arrêter la traduction auto</string>
+
+    <string name="icon_action_swap_furigana">Basculer entre traduction et furigana</string>
+
+    <string name="icon_action_swap_pinyin">Basculer entre traduction et pinyin</string>
+
+    <string name="icon_action_change_game_language">Changer la langue du jeu</string>
+    <string name="icon_action_tap_to_lookup">Activer la recherche au toucher</string>
+
+    <string name="icon_action_translating_from">Langue du jeu : <xliff:g id="language" example="Japanese">%1$s</xliff:g></string>
+
+    <string name="icon_gestures_no_menu_title">Aucun geste n\'ouvre le menu rapide</string>
+
+    <string name="icon_gestures_no_menu_message">Le menu rapide ne sera plus accessible depuis l\'icône flottante. Associez « Ouvrir le menu rapide » au geste Maintenir ou Appuyer pour qu\'il reste disponible.</string>
+
+    <string name="icon_gestures_no_menu_confirm">J\'ai compris</string>
+
+    <string name="overlay_icon_a11y_required_title">Accessibilité requise</string>
+
+    <string name="overlay_icon_a11y_required_message">L\'icône flottante nécessite l\'autorisation d\'accessibilité pour dessiner sur l\'écran de jeu.\n\nAccédez à Paramètres → Accessibilité → Applications téléchargées → <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> → Activer.</string>
+
+    <string name="a11y_stuck_title">L\'accessibilité doit être redémarrée</string>
+
+    <string name="a11y_stuck_message">L\'accessibilité est activée pour <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, mais Android a arrêté le service et ne le redémarrera pas de lui-même. Votre appareil peut signaler l\'application comme défaillante dans les paramètres d\'accessibilité.\n\nPour corriger cela, désactivez puis réactivez le service dans vos paramètres d\'accessibilité.</string>
+
+    <string name="a11y_stuck_message_xiaomi">Sur les appareils Xiaomi, autorisez également le démarrage automatique pour <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> et réglez son utilisation de la batterie sur « Aucune restriction » dans les paramètres système de l\'application. Sans cela, le système pourrait continuer d\'arrêter le service.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         ACCESSIBILITY-REQUIRED ALERT
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="a11y_required_alert_title">Accessibilité requise</string>
+
+    <string name="a11y_required_displays_message">Changer d\'écran ou traduire plusieurs écrans à la fois nécessite l\'autorisation d\'accessibilité. Elle permet à <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> de capturer n\'importe quel écran, pas seulement l\'écran principal.</string>
+
+    <string name="a11y_required_hotkey_message">Définir des raccourcis nécessite l\'autorisation d\'accessibilité. Elle permet à <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> de détecter les touches sur lesquelles vous appuyez pendant que vous jouez.</string>
+
+    <string name="a11y_required_enhanced_message"><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> utilise ces commandes avancées pour améliorer l\'expérience de traduction automatique.</string>
+
+    <string name="requires_android_11_title">Nécessite Android 11</string>
+    <string name="requires_android_11_message">Cette fonctionnalité nécessite Android 11 ou une version ultérieure.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         ENHANCED AUTO-TRANSLATE ROW
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="enhanced_auto_translate_title">Traduction automatique améliorée</string>
+
+    <string name="enhanced_auto_translate_subtitle_off">Plus lisible, plus réactive, plus stable. Nécessite l\'accès à l\'accessibilité.</string>
+
+    <string name="enhanced_auto_translate_subtitle_on">Activée</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         ANKI INTEGRATION
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="anki_deck_picker_empty">Aucun paquet trouvé</string>
+
+    <string name="anki_deck_picker_loading">Chargement des paquets…</string>
+    <string name="anki_deck_picker_title">Sélectionner le paquet Anki</string>
+
+    <string name="anki_card_type_picker_loading">Chargement des types de carte…</string>
+
+    <string name="anki_page_description"><xliff:g id="brand_anki" example="Anki">Anki</xliff:g> est une application gratuite et populaire de cartes de révision, pour mémoriser entre autres du vocabulaire. Elle repose sur la répétition espacée : chaque carte vous est présentée juste au moment où vous alliez l\'oublier, si bien que vous révisez souvent ce qui est difficile et rarement ce qui est facile.</string>
+
+    <string name="anki_app_row_label">Application <xliff:g id="brand_anki" example="Anki">Anki</xliff:g></string>
+
+    <string name="anki_app_picker_message">Choisissez l\'application dans laquelle <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> enregistre les cartes.</string>
+
+    <string name="anki_download_button">Télécharger <xliff:g id="anki_app_name" example="AnkiDroid">%1$s</xliff:g></string>
+
+    <string name="anki_allow_access_button">Autoriser l\'accès</string>
+
+    <string name="anki_permission_denied">Accès non autorisé. Vous pouvez l\'autoriser dans les autorisations de l\'appli <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>.</string>
+
+    <string name="anki_no_deck_selected">Aucun paquet trouvé dans votre application <xliff:g id="brand_anki" example="Anki">Anki</xliff:g></string>
+
+    <string name="anki_added_no_audio">Ajouté à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g> (audio indisponible)</string>
+    <string name="anki_added_voice_fell_back">Ajouté à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g> (service vocal indisponible, voix de l\'appareil utilisée)</string>
+
+    <string name="anki_added_no_screenshot">Ajouté à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g> (capture d\'écran indisponible)</string>
+
+    <string name="anki_added_no_screenshot_or_audio">Ajouté à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g> (capture d\'écran et audio indisponibles)</string>
+
+    <string name="anki_added_sentence_success">Carte de phrase ajoutée à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g></string>
+
+    <string name="anki_added_word_success">Carte de mot ajoutée à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g></string>
+
+    <string name="anki_adding_in_progress">Ajout à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g>…</string>
+
+    <string name="anki_send_failed_title">Impossible d\'ajouter la carte</string>
+
+    <string name="anki_send_failed_message">Votre application <xliff:g id="brand_anki" example="Anki">Anki</xliff:g> n\'a pas accepté la carte. Vérifiez qu\'elle est lancée, puis réessayez.</string>
+
+    <string name="anki_card_too_large_title">Carte trop volumineuse</string>
+
+    <string name="anki_card_too_large_prompt">Les définitions du dictionnaire de cette carte sont trop volumineuses pour être envoyées à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g>. Enregistrer une carte simplifiée avec des définitions en texte brut ?</string>
+
+    <string name="anki_card_too_large_simplify">Enregistrer en version simplifiée</string>
+
+    <string name="anki_card_too_large_failed">Cette carte est trop volumineuse pour <xliff:g id="brand_anki" example="Anki">Anki</xliff:g>, même avec des définitions simplifiées. Essayez de retirer quelques mots ou de raccourcir la phrase.</string>
+    <string name="anki_notes_no_field_title">Aucun champ pour votre remarque</string>
+    <string name="anki_notes_no_field_message">Ce type de carte n\'a aucun champ mappé sur « Remarques » : votre remarque ne peut donc pas être enregistrée sur la carte. Enregistrer la carte sans elle ?</string>
+    <string name="anki_notes_no_field_save_anyway">Enregistrer quand même</string>
+
+    <string name="anki_added_simplified">Ajouté à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g> (définitions simplifiées pour tenir)</string>
+
+    <string name="anki_mode_sentence">Phrase</string>
+
+    <string name="anki_mode_word">Mot</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         ANKI REVIEW SHEET
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="anki_sheet_title_new_card">Nouvelle carte <xliff:g id="brand_anki" example="Anki">Anki</xliff:g></string>
+
+    <string name="anki_deck_row_label">Paquet</string>
+
+    <string name="anki_deck_row_empty">Choisir un paquet</string>
+
+    <string name="anki_deck_label_format">Paquet : <xliff:g id="deck_name" example="Vocabulary">%1$s</xliff:g></string>
+
+    <string name="anki_save_button_label">Enregistrer la carte <xliff:g id="brand_anki" example="Anki">Anki</xliff:g></string>
+
+    <string name="anki_group_original">Original</string>
+
+    <string name="anki_group_translation">Traduction</string>
+
+    <string name="anki_group_words_count">Mots sur la carte · <xliff:g id="words_count" example="3">%d</xliff:g></string>
+
+    <string name="anki_group_definitions">Définitions</string>
+    <string name="anki_group_notes">Remarques</string>
+    <string name="anki_group_sentence">Phrase</string>
+    <string name="anki_notes_hint">Ajoutez une remarque à cette carte</string>
+    <string name="cd_anki_notes_clear">Effacer la remarque</string>
+
+    <string name="anki_group_screenshot">Capture d\'écran</string>
+
+    <string name="anki_words_helper_hide">Ces mots seront inclus dans la carte <xliff:g id="brand_anki" example="Anki">Anki</xliff:g>. Appuyez sur un mot pour le mettre en évidence. Appuyez sur <xliff:g id="hide_icon" example="👁">%1$s</xliff:g> pour l\'exclure de la carte.</string>
+
+    <string name="anki_translation_error">Impossible de traduire</string>
+
+    <string name="anki_word_remove_content_description">Retirer de la carte</string>
+    <string name="hidden_word_hide_content_description">Masquer le mot</string>
+    <string name="hidden_word_show_content_description">Afficher le mot</string>
+    <string name="hidden_word_save_failed">Impossible d\'enregistrer. Réessayez</string>
+
+    <string name="anki_screenshot_remove_content_description">Retirer la capture d\'écran</string>
+    <string name="anki_screenshot_crop">Rogner la capture d\'écran</string>
+    <string name="anki_screenshot_crop_instruction">Faites glisser les bords pour rogner l\'image</string>
+
+    <string name="anki_group_audio">Audio</string>
+
+    <string name="anki_audio_preview_content_description">Écouter l\'audio</string>
+
+    <string name="anki_word_audio_row_title">Inclure l\'audio</string>
+
+    <string name="anki_game_audio_row_title">Enregistrer l\'audio du jeu</string>
+
+    <string name="anki_game_audio_row_subtitle">Conserve les dernières minutes de l\'audio du jeu afin que les nouvelles cartes de phrase puissent utiliser la véritable réplique</string>
+
+    <string name="anki_game_audio_permission_denied">Autorisation refusée — l\'enregistrement de l\'audio du jeu reste désactivé</string>
+
+    <string name="anki_audio_offer_title">Enregistrer l\'audio du jeu ?</string>
+
+    <string name="anki_audio_offer_message">Yumikata peut conserver les dernières minutes de l\'audio du jeu, afin que les nouvelles cartes de phrase puissent inclure un extrait de la réplique. Vous pouvez modifier ce choix à tout moment dans les paramètres.</string>
+
+    <string name="audio_source_game_name">Audio du jeu</string>
+
+    <string name="audio_source_game_ready">Extrait de votre partie récente</string>
+
+    <string name="audio_source_game_enable_hint">Enregistrement désactivé — activez-le afin de capturer l\'audio du jeu pour vos prochaines cartes</string>
+
+    <string name="game_audio_zoom_hint">Pincez pour afficher une portion plus ou moins longue de l\'audio</string>
+
+    <string name="game_audio_trim_duration">Sélection : <xliff:g id="seconds" example="2.4">%1$s</xliff:g> s · Enregistrement : <xliff:g id="total_seconds" example="147">%2$s</xliff:g> s</string>
+
+    <string name="anki_game_audio_cell_untrimmed">Rognage à l\'enregistrement de la carte</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         CARD TYPE PICKER + FIELD MAPPING
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="anki_card_type_row_label">Type de carte</string>
+
+    <string name="anki_card_type_row_empty">Par défaut (<xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>)</string>
+
+    <string name="anki_card_type_pick_title">Sélectionner le type de carte</string>
+
+    <string name="anki_card_type_no_models">Aucun type de carte trouvé dans votre application <xliff:g id="brand_anki" example="Anki">Anki</xliff:g></string>
+
+    <string name="anki_card_type_stale_fallback">Le type de carte n\'existe plus ; utilisation du type par défaut</string>
+
+    <string name="anki_card_type_section_default">Par défaut</string>
+
+    <string name="anki_card_type_section_custom">Types de carte</string>
+
+    <string name="anki_card_type_edit_mapping_row_label">Modifier le mappage des champs</string>
+
+    <string name="anki_field_mapping_title">Configurer <xliff:g id="card_type_name" example="Lapis sentence">%1$s</xliff:g></string>
+
+    <string name="anki_field_mapping_save">Enregistrer</string>
+
+    <string name="anki_field_mapping_unconfigured">Configurez les champs de ce type de carte avant l\'envoi</string>
+
+    <string name="anki_first_field_unmapped">Mappez « <xliff:g id="field_name" example="Key">%1$s</xliff:g> » pour qu\'<xliff:g id="brand_anki" example="Anki">Anki</xliff:g> identifie la note.</string>
+
+    <string name="anki_first_field_empty">Le champ « <xliff:g id="field_name" example="Key">%1$s</xliff:g> » est vide sur cette carte. <xliff:g id="brand_anki" example="Anki">Anki</xliff:g> utilise le premier champ pour identifier la note : ce champ doit donc contenir une valeur sur chaque carte.</string>
+
+    <string name="anki_models_unavailable">Impossible d\'obtenir les types de carte de votre application <xliff:g id="brand_anki" example="Anki">Anki</xliff:g>. Réessayez dans un instant.</string>
+
+    <string name="anki_card_type_basic_no_mapping">Les types de carte basiques n\'ont pas besoin de mappage de champs — le recto et le verso sont remplis automatiquement selon que vous enregistrez un mot ou une phrase.</string>
+
+    <string name="anki_content_source_pick_title">Mapper « <xliff:g id="field_name" example="Expression">%1$s</xliff:g> »</string>
+
+    <string name="anki_long_press_footer">ASTUCE : Si vous voulez créer une carte instantanément sans la modifier, appuyez longuement sur n\'importe quel bouton qui vous mènerait normalement à la page de création de carte <xliff:g id="brand_anki" example="anki">anki</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         CONTENT SOURCE LABELS
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="anki_content_none">Vide</string>
+    <string name="anki_content_none_desc">N\'envoie rien — le champ <xliff:g id="brand_anki" example="Anki">Anki</xliff:g> reste vide.</string>
+
+    <string name="anki_content_expression">Mot / entrée</string>
+    <string name="anki_content_expression_desc">La forme du dictionnaire du mot mis en évidence, sans crochets. Exemple : 聞く</string>
+
+    <string name="anki_content_expression_furigana">Mot / entrée avec furigana</string>
+    <string name="anki_content_expression_furigana_desc">La forme du dictionnaire avec crochets de furigana par kanji, pour les champs affichés via \{\{furigana:\}\}. Exemple : 聞[き]く</string>
+
+    <string name="anki_content_reading">Lecture du mot (kana)</string>
+    <string name="anki_content_reading_desc">La lecture en kana uniquement du mot mis en évidence. Exemple : きく</string>
+
+    <string name="anki_content_sentence">Phrase source</string>
+    <string name="anki_content_sentence_desc">La phrase source avec le mot mis en évidence en gras. Exemple : 友達に<b>聞いた</b></string>
+
+    <string name="anki_content_sentence_furigana">Phrase source avec furigana</string>
+    <string name="anki_content_sentence_furigana_desc">La phrase source avec crochets de furigana par kanji, pour les champs affichés via \{\{furigana:\}\}. Exemple : 友達[ともだち]に<b>聞[き]いた</b></string>
+
+    <string name="anki_content_sentence_translation">Phrase traduite</string>
+    <string name="anki_content_sentence_translation_desc">La traduction de la phrase source dans la langue cible que vous avez sélectionnée.</string>
+
+    <string name="anki_content_definition">Définition</string>
+    <string name="anki_content_definition_desc">La ou les définitions du dictionnaire du mot mis en évidence, au format HTML.</string>
+
+    <string name="anki_content_examples">Phrases d\'exemple</string>
+    <string name="anki_content_examples_desc">Phrases d\'exemple de <xliff:g id="brand_tatoeba" example="Tatoeba">Tatoeba</xliff:g> pour le mot mis en évidence, lorsqu\'elles sont disponibles.</string>
+
+    <string name="anki_content_picture">Capture d\'écran</string>
+    <string name="anki_content_picture_desc">Une capture de l\'écran de jeu, encadrée par le balisage &lt;img&gt; et prête pour un champ Image / Capture d\'écran.</string>
+
+    <string name="anki_content_word_audio">Audio du mot</string>
+    <string name="anki_content_word_audio_desc">Audio de synthèse vocale du mot, prêt pour un champ Word Audio.</string>
+
+    <string name="anki_content_sentence_audio">Audio de la phrase</string>
+    <string name="anki_content_sentence_audio_desc">Audio de synthèse vocale de la phrase, prêt pour un champ Sentence Audio.</string>
+
+    <string name="anki_content_frequency">Étoiles de fréquence</string>
+    <string name="anki_content_frequency_desc">Évaluation de la fréquence du mot mis en évidence sous forme d\'étoiles. Exemple : ★★★</string>
+
+    <string name="anki_content_part_of_speech">Catégorie grammaticale</string>
+    <string name="anki_content_part_of_speech_desc">Étiquette de catégorie grammaticale du mot mis en évidence (cartes en mode mot uniquement). Exemple : noun</string>
+
+    <string name="anki_content_words_table">Liste de mots (cartes de phrase)</string>
+    <string name="anki_content_words_table_desc">Une liste formatée de tous les mots que <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> a détectés dans la phrase, avec lectures et définitions.</string>
+
+    <string name="anki_content_pitch_position">Position de l\'accent tonal</string>
+    <string name="anki_content_pitch_position_desc">Position(s) de la chute de l\'accent tonal pour le mot mis en évidence, séparées par des virgules. Pour le champ « PitchPosition » de <xliff:g id="brand_lapis" example="Lapis">Lapis</xliff:g> ou « PAOverride » de <xliff:g id="brand_jpmn" example="JPMN">JPMN</xliff:g>. Exemple : 0,2</string>
+
+    <string name="anki_content_frequency_values">Liste de fréquence</string>
+    <string name="anki_content_frequency_values_desc">L\'évaluation en ★ ainsi que chaque valeur de dictionnaire de fréquence pour le mot mis en évidence, sous forme de liste. Pour le champ « Frequency » de <xliff:g id="brand_lapis" example="Lapis">Lapis</xliff:g>.</string>
+
+    <string name="anki_content_frequency_stylized">Liste de fréquence (style JPMN)</string>
+    <string name="anki_content_frequency_stylized_desc">La même liste de fréquence, générée dans le format stylisé propre à <xliff:g id="brand_jpmn" example="JPMN">JPMN</xliff:g> pour son champ « FrequenciesStylized ». À utiliser uniquement sur les cartes <xliff:g id="brand_jpmn" example="JPMN">JPMN</xliff:g>.</string>
+
+    <string name="anki_content_frequency_harmonic">Numéro de tri par fréquence</string>
+    <string name="anki_content_frequency_harmonic_desc">Un nombre unique pour trier les cartes par fréquence, la moyenne harmonique des fréquences du mot dans les dictionnaires (plus bas = plus fréquent). Pour le champ « FreqSort » de <xliff:g id="brand_lapis" example="Lapis">Lapis</xliff:g> ou « FrequencySort » de <xliff:g id="brand_jpmn" example="JPMN">JPMN</xliff:g>.</string>
+    <string name="anki_content_glossary">Définitions (format <xliff:g id="brand_yomitan" example="Yomitan">Yomitan</xliff:g>)</string>
+    <string name="anki_content_glossary_desc">Les définitions du mot mis en évidence dans chaque dictionnaire, écrites comme <xliff:g id="brand_yomitan" example="Yomitan">Yomitan</xliff:g> les écrit. Pour les types de carte conçus pour <xliff:g id="brand_yomitan2" example="Yomitan">Yomitan</xliff:g>, comme le champ « Glossary » de <xliff:g id="brand_lapis" example="Lapis">Lapis</xliff:g>.</string>
+    <string name="anki_content_glossary_primary">Dictionnaire principal (format <xliff:g id="brand_yomitan" example="Yomitan">Yomitan</xliff:g>)</string>
+    <string name="anki_content_glossary_primary_desc">Uniquement les définitions du dictionnaire le plus prioritaire qui contient le mot mis en évidence, écrites comme <xliff:g id="brand_yomitan" example="Yomitan">Yomitan</xliff:g> les écrit. Pour le champ « MainDefinition » de <xliff:g id="brand_lapis" example="Lapis">Lapis</xliff:g>.</string>
+    <string name="anki_content_notes">Remarques</string>
+    <string name="anki_content_notes_desc">La remarque que vous saisissez sur la carte avant de l\'enregistrer. Vide si vous n\'en saisissez aucune.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         CARD-TYPE STATE FLAGS
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="anki_content_flag_vocabulary">Marqueur de carte de vocabulaire (x)</string>
+    <string name="anki_content_flag_vocabulary_desc">Émet « x » uniquement lors des envois en mode mot — à utiliser pour les champs de modèle comme « Is Vocabulary Card » de <xliff:g id="brand_migaku" example="Migaku">Migaku</xliff:g>.</string>
+
+    <string name="anki_content_flag_sentence">Marqueur de carte de phrase (x)</string>
+    <string name="anki_content_flag_sentence_desc">Émet « x » uniquement lors des envois en mode phrase — à utiliser pour les champs de modèle comme « IsSentenceCard » de <xliff:g id="brand_lapis" example="Lapis">Lapis</xliff:g> ou <xliff:g id="brand_jpmn" example="JPMN">JPMN</xliff:g>.</string>
+
+    <string name="anki_content_flag_targeted_sentence">Marqueur de carte de phrase ciblée (x)</string>
+    <string name="anki_content_flag_targeted_sentence_desc">Émet « x » lors des envois de phrase comportant un mot cible mis en évidence — à utiliser pour « IsTargetedSentenceCard » de <xliff:g id="brand_jpmn" example="JPMN">JPMN</xliff:g>.</string>
+
+    <string name="anki_content_flag_always_on">Marqueur toujours actif (x)</string>
+    <string name="anki_content_flag_always_on_desc">Émet toujours « x ». À utiliser pour les champs de modèle que vous voulez activer sans condition.</string>
+
+    <string name="anki_content_section_content">Contenu</string>
+    <string name="anki_content_section_flag">Indicateur de type de carte</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         GENERIC CHROME
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="cd_back">Retour</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         APPEARANCE — theme mode and accent picker
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="pt_theme_mode_system">Système</string>
+    <string name="pt_theme_mode_dark">Sombre</string>
+    <string name="pt_theme_mode_light">Clair</string>
+
+    <string name="pt_accent_label">Couleur d\'accent</string>
+
+    <string name="pt_accent_coral">Corail</string>
+    <string name="pt_accent_amber">Ambre</string>
+    <string name="pt_accent_lime">Citron vert</string>
+    <string name="pt_accent_mint">Menthe</string>
+    <string name="pt_accent_teal">Sarcelle</string>
+    <string name="pt_accent_aqua">Aqua</string>
+    <string name="pt_accent_sky">Ciel</string>
+    <string name="pt_accent_steel">Acier</string>
+    <string name="pt_accent_violet">Violet</string>
+    <string name="pt_accent_orchid">Orchidée</string>
+    <string name="pt_accent_rose">Rose</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         DEEPL — detail screen
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="deepl_settings_save">Enregistrer</string>
+
+    <string name="deepl_settings_close_cd">Fermer</string>
+
+    <string name="deepl_settings_get_key_title">Obtenir une clé d\'API <xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g> gratuite</string>
+
+    <string name="deepl_settings_get_key_subtitle">Le forfait gratuit inclut 500 000 caractères par mois, mais nécessite une carte de crédit pour s\'inscrire</string>
+
+    <string name="deepl_settings_about"><xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g> est un service de traduction réputé pour sa qualité élevée, en particulier pour les langues européennes.</string>
+    <string name="pt_cloud_display_name_alpha"><xliff:g id="service" example="Yumikata Cloud">Yumikata Cloud</xliff:g> (alpha)</string>
+
+    <string name="llm_backend_preset_custom">Personnalisé</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         GENERIC LLM BACKEND SETTINGS (OpenAI / Gemini / DeepSeek)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="llm_backend_api_key_label">Clé d\'API</string>
+    <string name="llm_backend_index_translate_note">Gratuit, sans clé d\'API. Service géré par Bilibili, qui ne publie aucune limite d\'utilisation. Le texte capturé est envoyé à Bilibili pour être traduit. Les questions que vous posez sur ce texte peuvent aussi lui être envoyées.</string>
+
+    <string name="llm_backend_model_label">Modèle</string>
+
+    <string name="llm_backend_provider_label">Fournisseur</string>
+
+    <string name="llm_backend_base_url_label">URL personnalisée</string>
+    <string name="llm_backend_base_url_custom_hint">Saisissez l\'URL de votre serveur</string>
+    <string name="llm_backend_base_url_invalid">Utilisez https:// — http:// n\'est autorisé que pour une adresse locale ou de réseau local</string>
+
+    <string name="llm_backend_get_key_title_fmt">Obtenir une clé d\'API <xliff:g id="backend_name" example="OpenAI">%1$s</xliff:g></string>
+    <string name="llm_backend_thinking_title">Mode réflexion</string>
+    <string name="llm_backend_thinking_subtitle">Le modèle réfléchit avant de répondre. C\'est plus lent, et la réflexion est facturée comme des tokens de sortie.</string>
+
+    <string name="llm_backend_reasoning_title">Niveau de réflexion</string>
+    <string name="llm_backend_reasoning_subtitle">Détermine à quel point le modèle réfléchit avant de répondre. Plus le niveau est élevé, plus c\'est lent, et la réflexion est facturée comme des tokens de sortie.</string>
+    <string name="llm_backend_reasoning_off">Désactivé</string>
+    <string name="llm_backend_reasoning_minimal">Minimal</string>
+    <string name="llm_backend_reasoning_low">Faible</string>
+    <string name="llm_backend_reasoning_medium">Moyen</string>
+    <string name="llm_backend_reasoning_high">Élevé</string>
+
+    <string name="llm_backend_model_custom_entry">Personnalisé…</string>
+
+    <string name="llm_model_picker_loading">Chargement des modèles…</string>
+
+    <string name="llm_model_picker_fetch_failed">Impossible de récupérer la liste des modèles. Vérifiez la clé d\'API, ou saisissez un identifiant de modèle via Personnalisé….</string>
+    <string name="llm_model_picker_fetch_failed_keyless">Impossible de récupérer la liste des modèles. Réessayez plus tard, ou saisissez un identifiant de modèle via Personnalisé….</string>
+
+    <string name="llm_backend_invalid_key_alert_title">Impossible de vérifier la clé d\'API</string>
+
+    <string name="llm_backend_invalid_key_alert_message_fmt"><xliff:g id="backend_name" example="OpenAI">%1$s</xliff:g> a rejeté la clé que vous avez saisie. Vérifiez-la sur <xliff:g id="dev_console_url" example="platform.openai.com">%2$s</xliff:g> et réessayez.</string>
+    <string name="llm_backend_key_needs_workspace_scope">Cette clé n\'est pas rattachée à un espace de travail et ne peut donc pas être utilisée ici. Dans la Claude Console, créez une clé au sein d\'un espace de travail précis et saisissez celle-ci à la place.</string>
+
+    <string name="llm_backend_invalid_key_alert_button">OK</string>
+
+    <string name="settings_header_advanced_llm">Configuration IA avancée</string>
+
+    <string name="settings_llm_context_title">Utiliser les lignes récentes comme contexte</string>
+
+    <string name="settings_llm_context_subtitle">En ligne uniquement. Fournit aux traducteurs IA en ligne et à DeepL les dernières lignes du texte enregistré, pour des pronoms et des noms plus cohérents.</string>
+
+    <string name="llm_prompt_row_system_title">Prompt système</string>
+
+    <string name="llm_prompt_row_system_subtitle">Le rôle et les instructions envoyés aux traducteurs IA, en ligne comme sur l\'appareil.</string>
+
+    <string name="llm_prompt_row_translation_title">Prompt de traduction</string>
+
+    <string name="llm_prompt_row_translation_subtitle">La requête qui encadre chaque expression que vous recherchez.</string>
+
+    <string name="llm_prompt_row_batch_title">Prompt de lot</string>
+
+    <string name="llm_prompt_row_batch_subtitle">La requête utilisée par les services en ligne pour traduire tout un écran d\'un coup.</string>
+
+    <string name="llm_prompt_reset">Réinitialiser</string>
+
+    <string name="llm_prompt_reset_confirm_title">Réinitialiser ce prompt ?</string>
+
+    <string name="llm_prompt_reset_confirm_message">Vos modifications seront remplacées par le prompt intégré.</string>
+
+    <string name="llm_prompt_keywords_header">Mots-clés</string>
+
+    <string name="llm_prompt_save_anyway">Enregistrer quand même</string>
+
+    <string name="llm_prompt_kw_source_desc">Le nom anglais de la langue source, par ex. Japanese</string>
+
+    <string name="llm_prompt_kw_source_code_desc">Le code de la langue source, par ex. ja</string>
+
+    <string name="llm_prompt_kw_target_desc">Le nom anglais de la langue cible, par ex. English</string>
+
+    <string name="llm_prompt_kw_target_code_desc">Le code de la langue cible, par ex. en</string>
+
+    <string name="llm_prompt_kw_text_desc">Le texte à traduire</string>
+
+    <string name="llm_prompt_kw_context_desc">Les lignes récentes, lorsque le contexte est activé</string>
+
+    <string name="llm_prompt_kw_context_translation_desc">Les lignes récentes, lorsque le contexte est activé, et le texte de l\'écran autour d\'une phrase que vous recherchez</string>
+
+    <string name="llm_prompt_kw_count_desc">Le nombre d\'expressions dans le lot</string>
+
+    <string name="llm_prompt_kw_strings_desc">Les expressions à traduire, sous forme de tableau JSON</string>
+
+    <string name="llm_prompt_kw_answer_language_desc">La langue des réponses : son nom anglais, son nom dans cette langue et son code</string>
+
+    <string name="llm_prompt_kw_word_desc">Le mot concerné, avec sa lecture et les formes qu\'il prend dans la phrase</string>
+
+    <string name="llm_prompt_invalid_title">Impossible d\'enregistrer ce prompt</string>
+
+    <string name="llm_prompt_fatal_blank">Le prompt ne peut pas être vide.</string>
+
+    <string name="llm_prompt_fatal_missing_text">Le prompt doit contenir {text} — sans lui, l\'expression à traduire n\'est jamais envoyée au modèle.</string>
+
+    <string name="llm_prompt_fatal_missing_strings">Le prompt doit contenir {strings} — sans lui, les expressions à traduire ne sont jamais envoyées au modèle.</string>
+
+    <string name="llm_prompt_fatal_missing_word">Le prompt doit contenir {word} — sans lui, le modèle ne sait jamais sur quel mot porte votre question.</string>
+
+    <string name="llm_prompt_warning_title">Vérifiez ce prompt</string>
+
+    <string name="llm_prompt_advisory_missing_source">Il manque {source} ou {source_code} : le modèle ne saura pas depuis quelle langue il traduit.</string>
+
+    <string name="llm_prompt_advisory_missing_target">Il manque {target} ou {target_code} : le modèle ne saura pas vers quelle langue traduire.</string>
+
+    <string name="llm_prompt_advisory_missing_count">Il manque {N} : le modèle ne saura pas combien d\'expressions attendre.</string>
+
+    <string name="llm_prompt_advisory_foreign_token"><xliff:g id="keyword" example="{text}">%1$s</xliff:g> n\'est pas rempli par ce prompt et sera envoyé tel quel.</string>
+
+    <string name="llm_prompt_advisory_too_long">Ce prompt est très long. Les modèles sur l\'appareil risquent de ralentir ou de manquer de contexte.</string>
+
+    <string name="llm_prompt_discard_title">Abandonner les modifications ?</string>
+
+    <string name="llm_prompt_discard_message">Les modifications apportées à ce prompt n\'ont pas été enregistrées.</string>
+
+    <string name="llm_prompt_discard_confirm">Abandonner</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS FOOTERS (Translation Service sections)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="tr_service_order_footer">Les traductions essaient chaque service activé dans l\'ordre indiqué, en passant au suivant lorsque l\'un d\'eux est indisponible. Les services de traduction en ligne reçoivent le texte capturé. Consultez la politique de confidentialité de chaque fournisseur avant de l\'activer.</string>
+
+    <string name="tr_service_add_online">Ajouter un service de traduction en ligne</string>
+
+    <string name="add_online_service_title">Ajouter un service de traduction</string>
+
+    <string name="service_llm_badge">IA</string>
+
+    <string name="service_account_required">Compte requis</string>
+
+    <string name="service_account_required_free">Compte requis (option gratuite)</string>
+
+    <string name="service_no_account_required">Aucun compte requis</string>
+
+    <string name="tr_service_key_tail_fmt">Clé ••••<xliff:g id="key_tail" example="4f2a">%1$s</xliff:g></string>
+
+    <string name="tr_service_remove_title_fmt">Retirer <xliff:g id="service_name" example="OpenAI">%1$s</xliff:g> ?</string>
+
+    <string name="tr_service_remove_message">Cette action retire le service de la liste et supprime la clé d\'API enregistrée.</string>
+    <string name="tr_service_remove_message_keyless">Cette action retire le service de la liste.</string>
+
+    <string name="tr_service_remove_confirm">Retirer</string>
+
+    <string name="tr_service_delete_cd">Retirer le service</string>
+
+    <string name="tr_service_offline_footer">Les traductions hors ligne sont utilisées comme solution de secours lorsque les traductions en ligne sont indisponibles. Les traductions <xliff:g id="brand_mlkit" example="MLKit">MLKit</xliff:g> sont mauvaises, mais les autres options peuvent être très lentes et exigeantes ; soyez prudent en les utilisant pour la traduction automatique.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         PER-BACKEND STATUS LINE
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="tr_service_status_loading">Vérification de l\'utilisation…</string>
+
+    <string name="tr_service_status_quota_fmt"><xliff:g id="used" example="120,345">%1$s</xliff:g> / <xliff:g id="total" example="500,000">%2$s</xliff:g> caractères utilisés</string>
+
+    <string name="tr_service_status_quota_with_reset_fmt"><xliff:g id="quota_line" example="120,345 / 500,000 characters used">%1$s</xliff:g> · réinitialisation le <xliff:g id="reset_date" example="Jun 1">%2$s</xliff:g></string>
+
+    <string name="tr_service_status_invalid_key">Clé d\'API non valide</string>
+
+    <string name="tr_service_status_no_internet">Aucune connexion Internet, impossible de vérifier l\'utilisation</string>
+
+    <string name="tr_service_status_check_failed">Impossible de vérifier l\'utilisation</string>
+
+    <string name="tr_service_status_no_usage_today">Aucune utilisation aujourd\'hui</string>
+
+    <string name="tr_service_status_usage_today_fmt">Aujourd\'hui : <xliff:g id="tokens" example="12,345">%1$s</xliff:g> tokens</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         BACKEND QUALITY / SPEED LABELS
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="tr_service_quality_bad">Mauvaise qualité</string>
+    <string name="tr_service_quality_okay">Qualité correcte</string>
+    <string name="tr_service_quality_good">Bonne qualité</string>
+    <string name="tr_service_quality_better">Meilleure qualité</string>
+
+    <string name="tr_service_speed_very_slow">Très lent</string>
+    <string name="tr_service_speed_slow">Lent</string>
+    <string name="tr_service_speed_okay">Vitesse correcte</string>
+    <string name="tr_service_speed_fast">Rapide</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         OFFLINE BACKEND ROW
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="offline_backend_quality_label">Qualité</string>
+    <string name="offline_backend_speed_label">Vitesse</string>
+    <string name="offline_backend_ram_label">Mémoire</string>
+    <string name="offline_backend_disk_label">Stockage</string>
+
+    <!-- ── Firefox Translations (Bergamot) offline row ──────────────── -->
+    <string name="bergamot_status_downloading">Téléchargement… <xliff:g id="bytes_so_far" example="12 MB">%1$s</xliff:g> / <xliff:g id="bytes_total" example="50 MB">%2$s</xliff:g></string>
+
+    <string name="bergamot_download_failed">Impossible de télécharger le modèle Firefox Translations</string>
+
+    <string name="bergamot_disable_title">Désactiver Firefox Translations ?</string>
+
+    <string name="bergamot_disable_message">La traduction hors ligne de cette paire de langues s\'arrêtera. Vous pouvez conserver le modèle téléchargé ou le supprimer pour libérer de l\'espace.</string>
+
+    <string name="bergamot_disable_keep">Désactiver seulement</string>
+
+    <string name="bergamot_disable_delete">Supprimer le modèle</string>
+
+    <string name="bergamot_warmup_downloading">Téléchargement du modèle hors ligne… <xliff:g id="bytes_so_far" example="12 MB">%1$s</xliff:g> / <xliff:g id="bytes_total" example="50 MB">%2$s</xliff:g></string>
+
+    <string name="bergamot_warmup_downloading_multi">Téléchargement du modèle hors ligne <xliff:g id="file_index" example="1">%1$d</xliff:g> sur <xliff:g id="file_count" example="2">%2$d</xliff:g>… <xliff:g id="bytes_so_far" example="12 MB">%3$s</xliff:g> / <xliff:g id="bytes_total" example="50 MB">%4$s</xliff:g></string>
+    <string name="bergamot_pair_unsupported">Non pris en charge pour la paire de langues actuelle</string>
+
+    <string name="bergamot_device_unsupported">Non pris en charge sur cet appareil</string>
+
+    <string name="offline_backend_downloaded_cd">Téléchargé</string>
+    <string name="offline_backend_not_downloaded_cd">Non téléchargé</string>
+    <string name="offline_backend_enabled_cd">Activé</string>
+    <string name="offline_backend_disabled_cd">Désactivé</string>
+
+    <string name="offline_backend_row_a11y_fmt"><xliff:g id="title" example="Qwen 2.5 1.5B">%1$s</xliff:g>. Qualité : <xliff:g id="quality" example="Good quality">%2$s</xliff:g>. Vitesse : <xliff:g id="speed" example="Okay speed">%3$s</xliff:g>. Nécessite <xliff:g id="ram" example="4 GB">%4$s</xliff:g> de mémoire. <xliff:g id="disk_size" example="1.2 GB">%5$s</xliff:g> de stockage. <xliff:g id="downloaded_state" example="Downloaded">%6$s</xliff:g>. <xliff:g id="enabled_state" example="Enabled">%7$s</xliff:g>.</string>
+
+    <string name="offline_backend_row_a11y_no_speed_fmt"><xliff:g id="title" example="ML Kit">%1$s</xliff:g>. Qualité : <xliff:g id="quality" example="Bad quality">%2$s</xliff:g>. Nécessite <xliff:g id="ram" example="&lt; 1 GB">%3$s</xliff:g> de mémoire. <xliff:g id="disk_size" example="~30 MB">%4$s</xliff:g> de stockage. <xliff:g id="downloaded_state" example="Downloaded">%5$s</xliff:g>. <xliff:g id="enabled_state" example="Enabled">%6$s</xliff:g>.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         GENERIC DOWNLOAD UI
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="model_download_extracting">Extraction…</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         ON-DEVICE LLM TRANSLATION MODELS (MNN-backed)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <!-- ── Shared pre-flight refusal reasons ──────────────────────── -->
+
+    <string name="model_refused_ram">Mémoire insuffisante (<xliff:g id="device_ram" example="3.8 GB">%1$s</xliff:g> sur cet appareil ; nécessaire : <xliff:g id="needed_ram" example="4.0 GB">%2$s</xliff:g>)</string>
+    <string name="model_refused_storage">Espace libre insuffisant (nécessaire : <xliff:g id="needed" example="1.2 GB">%1$s</xliff:g> ; disponible : <xliff:g id="available" example="400 MB">%2$s</xliff:g>)</string>
+
+    <!-- ── Qwen 2.5 1.5B ──────────────────────────────────────────── -->
+
+    <string name="qwen_mnn_status_not_downloaded">Nécessite <xliff:g id="ram" example="4 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="1.2 GB">%2$s</xliff:g> de stockage</string>
+
+    <string name="qwen_mnn_status_downloaded_disabled">Téléchargé mais désactivé (<xliff:g id="disk_size" example="1.2 GB">%1$s</xliff:g> de stockage)</string>
+
+    <string name="qwen_mnn_status_ready">Nécessite <xliff:g id="ram" example="4 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="1.2 GB">%2$s</xliff:g> de stockage</string>
+
+    <string name="qwen_mnn_status_downloading">Téléchargement… <xliff:g id="bytes_so_far" example="120 MB">%1$s</xliff:g> sur <xliff:g id="bytes_total" example="1.2 GB">%2$s</xliff:g></string>
+
+    <string name="qwen_mnn_status_verifying">Vérification du téléchargement…</string>
+
+    <string name="qwen_mnn_disable_title">Désactiver <xliff:g id="brand_qwen" example="Qwen">Qwen</xliff:g> (MNN) ?</string>
+
+    <string name="qwen_mnn_disable_message">Le modèle de <xliff:g id="disk_size" example="1.2 GB">%1$s</xliff:g> est installé. Vous pouvez le conserver pour plus tard ou le supprimer pour libérer de l\'espace.</string>
+
+    <string name="qwen_mnn_download_failed">Échec du téléchargement : <xliff:g id="error_message" example="Network unreachable">%1$s</xliff:g></string>
+
+    <string name="qwen_mnn_metered_warning_title">Télécharger sur un réseau facturé à l\'usage ?</string>
+
+    <string name="qwen_mnn_metered_warning_message"><xliff:g id="brand_qwen" example="Qwen 2.5 1.5B (MNN)">Qwen 2.5 1.5B (MNN)</xliff:g> fait <xliff:g id="download_size" example="1.2 GB">%1$s</xliff:g>. Ce réseau est marqué comme facturé à l\'usage. Continuer ?</string>
+
+    <string name="qwen_mnn_disable_keep">Désactiver seulement</string>
+    <string name="qwen_mnn_disable_delete">Supprimer le modèle</string>
+
+    <!-- ── Qwen 3.5 2B ────────────────────────────────────────────── -->
+
+    <string name="qwen35_2b_mnn_status_not_downloaded">Nécessite <xliff:g id="ram" example="6 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="1.3 GB">%2$s</xliff:g> de stockage</string>
+
+    <string name="qwen35_2b_mnn_status_downloaded_disabled">Téléchargé mais désactivé (<xliff:g id="disk_size" example="1.3 GB">%1$s</xliff:g> de stockage)</string>
+
+    <string name="qwen35_2b_mnn_status_ready">Nécessite <xliff:g id="ram" example="6 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="1.3 GB">%2$s</xliff:g> de stockage</string>
+
+    <string name="qwen35_2b_mnn_status_downloading">Téléchargement… <xliff:g id="bytes_so_far" example="120 MB">%1$s</xliff:g> sur <xliff:g id="bytes_total" example="1.3 GB">%2$s</xliff:g></string>
+
+    <string name="qwen35_2b_mnn_status_verifying">Vérification du téléchargement…</string>
+
+    <string name="qwen35_2b_mnn_disable_title">Désactiver <xliff:g id="brand_qwen" example="Qwen 3.5 2B">Qwen 3.5 2B</xliff:g> ?</string>
+
+    <string name="qwen35_2b_mnn_disable_message">Le modèle de <xliff:g id="disk_size" example="1.3 GB">%1$s</xliff:g> est installé. Vous pouvez le conserver pour plus tard ou le supprimer pour libérer de l\'espace.</string>
+
+    <string name="qwen35_2b_mnn_download_failed">Échec du téléchargement : <xliff:g id="error_message" example="Network unreachable">%1$s</xliff:g></string>
+
+    <string name="qwen35_2b_mnn_metered_warning_title">Télécharger sur un réseau facturé à l\'usage ?</string>
+
+    <string name="qwen35_2b_mnn_metered_warning_message"><xliff:g id="brand_qwen" example="Qwen 3.5 2B">Qwen 3.5 2B</xliff:g> fait <xliff:g id="download_size" example="1.3 GB">%1$s</xliff:g>. Ce réseau est marqué comme facturé à l\'usage. Continuer ?</string>
+
+    <string name="qwen35_2b_mnn_disable_keep">Désactiver seulement</string>
+    <string name="qwen35_2b_mnn_disable_delete">Supprimer le modèle</string>
+
+    <string name="deprecated_badge_label">Obsolète</string>
+
+    <!-- ── Gemma 4 E2B ────────────────────────────────────────────── -->
+
+    <string name="gemma_e2b_mnn_status_not_downloaded">Nécessite <xliff:g id="ram" example="6 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="2.1 GB">%2$s</xliff:g> de stockage</string>
+
+    <string name="gemma_e2b_mnn_status_downloaded_disabled">Téléchargé mais désactivé (<xliff:g id="disk_size" example="2.1 GB">%1$s</xliff:g> de stockage)</string>
+
+    <string name="gemma_e2b_mnn_status_ready">Nécessite <xliff:g id="ram" example="6 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="2.1 GB">%2$s</xliff:g> de stockage</string>
+
+    <string name="gemma_e2b_mnn_status_downloading">Téléchargement… <xliff:g id="bytes_so_far" example="120 MB">%1$s</xliff:g> sur <xliff:g id="bytes_total" example="2.1 GB">%2$s</xliff:g></string>
+
+    <string name="gemma_e2b_mnn_status_verifying">Vérification du téléchargement…</string>
+
+    <string name="gemma_e2b_mnn_disable_title">Désactiver <xliff:g id="brand_gemma" example="Gemma 4 E2B">Gemma 4 E2B</xliff:g> ?</string>
+
+    <string name="gemma_e2b_mnn_disable_message">Le modèle de <xliff:g id="disk_size" example="2.1 GB">%1$s</xliff:g> est installé. Vous pouvez le conserver pour plus tard ou le supprimer pour libérer de l\'espace.</string>
+
+    <string name="gemma_e2b_mnn_download_failed">Échec du téléchargement : <xliff:g id="error_message" example="Network unreachable">%1$s</xliff:g></string>
+
+    <string name="gemma_e2b_mnn_metered_warning_title">Télécharger sur un réseau facturé à l\'usage ?</string>
+
+    <string name="gemma_e2b_mnn_metered_warning_message"><xliff:g id="brand_gemma" example="Gemma 4 E2B">Gemma 4 E2B</xliff:g> fait <xliff:g id="download_size" example="2.1 GB">%1$s</xliff:g>. Ce réseau est marqué comme facturé à l\'usage. Continuer ?</string>
+
+    <string name="gemma_e2b_mnn_disable_keep">Désactiver seulement</string>
+    <string name="gemma_e2b_mnn_disable_delete">Supprimer le modèle</string>
+
+    <!-- ── Tencent Hunyuan-MT 1.5 1.8B ────────────────────────────── -->
+
+    <string name="hymt2_status_not_downloaded">Nécessite <xliff:g id="ram" example="4 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="1.5 GB">%2$s</xliff:g> de stockage</string>
+    <string name="hymt2_status_downloaded_disabled">Téléchargé mais désactivé (<xliff:g id="disk_size" example="1.5 GB">%1$s</xliff:g> de stockage)</string>
+    <string name="hymt2_status_ready">Nécessite <xliff:g id="ram" example="4 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="1.5 GB">%2$s</xliff:g> de stockage</string>
+    <string name="hymt2_status_downloading">Téléchargement… <xliff:g id="bytes_so_far" example="120 MB">%1$s</xliff:g> sur <xliff:g id="bytes_total" example="1.5 GB">%2$s</xliff:g></string>
+    <string name="hymt2_status_verifying">Vérification du téléchargement…</string>
+    <string name="hymt2_disable_title">Désactiver <xliff:g id="brand_hymt2" example="Hy-MT2">Hy-MT2</xliff:g> ?</string>
+    <string name="hymt2_disable_message">Le modèle de <xliff:g id="disk_size" example="1.5 GB">%1$s</xliff:g> est installé. Vous pouvez le conserver pour plus tard ou le supprimer pour libérer de l\'espace.</string>
+    <string name="hymt2_download_failed">Échec du téléchargement : <xliff:g id="error_message" example="Network unreachable">%1$s</xliff:g></string>
+    <string name="hymt2_metered_warning_title">Télécharger sur un réseau facturé à l\'usage ?</string>
+    <string name="hymt2_metered_warning_message"><xliff:g id="brand_hymt2" example="Hy-MT2">Hy-MT2</xliff:g> fait <xliff:g id="download_size" example="1.5 GB">%1$s</xliff:g>. Ce réseau est marqué comme facturé à l\'usage. Continuer ?</string>
+    <string name="hymt2_disable_keep">Désactiver seulement</string>
+    <string name="hymt2_disable_delete">Supprimer le modèle</string>
+    <string name="hymt_status_not_downloaded">Nécessite <xliff:g id="ram" example="4 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="1.5 GB">%2$s</xliff:g> de stockage</string>
+
+    <string name="hymt_status_downloaded_disabled">Téléchargé mais désactivé (<xliff:g id="disk_size" example="1.5 GB">%1$s</xliff:g> de stockage)</string>
+
+    <string name="hymt_status_ready">Nécessite <xliff:g id="ram" example="4 GB">%1$s</xliff:g> de mémoire, <xliff:g id="disk_size" example="1.5 GB">%2$s</xliff:g> de stockage</string>
+
+    <string name="hymt_status_downloading">Téléchargement… <xliff:g id="bytes_so_far" example="120 MB">%1$s</xliff:g> sur <xliff:g id="bytes_total" example="1.5 GB">%2$s</xliff:g></string>
+
+    <string name="hymt_status_verifying">Vérification du téléchargement…</string>
+
+    <string name="hymt_disable_title">Désactiver <xliff:g id="brand_hunyuan" example="Hunyuan-MT">Hunyuan-MT</xliff:g> ?</string>
+
+    <string name="hymt_disable_message">Le modèle de <xliff:g id="disk_size" example="1.5 GB">%1$s</xliff:g> est installé. Vous pouvez le conserver pour plus tard ou le supprimer pour libérer de l\'espace.</string>
+
+    <string name="hymt_download_failed">Échec du téléchargement : <xliff:g id="error_message" example="Network unreachable">%1$s</xliff:g></string>
+
+    <string name="hymt_metered_warning_title">Télécharger sur un réseau facturé à l\'usage ?</string>
+
+    <string name="hymt_metered_warning_message"><xliff:g id="brand_hunyuan15" example="Hunyuan-MT 1.5">Hunyuan-MT 1.5</xliff:g> fait <xliff:g id="download_size" example="1.5 GB">%1$s</xliff:g>. Ce réseau est marqué comme facturé à l\'usage. Continuer ?</string>
+
+    <string name="hymt_disable_keep">Désactiver seulement</string>
+    <string name="hymt_disable_delete">Supprimer le modèle</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         HUNYUAN-MT LEGAL ATTESTATION (legal text — translated faithfully)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="hymt_legal_title">Mention légale et restriction régionale</string>
+
+    <string name="hymt_legal_message">Le modèle <xliff:g id="brand_hunyuan15" example="Hunyuan-MT 1.5">Hunyuan-MT 1.5</xliff:g> de <xliff:g id="brand_tencent" example="Tencent">Tencent</xliff:g> est concédé sous licence selon le <xliff:g id="license_name" example="Tencent HY Community License Agreement">Tencent HY Community License Agreement</xliff:g>. Cette licence exclut toute utilisation au sein de l\'Union européenne, du Royaume-Uni et de la Corée du Sud.\n\nEn appuyant sur « J\'accepte », vous affirmez et garantissez que :\n\n(1) Vous ne résidez pas et ne vous trouvez pas actuellement dans l\'UE, au Royaume-Uni ni en Corée du Sud.\n\n(2) Vous n\'utiliserez pas les sorties de ce modèle pour améliorer un autre modèle d\'IA (conformément à <xliff:g id="license_section" example="§5(b)">§5(b)</xliff:g> de la licence).</string>
+
+    <string name="hymt_legal_agree">J\'accepte — Activer <xliff:g id="brand_hunyuan" example="Hunyuan">Hunyuan</xliff:g></string>
+
+    <string name="hymt_legal_cancel">Annuler</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         COLD-LAUNCH MIGRATION ALERT
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="legacy_engines_removed_title">Traduction hors ligne mise à jour</string>
+    <string name="legacy_engines_removed_message">Vos anciens traducteurs hors ligne (<xliff:g id="brand_qwen" example="Qwen">Qwen</xliff:g> et <xliff:g id="brand_translategemma" example="TranslateGemma">TranslateGemma</xliff:g>) ont été supprimés et remplacés par des versions plus rapides basées sur MNN. Ouvrez les Paramètres pour activer le nouveau traducteur.</string>
+    <string name="legacy_engines_removed_button_settings">Paramètres</string>
+    <string name="legacy_engines_removed_button_cancel">Annuler</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         LLM HARDWARE-UNSUPPORTED STATUS LINES
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="llm_hardware_unsupported_arm64">Non pris en charge sur cet appareil (nécessite un processeur arm64)</string>
+
+    <string name="llm_hardware_unsupported_ram">Non pris en charge sur cet appareil (nécessite au moins <xliff:g id="min_ram_gb" example="4">%1$d</xliff:g> Go de RAM)</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         PRE-TOGGLE LOW-MEMORY GATE
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="llm_low_memory_title">Mémoire libre insuffisante</string>
+
+    <string name="llm_low_memory_message"><xliff:g id="model_name" example="Qwen 2.5 1.5B">%1$s</xliff:g> a besoin d\'environ <xliff:g id="needed_memory" example="4 GB">%2$s</xliff:g> de mémoire libre pour fonctionner. Actuellement, seuls <xliff:g id="free_memory" example="1.2 GB">%3$s</xliff:g> sont libres.\n\nFermez d\'autres applications pour libérer de la mémoire, ou annulez si ce modèle ne convient pas à votre appareil.</string>
+
+    <string name="llm_low_memory_start_anyway">Démarrer quand même</string>
+
+    <string name="llm_low_memory_delete">Supprimer le modèle</string>
+
+    <string name="llm_low_memory_cancel">Annuler</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         WARNING-TONE LLM STATUS LINE
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="llm_status_low_memory_badge">Mémoire insuffisante — traduction via une solution de secours</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         FLOATING-ICON MENU WARNING PILL
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="degraded_warning_offline">Hors ligne — la qualité de traduction est réduite</string>
+    <string name="degraded_warning_cooldown">Service indisponible jusqu\'à <xliff:g id="retry_time" example="3:42 PM">%1$s</xliff:g>. Qualité réduite</string>
+    <string name="degraded_warning_quota">Quota épuisé jusqu\'à <xliff:g id="retry_time" example="3:42 PM">%1$s</xliff:g>. Qualité réduite</string>
+    <string name="degraded_warning_account">Problème de compte du service. Qualité réduite</string>
+    <string name="degraded_warning_low_memory">Mémoire insuffisante — la qualité de traduction est réduite</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         TRANSLATION ERROR PILL
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="translation_error_connection">Erreur de connexion</string>
+
+    <string name="translation_error_auth"><xliff:g id="service" example="Gemini">%1$s</xliff:g> : clé d\'API non valide</string>
+
+    <string name="translation_error_billing"><xliff:g id="service" example="Claude">%1$s</xliff:g> : crédits épuisés</string>
+
+    <string name="translation_error_daily_quota"><xliff:g id="service" example="Gemini">%1$s</xliff:g> : limite quotidienne atteinte</string>
+
+    <string name="translation_error_monthly_quota"><xliff:g id="service" example="DeepL">%1$s</xliff:g> : quota mensuel épuisé</string>
+
+    <string name="translation_error_rate_limited"><xliff:g id="service" example="Gemini">%1$s</xliff:g> : trop de requêtes</string>
+
+    <string name="translation_error_server"><xliff:g id="service" example="Gemini">%1$s</xliff:g> : erreur du serveur</string>
+
+    <string name="translation_error_rejected_code"><xliff:g id="service" example="OpenAI">%1$s</xliff:g> : requête refusée (HTTP <xliff:g id="status_code" example="404">%2$s</xliff:g>)</string>
+
+    <string name="translation_error_rejected"><xliff:g id="service" example="OpenAI">%1$s</xliff:g> : requête refusée</string>
+
+    <string name="translation_error_bad_response"><xliff:g id="service" example="Gemini">%1$s</xliff:g> : réponse inattendue</string>
+
+    <string name="translation_error_timeout"><xliff:g id="service" example="DeepSeek">%1$s</xliff:g> : ne répond pas</string>
+
+    <string name="translation_error_unreachable"><xliff:g id="service" example="Lingva">%1$s</xliff:g> : connexion impossible</string>
+
+    <string name="translation_error_not_running"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> : arrêté</string>
+    <string name="translation_error_trial_ended"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> : essai gratuit terminé</string>
+    <string name="translation_error_membership_inactive"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> : abonnement inactif</string>
+    <string name="translation_error_terms_required"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> : conditions non acceptées</string>
+    <string name="translation_error_closed"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> : service fermé</string>
+
+    <string name="translation_error_discard_card_title">Abandonner la carte ?</string>
+
+    <string name="translation_error_discard_card_message">Si vous ouvrez les paramètres, vous perdrez cette carte et devrez la recréer à partir d\'une nouvelle capture.</string>
+
+    <string name="translation_error_discard_card_confirm">Aller aux paramètres</string>
+
+    <string name="hold_translation_failed">Impossible de traduire</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         MAIN SCREEN — bottom-bar and overflow-menu items
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="nav_settings">Paramètres</string>
+
+    <string name="nav_regions">Zones</string>
+
+    <string name="live_mode_auto_label">Auto</string>
+
+    <string name="live_mode_pause_label">Pause</string>
+
+    <string name="live_mode_auto_translate_label">Traduction auto</string>
+
+    <string name="live_mode_pause_auto_label">Pause auto</string>
+
+    <string name="live_mode_auto_with_hint">Auto <xliff:g id="hint_label" example="Furigana">%1$s</xliff:g></string>
+
+    <string name="menu_capture_region">Zone de capture</string>
+
+    <string name="menu_translations">Traductions</string>
+
+    <string name="menu_close">Fermer</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         GENERIC BUTTON LABELS
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="btn_save">Enregistrer</string>
+
+    <string name="btn_cancel">Annuler</string>
+
+    <string name="btn_clear">Effacer</string>
+
+    <string name="btn_ok">OK</string>
+
+    <string name="btn_not_now">Pas maintenant</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         CUSTOM-REGION SHEET
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="btn_save_to_list">Enregistrer dans la liste</string>
+
+    <string name="custom_region_edit_title">Modifier <xliff:g id="region_label" example="Dialogue box">%1$s</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         REGION PICKER SHEET
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="region_picker_editing_title">Modification des zones</string>
+
+    <string name="region_default_full_screen">Plein écran</string>
+
+    <string name="region_default_capture">Zone</string>
+
+    <string name="region_action_remove">Retirer</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         MAIN-SCREEN BIG TRANSLATE BUTTON
+         (prefix is joined to the region label by code with a space)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="translate_button_prefix_translate">Traduire</string>
+
+    <string name="translate_button_prefix_reload">Recharger</string>
+
+    <string name="translate_button_subtitle_hold_to_hide_translations">Maintenez pour masquer les traductions sur l\'écran de jeu</string>
+
+    <string name="translate_button_subtitle_hold_to_show_translations_instead_of_hint">Maintenez pour afficher les traductions au lieu de <xliff:g id="hint_label" example="furigana">%1$s</xliff:g></string>
+
+    <string name="translate_button_subtitle_hold_to_show_hint">Maintenez pour afficher <xliff:g id="hint_label" example="furigana">%1$s</xliff:g> sur l\'écran de jeu</string>
+
+    <string name="translate_button_subtitle_hold_to_show_translations">Maintenez pour afficher les traductions sur l\'écran de jeu</string>
+
+    <string name="hint_label_pinyin_lower">pinyin</string>
+    <string name="hint_label_furigana_lower">furigana</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         FLOATING ICON LONG-PRESS MENU
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="floating_icon_close_label_turn_off">Désactiver</string>
+
+    <string name="floating_icon_close_label_hide">Masquer</string>
+
+    <string name="floating_menu_btn_capture_region">Zone de\ncapture</string>
+
+    <string name="floating_menu_capture_screen">Capture\nd\'écran</string>
+
+    <string name="floating_menu_edit_region">Modifier la zone</string>
+
+    <string name="floating_menu_panel_language">Langue</string>
+
+    <string name="floating_menu_panel_overlays">Superpositions</string>
+
+    <string name="floating_menu_panel_open_app">Ouvrir <xliff:g id="app_name" example="Yumikata">%1$s</xliff:g></string>
+
+    <string name="floating_menu_panel_detach">Détacher</string>
+
+    <string name="detached_bar_capture">Capturer</string>
+    <string name="cd_detached_capture_screen">Capturer l\'écran</string>
+    <string name="cd_detached_capture_region">Capturer la zone</string>
+
+    <string name="detached_bar_minimize">Réduire</string>
+
+    <string name="detached_status_idle">Appuyez sur « Capturer » pour traduire l\'écran de jeu</string>
+
+    <string name="detached_status_idle_hint">Faites glisser la barre du haut pour déplacer cette fenêtre. Faites glisser un coin inférieur pour la redimensionner. Tout le reste se trouve dans le menu ⋯.</string>
+
+    <string name="detached_menu_group_result">Ce résultat</string>
+
+    <string name="detached_menu_group_text">Texte</string>
+
+    <string name="detached_menu_group_capture">Capture</string>
+
+    <string name="floating_menu_drag_instruction">Faites glisser le doigt pour capturer une zone spécifique</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         DEEPL SETTINGS — API-key field label
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="deepl_api_key_field_label">Clé d\'API <xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         AUTO-TRANSLATE DIALOG
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="settings_overlay_mode_title">Mode superposition</string>
+
+    <string name="settings_overlay_mode_subtitle">Quelles superpositions afficher en mode automatique ou lors de l\'aperçu par maintien.</string>
+
+    <string name="settings_capture_interval_title">Intervalle de capture</string>
+
+    <string name="settings_capture_interval_seconds_suffix">s</string>
+
+    <string name="settings_capture_interval_hint">Fréquence à laquelle l\'écran de jeu est capturé pendant la traduction automatique. Minimum : <xliff:g id="min_seconds" example="1">%1$s</xliff:g> s.</string>
+
+    <string name="overlay_mode_option_translation">Traduction</string>
+
+    <string name="overlay_mode_option_furigana">Furigana</string>
+
+    <string name="overlay_mode_option_pinyin">Pinyin</string>
+    <string name="overlay_mode_option_definitions">Définitions</string>
+    <string name="overlay_mode_option_none">Aucune</string>
+    <string name="capture_overlay_pill_collapsed_cd">Superpositions : <xliff:g id="mode" example="Translation">%1$s</xliff:g>. Appuyez pour modifier.</string>
+    <string name="capture_overlay_pill_collapse_cd">Masquer les options de superposition</string>
+
+    <string name="settings_hide_overlays_during_auto_mode">Masquer les superpositions en mode automatique</string>
+
+    <string name="settings_hide_overlays_ignored_multi_display">Ignoré lorsque plusieurs écrans sont sélectionnés — les superpositions s\'affichent sur chacun.</string>
+
+    <string name="settings_touches_refresh_title">Toucher l\'écran actualise la traduction</string>
+
+    <string name="settings_vertical_grow_title">Élargir le texte vertical</string>
+    <string name="settings_vertical_grow_subtitle">Agrandit les cadres étroits de texte vertical afin que la traduction se lise horizontalement. Peut recouvrir le contenu voisin.</string>
+
+    <string name="settings_header_overlay">Superposition</string>
+
+    <string name="settings_overlay_min_text_title">Taille minimale du texte</string>
+
+    <string name="settings_overlay_min_text_subtitle">Modifier cette valeur peut rendre les superpositions plus grandes que le texte d\'origine.</string>
+
+    <string name="settings_overlay_min_text_warning">EXPÉRIMENTAL. Peut faire disparaître plus souvent les superpositions de la traduction automatique, surtout dans les jeux avec beaucoup d\'animations</string>
+
+    <string name="settings_overlay_min_text_example">Exemple de texte</string>
+
+    <string name="settings_filter_furigana_title">Filtrer les furigana du résultat OCR</string>
+
+    <string name="settings_edge_indicator_title">Indicateur de bordure</string>
+
+    <string name="settings_edge_indicator_subtitle">Affiche une légère lueur autour de l\'écran tant que la superposition est visible.</string>
+
+    <string name="settings_auto_copy_title">Copie automatique dans le presse-papiers</string>
+
+    <string name="settings_auto_copy_subtitle">Copie le texte original après chaque capture, sauf pendant la traduction automatique.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         HOTKEY SETUP DIALOG
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="dialog_hotkey_setup_title">Définir un raccourci</string>
+
+    <string name="dialog_hotkey_setup_instruction">Maintenez la ou les touches enfoncées pendant 2 secondes</string>
+
+    <string name="dialog_hotkey_setup_countdown">Maintenez <xliff:g id="remaining_seconds" example="1.4">%1$s</xliff:g></string>
+
+    <string name="dialog_hotkey_setup_typing_key">Cette touche saisit un caractère. Le raccourci se déclenchera aussi pendant la frappe. Ajoutez Ctrl ou utilisez une touche de fonction.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         TRANSLATION-RESULT SCREEN — toolbar + per-row buttons
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="cd_translation_result_back">Retour</string>
+
+    <string name="cd_toggle_translation_visibility">Afficher ou masquer la traduction</string>
+
+    <string name="cd_toggle_inline_furigana">Activer ou désactiver le furigana intégré</string>
+
+    <string name="cd_toggle_inline_pinyin">Activer ou désactiver le pinyin intégré</string>
+
+    <string name="cd_text_size">Taille du texte</string>
+
+    <string name="cd_read_original_aloud">Lire le texte original à voix haute</string>
+
+    <string name="cd_edit_original">Modifier le texte original</string>
+
+    <string name="cd_add_to_anki">Ajouter à <xliff:g id="brand_anki" example="Anki">Anki</xliff:g></string>
+
+    <string name="cd_more_actions">Autres actions</string>
+
+    <string name="header_action_furigana">Furigana</string>
+
+    <string name="header_action_pinyin">Pinyin</string>
+
+    <string name="header_action_read_aloud">Lire à voix haute</string>
+
+    <string name="header_action_edit">Modifier le texte</string>
+
+    <string name="cd_toggle_original_visibility">Afficher ou masquer l\'original</string>
+
+    <string name="header_action_hide_original">Masquer l\'original</string>
+
+    <string name="header_action_show_original">Afficher l\'original</string>
+
+    <string name="header_action_hide_translation">Masquer la traduction</string>
+
+    <string name="header_action_show_translation">Afficher la traduction</string>
+
+    <string name="cd_toggle_words_visibility">Afficher ou masquer les mots</string>
+
+    <string name="cd_close">Fermer</string>
+
+    <string name="cd_open_in_app">Ouvrir dans l\'application</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         REGION-PICKER ROW — per-row icon contentDescriptions
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="cd_drag_to_reorder">Faites glisser pour réorganiser</string>
+
+    <string name="cd_delete_region">Supprimer la zone</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         MAIN ACTIVITY DIALOGS (crash / update / target-pack migration)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="crash_dialog_title"><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> a planté précédemment</string>
+
+    <string name="crash_dialog_message">Envoyer le rapport de plantage au développeur ? Il inclut une trace de la pile, les journaux récents de l\'application et tout texte que <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> a récemment reconnu par OCR ou recherché. Aucune information de compte.</string>
+
+    <string name="crash_dialog_send">Envoyer</string>
+
+    <string name="crash_dialog_discard">Abandonner</string>
+
+    <string name="crash_dialog_later">Plus tard</string>
+
+    <string name="crash_email_subject">Plantage de <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> – v<xliff:g id="version" example="2.2.0">%1$s</xliff:g></string>
+
+    <string name="crash_email_body">Étapes pour reproduire :\n\n(Facultatif — décrivez ce que vous faisiez lorsque cela s\'est produit.)\n\nLes informations sur l\'appareil sont incluses dans le fichier joint.</string>
+
+    <string name="crash_email_chooser_title">Envoyer le rapport de plantage</string>
+
+    <string name="email_no_app_fallback">Pas d\'appli de messagerie. Envoyez les fichiers autrement à <xliff:g id="email" example="support@playtranslate.com">%1$s</xliff:g>.</string>
+
+    <string name="update_dialog_title">Mise à jour disponible</string>
+
+    <string name="update_dialog_message"><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> <xliff:g id="version_tag" example="v2.3.0">%1$s</xliff:g> est disponible sur <xliff:g id="brand_github" example="GitHub">GitHub</xliff:g>.</string>
+
+    <string name="update_dialog_view_release">Voir les notes de version</string>
+
+    <string name="update_dialog_skip">Ignorer cette version</string>
+
+    <string name="update_dialog_ask_again_later">Demander plus tard</string>
+
+    <string name="update_dialog_download">Télécharger et installer</string>
+
+    <string name="update_dialog_size_note">Taille du téléchargement : <xliff:g id="size" example="128 MB">%1$s</xliff:g></string>
+
+    <string name="update_dialog_metered_note">Vous utilisez un réseau facturé à l\'usage.</string>
+
+    <string name="update_progress_title">Mise à jour de <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g></string>
+
+    <string name="update_progress_verifying">Vérification…</string>
+
+    <string name="update_unknown_sources_title">Autoriser l\'installation des mises à jour</string>
+
+    <string name="update_unknown_sources_message">Pour terminer la mise à jour, autorisez <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> à installer des mises à jour d\'applications sur l\'écran de paramètres qui s\'ouvre. Android peut redémarrer l\'application lorsque l\'autorisation est activée. La mise à jour téléchargée est conservée et l\'installation se poursuit automatiquement.</string>
+
+    <string name="update_unknown_sources_button">Ouvrir les paramètres</string>
+
+    <string name="update_error_title">Échec de la mise à jour</string>
+
+    <string name="update_error_incomplete">Le téléchargement ne s\'est pas terminé correctement. Réessayez, ou récupérez la mise à jour sur <xliff:g id="brand_github" example="GitHub">GitHub</xliff:g>.</string>
+
+    <string name="update_error_verification">Le fichier téléchargé n\'a pas pu être vérifié. Réessayez, ou récupérez la mise à jour sur <xliff:g id="brand_github" example="GitHub">GitHub</xliff:g>.</string>
+
+    <string name="update_error_wrong_package">Le fichier téléchargé n\'est pas une mise à jour de <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>. Récupérez plutôt la mise à jour sur <xliff:g id="brand_github" example="GitHub">GitHub</xliff:g>.</string>
+
+    <string name="update_error_downgrade">La version téléchargée n\'est pas plus récente que la version installée.</string>
+
+    <string name="update_error_signature">Cette mise à jour ne peut pas être installée par-dessus la version actuelle. Installez-la manuellement depuis <xliff:g id="brand_github" example="GitHub">GitHub</xliff:g>.</string>
+
+    <string name="update_error_no_space">Espace libre insuffisant pour télécharger la mise à jour (<xliff:g id="needed" example="230 MB">%1$s</xliff:g> requis).</string>
+
+    <string name="update_error_retry">Réessayer</string>
+
+    <string name="update_error_install_launch">Impossible d\'ouvrir le programme d\'installation du système.</string>
+
+    <string name="update_none_title">Aucune mise à jour trouvée</string>
+
+    <string name="update_none_message"><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> <xliff:g id="version" example="2.4.1">%1$s</xliff:g> est la dernière version.</string>
+
+    <string name="update_check_failed_title">Impossible de vérifier les mises à jour</string>
+
+    <string name="update_check_failed_message">Impossible de joindre <xliff:g id="brand_github" example="GitHub">GitHub</xliff:g> pour rechercher une nouvelle version. Vérifiez votre connexion et réessayez.</string>
+
+    <string name="toast_no_browser_available">Aucun navigateur disponible</string>
+
+    <string name="target_pack_migration_title">Définitions en <xliff:g id="target_language" example="Spanish">%1$s</xliff:g> disponibles</string>
+
+    <string name="target_pack_migration_message">Un pack de définitions en <xliff:g id="target_language" example="Spanish">%1$s</xliff:g> est disponible. Le télécharger pour obtenir les définitions des mots en <xliff:g id="target_language2" example="Spanish">%2$s</xliff:g> au lieu de l\'anglais ?</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         OVERLAY UI CONTROLLER — confirmation dialogs
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="overlay_turn_off_title">Désactiver <xliff:g id="app_name" example="Yumikata">%1$s</xliff:g> ?</string>
+
+    <string name="overlay_turn_off_message">Réactivez dans l\'application <xliff:g id="app_name" example="Yumikata">%1$s</xliff:g></string>
+
+    <string name="overlay_hide_controls_title">Masquer les commandes de l\'écran de jeu de <xliff:g id="app_name" example="Yumikata">%1$s</xliff:g> ?</string>
+
+    <string name="overlay_hide_controls_message">« Masquer pour l\'instant » les réaffiche à la prochaine ouverture de <xliff:g id="app_name" example="Yumikata">%1$s</xliff:g>. « Désactiver » les désactive jusqu\'à leur réactivation dans les paramètres.</string>
+
+    <string name="overlay_hide_for_now">Masquer pour l\'instant</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         LANGUAGE PACK / TARGET-PACK INSTALLER DIALOGS
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="install_downloading_generic">Téléchargement</string>
+
+    <string name="install_downloading_with_bytes">Téléchargement… <xliff:g id="bytes_so_far" example="12 MB">%1$s</xliff:g> sur <xliff:g id="bytes_total" example="84 MB">%2$s</xliff:g></string>
+
+    <string name="lang_setup_downloading_ocr_model">Téléchargement du modèle OCR… <xliff:g id="bytes_so_far" example="12 MB">%1$s</xliff:g> sur <xliff:g id="bytes_total" example="47 MB">%2$s</xliff:g></string>
+
+    <string name="install_downloading_definitions">Téléchargement des définitions</string>
+
+    <string name="install_downloading_definitions_with_bytes">Téléchargement des définitions… <xliff:g id="bytes_so_far" example="12 MB">%1$s</xliff:g> sur <xliff:g id="bytes_total" example="84 MB">%2$s</xliff:g></string>
+
+    <string name="install_downloading_translation_model">Téléchargement du modèle de traduction</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — section group headers
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="settings_header_auto_translate">Traduction automatique</string>
+    <string name="settings_header_capture_display">Écran de capture</string>
+    <string name="settings_header_online_translations">Traductions en ligne</string>
+    <string name="settings_header_offline_translations">Traductions hors ligne</string>
+    <string name="settings_header_ocr">Reconnaissance de texte (OCR)</string>
+    <string name="settings_ocr_note_builtin">Intégré</string>
+
+    <string name="settings_ocr_default_badge">Par défaut</string>
+
+    <string name="ocr_label_paddle_accurate">PaddleOCR (Précis)</string>
+
+    <string name="ocr_label_paddle_fast">PaddleOCR (Rapide)</string>
+
+    <string name="settings_ocr_tier_accurate_note">Détecte le petit texte, plus lent</string>
+
+    <string name="settings_ocr_tier_fast_note">Bien plus rapide, peut manquer le petit texte</string>
+
+    <string name="settings_ocr_note_meiki">Idéal pour les jeux, recherche de mots la plus précise</string>
+
+    <string name="settings_ocr_note_mlkit">Réactif, même sur les écrans chargés en texte</string>
+
+    <string name="settings_ocr_footer_guidance">Le moteur marqué « <xliff:g id="default_badge" example="Default">%1$s</xliff:g> » est celui recommandé pour cette langue. Si la lecture est lente, essayez une option plus rapide. Si le texte petit ou stylisé est mal lu, essayez un autre moteur.</string>
+
+    <string name="settings_ocr_delete_cd">Supprimer <xliff:g id="engine" example="PaddleOCR">%1$s</xliff:g></string>
+
+    <string name="settings_ocr_delete_title">Supprimer <xliff:g id="engine" example="PaddleOCR">%1$s</xliff:g> ?</string>
+
+    <string name="settings_ocr_delete_msg">Cela supprime le modèle <xliff:g id="engine" example="PaddleOCR">%1$s</xliff:g> de cet appareil. Vous pourrez le télécharger à nouveau plus tard.</string>
+
+    <string name="settings_ocr_delete_shared_msg"><xliff:g id="engine" example="PaddleOCR">%1$s</xliff:g> est également utilisé par ces langues. La suppression libère l\'espace maintenant ; il sera téléchargé à nouveau la prochaine fois que vous passerez à l\'une d\'elles :\n\n<xliff:g id="languages" example="Chinese">%2$s</xliff:g></string>
+
+    <string name="settings_ocr_delete_camera_note">L\'outil Appareil photo utilise également ce moteur et reviendra à votre sélection standard.</string>
+
+    <string name="settings_ocr_delete_import_note">L\'outil d\'import de fichiers utilise également ce moteur et reviendra à votre sélection standard.</string>
+
+    <string name="settings_ocr_delete_camera_import_note">Les outils Appareil photo et Import de fichiers utilisent également ce moteur et reviendront à votre sélection standard.</string>
+
+    <string name="settings_ocr_delete_confirm">Supprimer</string>
+
+    <string name="settings_ocr_downloading_title">Téléchargement de <xliff:g id="engine" example="PaddleOCR">%1$s</xliff:g></string>
+
+    <string name="settings_ocr_downloading_msg">Démarrage…</string>
+
+    <string name="settings_ocr_verifying">Vérification…</string>
+
+    <string name="settings_ocr_installing">Installation…</string>
+
+    <string name="settings_ocr_download_failed">Impossible de télécharger le modèle OCR. Vérifiez votre connexion et réessayez.</string>
+    <string name="settings_ocr_use_manga_subtitle">EXPÉRIMENTAL. À utiliser uniquement pour lire des mangas. C\'est lent et la qualité est mauvaise pour les jeux et les autres contenus.</string>
+    <string name="settings_ocr_disable_manga_title">Désactiver MangaOCR ?</string>
+    <string name="settings_ocr_disable_manga_msg">Conserver le modèle téléchargé (<xliff:g id="size" example="68 MB">%1$s</xliff:g>) ou le supprimer pour libérer de l\'espace ?</string>
+    <string name="settings_ocr_disable_keep">Conserver le modèle</string>
+    <string name="settings_ocr_disable_delete">Supprimer le modèle</string>
+    <string name="settings_header_support">Assistance</string>
+
+    <string name="settings_header_configure">Configurer</string>
+    <string name="settings_header_learning">Apprentissage des langues</string>
+    <string name="settings_cell_appearance">Apparence</string>
+    <string name="settings_cell_hotkeys">Raccourcis</string>
+    <string name="settings_cell_capture_overlay">Capture et superposition</string>
+    <string name="settings_cell_anki">Cartes Anki</string>
+    <string name="settings_cell_translation_services">Services de traduction</string>
+    <string name="settings_cell_ask">Questions</string>
+    <plurals name="settings_ask_summary">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> question enregistrée</item>
+        <item quantity="other"><xliff:g id="count" example="3">%d</xliff:g> questions enregistrées</item>
+    </plurals>
+    <string name="settings_cell_tts">Synthèse vocale</string>
+    <string name="settings_yomitan_empty_summary">Importez des dictionnaires pour enrichir la recherche de mots</string>
+    <plurals name="settings_yomitan_count_summary">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> dictionnaire importé</item>
+        <item quantity="other"><xliff:g id="count" example="3">%d</xliff:g> dictionnaires importés</item>
+    </plurals>
+
+    <plurals name="settings_yomitan_outdated_summary">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> dictionnaire doit être réimporté</item>
+        <item quantity="other"><xliff:g id="count" example="3">%d</xliff:g> dictionnaires doivent être réimportés</item>
+    </plurals>
+
+    <string name="settings_pt_cloud_summary_off">Désactivé</string>
+
+    <string name="settings_pt_cloud_summary_pitch">OCR et traduction côté serveur</string>
+
+    <string name="settings_pt_cloud_summary_translation_only">Traduction uniquement</string>
+
+    <string name="settings_pt_cloud_summary_ocr_only">OCR côté serveur uniquement</string>
+    <string name="settings_pt_cloud_summary_trial">Fin de l\'essai gratuit : <xliff:g id="end" example="Nov 3">%1$s</xliff:g></string>
+    <string name="settings_pt_cloud_summary_trial_ended">Essai terminé</string>
+    <string name="settings_pt_cloud_summary_inactive">Abonnement inactif</string>
+    <string name="settings_pt_cloud_summary_terms_required">Conditions non acceptées</string>
+    <string name="pt_cloud_headline">La puissance d\'un serveur pour le traitement d\'image et la traduction</string>
+    <string name="pt_cloud_intro">Les modèles de reconnaissance de texte et de traduction les plus précis sont trop lourds pour un appareil mobile. <xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> les exécute plutôt sur un serveur : vous obtenez de meilleurs résultats, et tout le travail se fait hors de votre appareil.</string>
+    <string name="pt_cloud_features_title">Fonctionnalités</string>
+
+    <string name="pt_cloud_ocr_toggle_title">Traitement d\'image puissant</string>
+
+    <string name="pt_cloud_ocr_toggle_subtitle">Reconnaissance plus performante sur un GPU de serveur, sans solliciter votre appareil.</string>
+
+    <string name="pt_cloud_translate_toggle_title">Traductions premium</string>
+
+    <string name="pt_cloud_translate_toggle_subtitle">Modèles de traduction payants inclus : le meilleur est choisi pour chaque tâche.</string>
+    <string name="pt_cloud_privacy_features">Les captures d\'écran et le texte ne sont jamais stockés ni vendus.</string>
+    <string name="pt_cloud_features_paused_terms">En pause jusqu\'à l\'acceptation des conditions.</string>
+
+    <string name="pt_cloud_ocr_row_subtitle">OCR côté serveur, aucune charge pour l\'appareil</string>
+
+    <string name="pt_cloud_translate_row_subtitle_no_key">Les meilleurs modèles de traduction payants, déjà inclus</string>
+
+    <string name="pt_cloud_status_title">Service</string>
+
+    <string name="pt_cloud_status_running">Actif</string>
+
+    <string name="pt_cloud_status_starting">Démarrage en cours</string>
+
+    <string name="pt_cloud_status_not_running">Arrêté</string>
+
+    <string name="pt_cloud_status_unreachable">Connexion impossible</string>
+    <string name="pt_cloud_status_offline">Hors ligne pour le moment</string>
+    <string name="pt_cloud_status_closed">Fermé</string>
+
+    <string name="pt_cloud_status_other">Réponse inattendue (<xliff:g id="http_code" example="500">%1$s</xliff:g>)</string>
+
+    <string name="pt_cloud_status_checking">Vérification en cours</string>
+
+    <string name="pt_cloud_status_unchecked">Non vérifié</string>
+    <string name="pt_cloud_account_title">Compte</string>
+    <string name="pt_cloud_email_label">Adresse e-mail</string>
+    <string name="pt_cloud_email_hint">vous@example.com</string>
+    <string name="pt_cloud_free_trial">Essayer <xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> gratuitement</string>
+    <plurals name="pt_cloud_code_sent_to">
+        <item quantity="one">Nous avons envoyé un code à <xliff:g id="email" example="you@example.com">%1$s</xliff:g>. Il est valable <xliff:g id="minutes" example="1">%2$d</xliff:g> minute.</item>
+        <item quantity="other">Nous avons envoyé un code à <xliff:g id="email" example="you@example.com">%1$s</xliff:g>. Il est valable <xliff:g id="minutes" example="10">%2$d</xliff:g> minutes.</item>
+    </plurals>
+    <string name="pt_cloud_code_label">Code</string>
+    <string name="pt_cloud_start_free_trial">Commencer l\'essai gratuit</string>
+    <string name="pt_cloud_send_new_code">Envoyer un nouveau code</string>
+    <string name="pt_cloud_change_email">Utiliser une autre adresse e-mail</string>
+    <string name="pt_cloud_signed_in_with_key">Connecté avec une clé</string>
+    <string name="pt_cloud_trial_until">Essai gratuit jusqu\'au <xliff:g id="end" example="Nov 3, 3:42 PM">%1$s</xliff:g></string>
+    <string name="pt_cloud_member_until">Membre jusqu\'au <xliff:g id="end" example="Dec 5, 3:42 PM">%1$s</xliff:g></string>
+    <string name="pt_cloud_member">Membre</string>
+    <string name="pt_cloud_trial_ended_on">Essai terminé le <xliff:g id="date" example="Nov 3">%1$s</xliff:g></string>
+    <string name="pt_cloud_trial_ended">Essai terminé</string>
+    <string name="pt_cloud_inactive_since">Abonnement inactif depuis le <xliff:g id="date" example="Nov 3">%1$s</xliff:g></string>
+    <string name="pt_cloud_inactive">Aucun abonnement actif</string>
+    <string name="pt_cloud_terms_required">Conditions non acceptées</string>
+    <string name="pt_cloud_check_again">Vérifier à nouveau</string>
+    <string name="pt_cloud_join_pending">Déjà membre ? La prise en compte peut prendre quelques secondes.</string>
+    <string name="pt_cloud_terms_pending">Lisez et acceptez les conditions pour continuer à utiliser <xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g>.</string>
+    <string name="pt_cloud_show_terms">Consulter</string>
+    <string name="pt_cloud_join_title">Rejoindre <xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g></string>
+    <string name="pt_cloud_after_trial_title">Après l\'essai</string>
+    <string name="pt_cloud_join_nudge_trial">Ajoutez un abonnement Ko-fi pour continuer à utiliser <xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> après l\'essai.</string>
+    <string name="pt_cloud_join_title_lapsed">Continuez à utiliser <xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g></string>
+    <string name="pt_cloud_join_nudge_lapsed">Ajoutez un abonnement Ko-fi pour réactiver ces fonctionnalités.</string>
+    <string name="pt_cloud_join_email_hint">Abonnez-vous avec l\'adresse <xliff:g id="email" example="you@example.com">%1$s</xliff:g> pour que votre abonnement soit rattaché automatiquement à ce compte.</string>
+    <string name="pt_cloud_join_email_hint_no_email">Abonnez-vous avec l\'adresse e-mail associée à votre clé pour que votre abonnement soit rattaché automatiquement à ce compte.</string>
+    <string name="pt_cloud_sign_out">Se déconnecter</string>
+    <string name="pt_cloud_sign_out_title">Se déconnecter de <xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> ?</string>
+    <string name="pt_cloud_sign_out_message">Cet appareil oubliera sa clé. Votre compte reste inchangé, et vous pourrez vous reconnecter avec votre adresse e-mail.</string>
+    <string name="pt_cloud_signin_bad_email">Cela ne ressemble pas à une adresse e-mail.</string>
+    <string name="pt_cloud_signin_rate_limited">Trop de requêtes. Si vous avez reçu un code, saisissez-le ci-dessous ; sinon, envoyez-en un nouveau dans une minute.</string>
+    <string name="pt_cloud_signin_too_many_codes">Trop de codes ont été envoyés à cette adresse aujourd\'hui. Réessayez demain.</string>
+    <string name="pt_cloud_signin_offline_new"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> est hors ligne pour le moment : aucun nouveau compte ne peut être créé. Réessayez plus tard.</string>
+    <string name="pt_cloud_signin_mail_failed">Impossible d\'envoyer l\'e-mail. Réessayez dans une minute.</string>
+    <string name="pt_cloud_signin_unavailable">La connexion n\'est pas disponible pour le moment. Réessayez plus tard.</string>
+    <string name="pt_cloud_signin_unreachable">Impossible de joindre <xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g>. Vérifiez que vous êtes en ligne et réessayez.</string>
+    <string name="pt_cloud_signin_disabled">Ce compte ne peut pas se connecter. Si vous pensez qu\'il s\'agit d\'une erreur, contactez l\'assistance Yumikata.</string>
+    <string name="pt_cloud_code_invalid">Ce code n\'a pas fonctionné. Il est peut-être mal saisi ou expiré. Vérifiez-le, ou envoyez un nouveau code.</string>
+    <string name="pt_cloud_verify_offline"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> est hors ligne pour le moment. Votre code reste valable : réessayez dans une minute.</string>
+    <string name="pt_cloud_key_not_stored">Impossible d\'enregistrer la clé sur cet appareil. Envoyez un nouveau code.</string>
+    <string name="pt_cloud_account_unchecked">Impossible de vérifier le compte pour le moment.</string>
+    <string name="pt_cloud_key_no_longer_accepted">La clé de cet appareil n\'est plus acceptée. Reconnectez-vous.</string>
+    <string name="pt_cloud_terms_unavailable">Impossible de charger les conditions. Réessayez dans une minute.</string>
+    <string name="pt_cloud_terms_not_recorded">Impossible d\'enregistrer votre acceptation. Réessayez.</string>
+    <string name="pt_cloud_closed_title"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> a fermé</string>
+    <string name="pt_cloud_closed_default">Le service n\'est plus disponible.</string>
+    <string name="pt_cloud_privacy_signin">Votre adresse e-mail sert à vous envoyer un code de connexion.</string>
+    <string name="pt_cloud_terms_title">Conditions et confidentialité</string>
+    <string name="pt_cloud_terms_agree">Accepter</string>
+    <string name="pt_cloud_agree_terms">J\'accepte les <xliff:g id="terms" example="Terms and Privacy">%1$s</xliff:g></string>
+    <string name="pt_cloud_terms_link">conditions d\'utilisation et la politique de confidentialité</string>
+    <string name="pt_cloud_agree_required">Acceptez les conditions pour continuer.</string>
+
+    <string name="floating_menu_pt_cloud_available"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> : disponible</string>
+
+    <string name="floating_menu_pt_cloud_unavailable"><xliff:g id="service" example="Yumikata Cloud">%1$s</xliff:g> : indisponible</string>
+
+    <string name="yomitan_page_description">Les dictionnaires Yomitan sont des fichiers de dictionnaire créés par la communauté et utilisés par l\'extension de navigateur Yomitan. Les fonctionnalités incluent des dictionnaires supplémentaires, des données de fréquence et l\'accent tonal. Importez un dictionnaire (.zip) ou l\'export d\'une collection de dictionnaires Yomitan (.json) à l\'aide du bouton +, et Yumikata l\'intégrera de façon transparente dans toute l\'application.</string>
+
+    <string name="yomitan_outdated_label">Doit être réimporté après une mise à jour de l\'application. Appuyez pour réimporter son fichier.</string>
+
+    <string name="yomitan_collection_imported_title">Collection importée</string>
+
+    <string name="yomitan_collection_none_title">Rien de nouveau à importer</string>
+
+    <plurals name="yomitan_collection_imported_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> dictionnaire importé</item>
+        <item quantity="other"><xliff:g id="count" example="4">%d</xliff:g> dictionnaires importés</item>
+    </plurals>
+
+    <plurals name="yomitan_collection_skipped_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> dictionnaire était déjà à jour</item>
+        <item quantity="other"><xliff:g id="count" example="2">%d</xliff:g> dictionnaires étaient déjà à jour</item>
+    </plurals>
+    <string name="yomitan_import_action">Importer un dictionnaire</string>
+    <string name="yomitan_category_terms">Termes</string>
+    <string name="yomitan_category_kanji">Kanji</string>
+    <string name="yomitan_category_frequency">Fréquence</string>
+    <string name="yomitan_category_kanji_frequency">Fréquence des kanji</string>
+    <string name="yomitan_category_hanzi_frequency">Fréquence des hanzi</string>
+    <string name="yomitan_category_pitch_accent">Accent tonal</string>
+    <string name="yomitan_category_pronunciation">Prononciation</string>
+    <string name="yomitan_importing_title">Importation du dictionnaire</string>
+    <string name="yomitan_importing_message">Importation des fichiers du dictionnaire…</string>
+    <string name="yomitan_importing_progress">Importation de <xliff:g id="current" example="2">%1$d</xliff:g> sur <xliff:g id="total" example="5">%2$d</xliff:g>…</string>
+    <string name="yomitan_import_summary_title">Importation terminée</string>
+    <string name="yomitan_import_summary_title_none">Importation impossible</string>
+    <plurals name="yomitan_import_summary_count">
+        <item quantity="one"><xliff:g id="imported" example="1">%1$d</xliff:g> dictionnaire sur <xliff:g id="total" example="1">%2$d</xliff:g> importé.</item>
+        <item quantity="other"><xliff:g id="imported" example="4">%1$d</xliff:g> dictionnaires sur <xliff:g id="total" example="6">%2$d</xliff:g> importés.</item>
+    </plurals>
+    <string name="yomitan_import_summary_duplicates">Déjà importés : <xliff:g id="names" example="JMdict, KANJIDIC">%1$s</xliff:g></string>
+    <string name="yomitan_import_summary_invalid">Lecture impossible : <xliff:g id="names" example="notes.zip">%1$s</xliff:g></string>
+    <string name="yomitan_import_summary_no_space">Espace insuffisant : <xliff:g id="names" example="big.zip">%1$s</xliff:g></string>
+    <string name="yomitan_import_summary_failed">Échec : <xliff:g id="names" example="broken.zip">%1$s</xliff:g></string>
+    <plurals name="yomitan_import_summary_more">
+        <item quantity="one">+<xliff:g id="count" example="1">%1$d</xliff:g> autre</item>
+        <item quantity="other">+<xliff:g id="count" example="3">%1$d</xliff:g> autres</item>
+    </plurals>
+    <string name="yomitan_import_summary_unknown_file">Fichier inconnu</string>
+    <string name="yomitan_invalid_title">Fichier non valide</string>
+    <string name="yomitan_invalid_message">Ce fichier n\'a pas pu être lu comme un dictionnaire Yomitan.</string>
+    <string name="yomitan_no_space_title">Espace insuffisant</string>
+    <string name="yomitan_no_space_message">L\'importation de ce dictionnaire nécessite environ <xliff:g id="needed" example="180 MB">%1$s</xliff:g> d\'espace libre, mais seuls <xliff:g id="available" example="42 MB">%2$s</xliff:g> sont disponibles. Libérez de l\'espace et réessayez.</string>
+    <string name="yomitan_single_dict_title">N\'afficher les définitions que d\'un seul dictionnaire</string>
+    <string name="yomitan_single_dict_subtitle">Les définitions proviennent du dictionnaire prioritaire ayant des résultats</string>
+    <string name="yomitan_builtin_title">Dictionnaire intégré</string>
+    <string name="yomitan_builtin_subtitle">Désactivé, il ne sert que pour les mots introuvables ailleurs</string>
+    <string name="yomitan_styling_title">Style du dictionnaire</string>
+    <string name="yomitan_styling_subtitle">Afficher les définitions avec la mise en page et le style propres à chaque dictionnaire. S\'applique aux dictionnaires importés à partir de maintenant ; désactivez cette option pour toujours utiliser du texte brut</string>
+    <string name="yomitan_auto_update_label">Mise à jour automatique</string>
+    <string name="yomitan_auto_update_subtitle">Télécharger et installer automatiquement les nouvelles versions de ce dictionnaire</string>
+    <string name="yomitan_io_error_title">Échec de l\'importation</string>
+    <string name="yomitan_io_error_message">Le fichier n\'a pas pu être importé. Vérifiez l\'espace de stockage et réessayez.</string>
+    <string name="yomitan_duplicate_title">Déjà importé</string>
+    <string name="yomitan_duplicate_message"><xliff:g id="title" example="Jitendex.org">%1$s</xliff:g> est déjà importé. Supprimez-le pour l\'importer à nouveau.</string>
+    <string name="yomitan_delete_title">Supprimer <xliff:g id="title" example="Jitendex.org">%1$s</xliff:g> ?</string>
+    <string name="yomitan_delete_message">Cette action retire le dictionnaire importé de l\'application.</string>
+    <string name="yomitan_delete_message_multi">Ce dictionnaire apparaît dans plusieurs sections — il sera retiré de toutes.</string>
+    <string name="yomitan_delete_confirm">Supprimer</string>
+    <string name="cd_yomitan_delete">Supprimer le dictionnaire</string>
+    <string name="yomitan_category_recommended">Recommandés</string>
+    <string name="yomitan_downloading_title">Téléchargement du dictionnaire</string>
+    <string name="yomitan_downloading_message"><xliff:g id="received" example="3.2 MB">%1$s</xliff:g> / <xliff:g id="total" example="11 MB">%2$s</xliff:g></string>
+    <string name="cd_yomitan_download">Télécharger le dictionnaire</string>
+    <string name="yomitan_download_error_title">Échec du téléchargement</string>
+    <string name="yomitan_download_error_message">Le dictionnaire n\'a pas pu être téléchargé. Vérifiez votre connexion et réessayez.</string>
+    <string name="yomitan_metadata_title">Dictionnaire</string>
+    <string name="yomitan_metadata_header">Métadonnées</string>
+    <string name="yomitan_metadata_unavailable">Les métadonnées de ce dictionnaire n\'ont pas pu être lues.</string>
+    <string name="yomitan_alias_label">Alias</string>
+    <string name="yomitan_alias_hint">Ajouter un surnom</string>
+    <string name="yomitan_accent_default_cd">Par défaut (couleur du texte du sous-titre)</string>
+
+    <string name="yomitan_source_language_label">Langue source</string>
+
+    <string name="yomitan_check_updates_label">Rechercher des mises à jour</string>
+
+    <string name="yomitan_update_checking_title">Recherche de mises à jour</string>
+
+    <string name="yomitan_update_available_title">Mise à jour disponible</string>
+
+    <string name="yomitan_update_available_message"><xliff:g id="title" example="Jitendex.org">%1$s</xliff:g> peut être mis à jour vers la version <xliff:g id="revision" example="2026.02.05">%2$s</xliff:g>.</string>
+
+    <string name="yomitan_update_confirm">Mettre à jour</string>
+
+    <string name="yomitan_update_repair_title">Nouveau téléchargement nécessaire</string>
+
+    <string name="yomitan_update_repair_message">Les données de <xliff:g id="title" example="Jitendex.org">%1$s</xliff:g> doivent être téléchargées à nouveau pour fonctionner avec cette version de l\'application.</string>
+
+    <string name="yomitan_update_redownload_confirm">Télécharger à nouveau</string>
+
+    <string name="yomitan_update_none_title">À jour</string>
+
+    <string name="yomitan_update_none_message"><xliff:g id="title" example="Jitendex.org">%1$s</xliff:g> est dans sa dernière version.</string>
+
+    <string name="yomitan_update_check_failed_title">Impossible de vérifier les mises à jour</string>
+
+    <string name="yomitan_update_check_failed_message">Impossible de joindre le serveur de mises à jour du dictionnaire. Vérifiez votre connexion et réessayez.</string>
+
+    <string name="yomitan_update_busy_title">Mise à jour impossible pour le moment</string>
+
+    <string name="yomitan_update_busy_message">Une session de traduction est en cours. Réessayez une fois qu\'elle sera terminée.</string>
+
+    <string name="yomitan_update_scan_active_message">Les mises à jour des dictionnaires sont déjà en cours de vérification en arrière-plan. Réessayez dans un instant.</string>
+
+    <string name="yomitan_update_skipped_title">Mise à jour non appliquée</string>
+
+    <string name="yomitan_update_skipped_message">La mise à jour a été téléchargée, mais elle ne correspond pas à ce dictionnaire : elle n\'a donc pas été installée.</string>
+
+    <string name="yomitan_update_done_title">Dictionnaire mis à jour</string>
+
+    <string name="yomitan_update_done_message"><xliff:g id="title" example="Jitendex.org">%1$s</xliff:g> est maintenant à jour.</string>
+
+    <string name="settings_header_tools">Outils</string>
+    <string name="settings_cell_dictionary">Dictionnaire</string>
+    <string name="settings_cell_history">Historique</string>
+    <string name="settings_cell_history_summary_on">Activé · Registre des phrases capturées</string>
+    <string name="settings_cell_history_summary_off">Désactivé · Registre des phrases capturées</string>
+    <string name="history_screen_title">Historique</string>
+    <string name="history_toggle_title">Conserver l\'historique du texte</string>
+    <string name="history_toggle_subtitle">Enregistre les phrases capturées sur cet appareil</string>
+    <string name="history_empty_off">L\'historique du texte est désactivé. Activez-le pour conserver les phrases que <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> capture.</string>
+    <string name="history_empty_none">Rien pour l\'instant. Les lignes apparaissent au fil des traductions.</string>
+    <string name="history_action_copy">Copier</string>
+    <string name="history_action_anki">Ajouter à Anki</string>
+    <string name="history_action_delete">Supprimer</string>
+    <string name="history_clear_menu">Effacer l\'historique</string>
+    <string name="history_clear_confirm_title">Effacer tout l\'historique ?</string>
+    <string name="history_clear_confirm_message">Toutes les lignes enregistrées seront supprimées de cet appareil.</string>
+    <string name="history_delete_confirm_title">Supprimer cette entrée ?</string>
+    <string name="history_copied_toast">Copié</string>
+
+    <string name="history_capture_image_toggle_title">Enregistrer les images de capture</string>
+
+    <string name="history_capture_image_toggle_subtitle">Conserve une photo de chaque capture par appareil photo ou d\'écran</string>
+
+    <string name="history_hide_translations_toggle_title">Masquer les traductions</string>
+
+    <string name="history_hide_translations_toggle_subtitle">N\'affiche que le texte capturé. Appuyez sur une ligne pour voir sa traduction.</string>
+
+    <string name="history_live_session_title">Session en direct</string>
+
+    <plurals name="history_line_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> ligne</item>
+        <item quantity="other"><xliff:g id="count" example="42">%d</xliff:g> lignes</item>
+    </plurals>
+
+    <string name="history_capture_camera_cd">Capture par appareil photo</string>
+
+    <string name="history_capture_screen_cd">Capture d\'écran</string>
+
+    <string name="history_reopen_cd">Ouvrir l\'image de capture</string>
+    <string name="settings_cell_dictionary_summary">Rechercher des définitions de mots</string>
+
+    <string name="image_import_no_text">Aucun texte en <xliff:g id="source_language" example="Japanese">%1$s</xliff:g> détecté dans cette image</string>
+
+    <string name="settings_cell_image_import">Importer un fichier</string>
+
+    <string name="settings_cell_image_import_summary">Traduire une image ou un document enregistré</string>
+
+    <string name="image_import_landing_title">Traduire le texte d\'une image ou d\'un document</string>
+
+    <string name="image_import_pick_photos">Choisir une photo</string>
+
+    <string name="image_import_pick_files">Parcourir les fichiers</string>
+
+    <string name="image_import_paste_image">Coller l\'image copiée</string>
+
+    <string name="image_import_decode_failed">Impossible d\'ouvrir ce fichier.</string>
+
+    <string name="image_import_unsupported">Ce type de fichier n\'est pas pris en charge. Choisissez une image, un PDF ou une archive de bande dessinée.</string>
+
+    <string name="image_import_password_protected">Ce PDF est protégé par mot de passe et ne peut pas être ouvert.</string>
+
+    <string name="image_import_empty">Aucune page trouvée dans ce fichier.</string>
+
+    <string name="image_import_mixed_selection">Pour importer plusieurs fichiers à la fois, choisissez uniquement des images. Les PDF et les archives de bande dessinée s\'ouvrent un par un.</string>
+
+    <string name="image_import_close_cd">Fermer le fichier</string>
+
+    <string name="image_import_settings_cd">Paramètres d\'import de fichiers</string>
+
+    <string name="image_import_page_chip"><xliff:g id="page" example="3">%1$d</xliff:g> / <xliff:g id="count" example="14">%2$d</xliff:g></string>
+
+    <string name="image_import_prev_page_cd">Page précédente</string>
+
+    <string name="image_import_next_page_cd">Page suivante</string>
+
+    <string name="image_import_page_grid_cd">Afficher toutes les pages</string>
+
+    <string name="slow_ocr_prompt_message_import">Cet appareil met du temps à lire le texte de ce fichier. Passez au moteur plus rapide pour accélérer le traitement, même si la qualité de lecture peut être légèrement inférieure. Vous pouvez changer le moteur de cet outil à tout moment via l\'engrenage des paramètres sur cet écran.</string>
+
+    <string name="settings_cell_camera">Appareil photo</string>
+
+    <string name="settings_cell_camera_summary">Pointez l\'appareil photo vers du texte pour le traduire</string>
+
+    <string name="settings_cell_camera_unavailable">Aucun appareil photo détecté</string>
+
+    <string name="camera_permission_rationale">Yumikata a besoin d\'accéder à l\'appareil photo pour traduire le texte que vous visez. Les images sont traitées sur cet appareil.</string>
+
+    <string name="camera_permission_grant">Autoriser l\'accès à l\'appareil photo</string>
+
+    <string name="camera_permission_denied">L\'accès à l\'appareil photo a été refusé. Autorisez-le dans les paramètres système pour utiliser l\'appareil photo.</string>
+
+    <string name="camera_open_settings">Ouvrir les paramètres</string>
+
+    <string name="camera_unavailable">Aucun appareil photo disponible sur cet appareil</string>
+
+    <string name="camera_back_cd">Retour</string>
+
+    <string name="camera_no_text_hint">Aucun texte lisible – rapprochez-vous ou appuyez pour faire la mise au point</string>
+
+    <string name="camera_pause_cd">Mettre en pause la traduction automatique</string>
+
+    <string name="camera_play_cd">Reprendre la traduction automatique</string>
+
+    <string name="camera_shutter_cd">Prendre un instantané</string>
+
+    <string name="camera_close_cd">Fermer l\'instantané</string>
+
+    <string name="camera_snapshot_no_text">Aucun texte en <xliff:g id="source_language" example="Japanese">%1$s</xliff:g> détecté dans cet instantané</string>
+
+    <string name="camera_region_cd">Sélectionner une zone</string>
+
+    <string name="camera_region_remove">Retirer</string>
+
+    <string name="capture_sliver_expand_hint">Appuyez pour plus d\'options</string>
+
+    <string name="camera_settings_cd">Paramètres de l\'appareil photo</string>
+
+    <string name="settings_digest_none">Aucun</string>
+    <string name="settings_capture_displays_count"><xliff:g id="count" example="2">%1$d</xliff:g> écrans</string>
+
+    <string name="settings_hotkeys_tile_add">Ajouter la tuile</string>
+    <string name="settings_hotkeys_none">Aucun raccourci défini</string>
+    <string name="settings_hotkeys_translation">Traduction</string>
+    <string name="settings_hotkeys_furigana">Furigana</string>
+    <string name="settings_hotkeys_pinyin">Pinyin</string>
+
+    <string name="settings_anki_digest">Paquet <xliff:g id="deck_name" example="Vocabulary">%1$s</xliff:g> · Type de carte <xliff:g id="card_type_name" example="Lapis sentence">%2$s</xliff:g></string>
+    <string name="settings_anki_default">Par défaut</string>
+    <string name="settings_anki_setup_summary">Enregistrez mots et phrases à réviser</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — Text-to-Speech section
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="tts_voice_numbered">Voix <xliff:g id="voice_index" example="3">%1$d</xliff:g></string>
+
+    <string name="tts_voice_region_numbered"><xliff:g id="region" example="China">%1$s</xliff:g> <xliff:g id="region_index" example="2">%2$d</xliff:g></string>
+
+    <string name="tts_voice_default">Par défaut</string>
+
+    <string name="tts_voice_default_subtitle">La voix par défaut du moteur</string>
+
+    <string name="tts_voice_needs_download">Téléchargement requis</string>
+    <string name="tts_voice_quality_very_high">Très haute qualité</string>
+    <string name="tts_voice_quality_high">Haute qualité</string>
+    <string name="tts_voice_quality_normal">Qualité standard</string>
+    <string name="tts_voice_quality_low">Basse qualité</string>
+    <string name="tts_voice_quality_very_low">Très basse qualité</string>
+
+    <string name="tts_voice_online">En ligne</string>
+
+    <string name="tts_voice_offline">Hors ligne</string>
+
+    <string name="tts_no_engine_row_subtitle">Aucun moteur vocal disponible. Appuyez pour en ajouter un.</string>
+
+    <string name="tts_speed_title">Vitesse</string>
+
+    <string name="tts_auto_play_header">Lecture automatique</string>
+
+    <string name="tts_auto_play_words_title">Mots</string>
+
+    <string name="tts_auto_play_words_subtitle">Lit à voix haute chaque mot que vous recherchez.</string>
+
+    <string name="tts_auto_play_original_title">Texte original</string>
+
+    <string name="tts_auto_play_original_subtitle">Lit à voix haute le texte original après chaque capture, sauf pendant la traduction automatique.</string>
+
+    <string name="tts_no_engine_dialog_title">Pas de synthèse vocale</string>
+
+    <string name="tts_no_engine_dialog_message">Aucun moteur de synthèse vocale n\'est disponible pour lire les mots à voix haute. Installez-en un ou, si votre appareil en possède déjà un, activez-le dans les paramètres Android.</string>
+
+    <string name="tts_no_engine_get_google">Obtenir Google TTS</string>
+
+    <string name="tts_no_engine_open_settings">Ouvrir les paramètres de synthèse vocale</string>
+
+    <string name="tts_language_unsupported_dialog_title">Langue non prise en charge</string>
+
+    <string name="tts_language_unsupported_with_engine_message"><xliff:g id="engine_name" example="Google TTS">%1$s</xliff:g> est le moteur actif, mais il ne prend pas en charge la langue suivante : <xliff:g id="source_language" example="Japanese">%2$s</xliff:g>.</string>
+
+    <string name="tts_language_unsupported_unknown_engine_message">Le moteur de synthèse vocale actif ne prend pas en charge la langue suivante : <xliff:g id="source_language" example="Japanese">%1$s</xliff:g>.</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — Quick Settings tile row (Android 13+)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="quick_tile_add_row_title">Ajouter la tuile aux réglages rapides</string>
+
+    <string name="quick_tile_add_row_subtitle">Activez/désactivez <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> depuis la barre d\'état</string>
+
+    <string name="quick_tile_added_row_subtitle">Ajoutée aux réglages rapides</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — Hotkeys section
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="hotkey_not_set_subtitle">Non défini</string>
+
+    <string name="hotkey_section_translations">Traductions</string>
+
+    <string name="hotkey_show_translations_title">Maintenir pour afficher les traductions</string>
+
+    <string name="hotkey_show_translations_dialog_title">Afficher les traductions</string>
+
+    <string name="hotkey_auto_translation_title">Appuyer pour lancer/arrêter la traduction auto</string>
+
+    <string name="hotkey_auto_translation_dialog_title">Traduction auto</string>
+
+    <string name="hotkey_capture_screen_title">Appuyer pour capturer l\'écran</string>
+
+    <string name="hotkey_capture_screen_dialog_title">Capture d\'écran</string>
+
+    <string name="hotkey_show_hint_title">Maintenir pour afficher <xliff:g id="hint_label" example="Furigana">%1$s</xliff:g></string>
+
+    <string name="hotkey_show_hint_dialog_title">Afficher <xliff:g id="hint_label" example="Furigana">%1$s</xliff:g></string>
+
+    <string name="hotkey_auto_hint_title">Appuyer pour lancer/arrêter Auto <xliff:g id="hint_label" example="Furigana">%1$s</xliff:g></string>
+
+    <string name="hotkey_auto_hint_dialog_title">Auto <xliff:g id="hint_label" example="Furigana">%1$s</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — Capture Display section
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="capture_display_row_label">Écran <xliff:g id="display_id" example="0">%1$d</xliff:g>  —  <xliff:g id="display_name" example="Built-in screen">%2$s</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — Online Translations (cooldown / unavailable states)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="backend_status_unavailable_default">Indisponible</string>
+
+    <string name="backend_cooldown_retry_at">Nouvel essai à</string>
+
+    <string name="backend_cooldown_retry_on">Nouvel essai le</string>
+
+    <string name="backend_cooldown_status_fmt"><xliff:g id="description" example="Rate limited">%1$s</xliff:g> · <xliff:g id="retry_word" example="Retry at">%2$s</xliff:g> <xliff:g id="retry_time" example="3:42 PM">%3$s</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — Anki rows + deck/card-type fallback labels
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="anki_deck_not_selected_subtitle">Non sélectionné</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — Support section rows
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="settings_support_discord_title">Rejoindre <xliff:g id="brand_discord" example="Discord">Discord</xliff:g></string>
+
+    <string name="settings_support_discord_subtitle">Obtenez de l\'aide et discutez avec d\'autres joueurs.</string>
+
+    <string name="settings_support_donate_title">Soutenir Yumikata</string>
+
+    <string name="settings_support_donate_subtitle">Un projet gratuit et open source fait avec passion. Aidez-le à continuer.</string>
+
+    <string name="settings_support_keep_running_title">Si l\'icône disparaît</string>
+
+    <string name="settings_support_keep_running_subtitle">Éviter que <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> se ferme</string>
+
+    <string name="settings_support_report_bug_title">Signaler un bug</string>
+
+    <string name="settings_support_report_bug_subtitle">Journaux par e-mail à l\'assistance. Maintenez pour partager.</string>
+
+    <string name="settings_support_report_bug_email_subject">Rapport de bug de <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> – v<xliff:g id="version" example="2.2.0">%1$s</xliff:g></string>
+
+    <string name="settings_support_report_bug_email_body">Que s\'est-il passé ?\n\n(Décrivez ce que vous faisiez et ce qui n\'a pas fonctionné.)\n\nLes informations sur l\'appareil et les journaux récents sont joints.</string>
+
+    <string name="settings_support_report_bug_chooser_title">Envoyer le rapport de bug</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         KILL NOTICE
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="kill_notice_title">Android a fermé <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g></string>
+
+    <string name="kill_notice_body_memory">Votre téléphone manquait de mémoire et a fermé <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, qui était activé. C\'est pourquoi l\'icône flottante a disparu.</string>
+
+    <string name="kill_notice_body_other">Votre téléphone a fermé <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, qui était activé. C\'est pourquoi l\'icône flottante a disparu. Certains téléphones font cela pour économiser la batterie.</string>
+
+    <string name="kill_notice_body_stopped"><xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> a été arrêté alors qu\'il était activé. Si vous ne l\'avez pas arrêté vous-même, le gestionnaire de batterie ou de mémoire de votre téléphone l\'a peut-être fait. C\'est pourquoi l\'icône flottante a disparu.</string>
+
+    <string name="kill_notice_restored">Yumikata est de nouveau activé.</string>
+
+    <string name="kill_notice_see_options">Voir les options</string>
+
+    <string name="kill_notice_not_now">Pas maintenant</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         KEEP RUNNING PAGE
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="keep_running_title">Si l\'icône disparaît</string>
+
+    <string name="keep_running_intro">Ces paramètres réduisent le risque que votre téléphone ferme <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> pendant que vous jouez.</string>
+
+    <string name="keep_running_empty">Aucun autre paramètre n\'est recommandé. Si le problème persiste, reproduisez-le, puis signalez un bug.</string>
+
+    <string name="keep_running_battery_title">Toujours autoriser <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> à s\'exécuter en arrière-plan</string>
+
+    <string name="keep_running_battery_line">Si votre téléphone ferme <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, cette autorisation lui permet de redémarrer de lui-même.</string>
+
+    <string name="keep_running_accessibility_title">Utiliser le mode accessibilité</string>
+
+    <string name="keep_running_accessibility_line">Exécute <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> avec la priorité d\'un service d\'accessibilité, que les nettoyages de mémoire atteignent rarement.</string>
+
+    <string name="keep_running_accessibility_restart_line">Android a arrêté le service et ne le redémarrera pas de lui-même. Désactivez-le puis réactivez-le dans les paramètres d\'accessibilité.</string>
+
+    <string name="keep_running_tile_title">Ajouter la tuile aux réglages rapides</string>
+
+    <string name="keep_running_tile_line">Réactive <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> depuis n\'importe quel écran.</string>
+
+    <string name="keep_running_screen_unavailable">Impossible d\'ouvrir cette page. Recherchez plutôt ce paramètre dans les Paramètres.</string>
+
+    <string name="keep_running_xiaomi_autostart_title">Autoriser le démarrage automatique</string>
+
+    <string name="keep_running_xiaomi_autostart_line">Dans les Paramètres, recherchez « démarrage automatique » et autorisez-le pour <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>. Sans cela, Xiaomi pourrait empêcher <xliff:g id="app_name2" example="Yumikata">Yumikata</xliff:g> de redémarrer après l\'avoir fermé.</string>
+
+    <string name="keep_running_xiaomi_battery_title">Régler l\'utilisation de la batterie sur « Aucune restriction »</string>
+
+    <string name="keep_running_xiaomi_battery_line">Dans les paramètres système de <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, ouvrez l\'option liée à la batterie (« Économiseur de batterie », « Batterie » ou « Énergie », selon votre version) et choisissez « Aucune restriction ».</string>
+
+    <string name="keep_running_xiaomi_lock_title">Verrouiller <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> dans les applis récentes</string>
+
+    <string name="keep_running_xiaomi_lock_line">Ouvrez les applis récentes, appuyez longuement sur la carte de <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, puis appuyez sur le cadenas. Sur certaines versions, faites plutôt glisser la carte vers le bas.</string>
+
+    <string name="keep_running_huawei_app_launch_title">Gérer manuellement le lancement d\'application</string>
+
+    <string name="keep_running_huawei_app_launch_line">Dans les Paramètres, recherchez « Lancement d\'application », désactivez « Gérée automatiquement » pour <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, puis activez « Lancement automatique », « Lancement secondaire » et « Exécution en arrière-plan ».</string>
+
+    <string name="keep_running_oppo_auto_launch_title">Autoriser le lancement automatique et l\'activité en arrière-plan</string>
+
+    <string name="keep_running_oppo_auto_launch_line">Dans les Paramètres, recherchez « lancement auto » et autorisez-le pour <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, puis, dans ses paramètres de batterie, autorisez l\'activité en arrière-plan. Sans cela, le téléphone pourrait arrêter <xliff:g id="app_name2" example="Yumikata">Yumikata</xliff:g> en arrière-plan ou l\'empêcher de redémarrer.</string>
+
+    <string name="keep_running_vivo_autostart_title">Autoriser le démarrage automatique et la consommation en arrière-plan</string>
+
+    <string name="keep_running_vivo_autostart_line">Dans les Paramètres, recherchez « démarrage automatique » et autorisez-le pour <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g>, puis, dans les paramètres de la batterie, autorisez une consommation élevée en arrière-plan. Sans cela, le téléphone pourrait arrêter <xliff:g id="app_name2" example="Yumikata">Yumikata</xliff:g> en arrière-plan ou l\'empêcher de redémarrer.</string>
+
+    <string name="keep_running_samsung_never_sleeping_title">Ajouter aux « Apps jamais mises en veille auto. »</string>
+
+    <string name="keep_running_samsung_never_sleeping_line">Dans les paramètres de la batterie, ajoutez <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g> aux « Apps jamais mises en veille auto. » sous « Limites utilisation arrière-plan ». Samsung met en veille les applications jugées inutilisées depuis quelques jours et limite ce qu\'elles peuvent faire en arrière-plan.</string>
+
+    <string name="settings_support_check_updates_title">Rechercher des mises à jour</string>
+
+    <string name="settings_support_check_updates_title_available">Mise à jour disponible</string>
+
+    <string name="settings_support_check_updates_subtitle">Version actuelle : <xliff:g id="version" example="2.4.1">%1$s</xliff:g></string>
+
+    <string name="settings_support_check_updates_checking">Recherche de mises à jour…</string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SETTINGS — Debug section (developer-only)
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="settings_debug_force_single_screen">Forcer un seul écran</string>
+    <string name="settings_debug_show_ocr_boxes">Afficher les cadres OCR</string>
+    <string name="settings_debug_show_detection_log">Afficher le journal de détection</string>
+    <string name="settings_debug_log_pinhole">Journaliser les métriques pinhole du mode en direct</string>
+    <string name="settings_debug_save_ocr_seed">Enregistrer les captures OCR comme échantillons</string>
+    <string name="settings_debug_short_text_routing">Routage hors ligne des textes courts</string>
+    <string name="settings_debug_force_mmap_weights">Forcer le chargement des poids via mmap (LLM sur l\'appareil)</string>
+    <string name="settings_debug_log_grouping">Journaliser les décisions de regroupement OCR</string>
+    <string name="settings_debug_angle_gate">Seuil classique d\'angle (10°)</string>
+    <string name="settings_debug_log_trace">Enregistrer la trace de l\'historique de traduction</string>
+    <string name="settings_debug_force_crash_title">Forcer un plantage</string>
+
+    <string name="dictionary_screen_title">Dictionnaire</string>
+    <string name="dictionary_search_hint">Rechercher des mots</string>
+    <string name="dictionary_clear_query">Effacer</string>
+    <plurals name="dictionary_entries_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> entrée</item>
+        <item quantity="other"><xliff:g id="count" example="5">%d</xliff:g> entrées</item>
+    </plurals>
+    <string name="dictionary_lang_pair"><xliff:g id="source" example="Japanese">%1$s</xliff:g> → <xliff:g id="target" example="English">%2$s</xliff:g></string>
+    <string name="dictionary_status_no_results">Aucun résultat</string>
+    <string name="dictionary_status_error">Recherche impossible</string>
+
+    <string name="settings_debug_export_logs_subject">Journaux de <xliff:g id="app_name" example="Yumikata">Yumikata</xliff:g></string>
+
+    <string name="settings_debug_export_logs_failed">Échec de l\'exportation des journaux : <xliff:g id="exception_class" example="FileNotFoundException">%1$s</xliff:g></string>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         GENERIC TOASTS
+         ═══════════════════════════════════════════════════════════════ -->
+
+    <string name="toast_link_copied">Lien copié</string>
+
+    <string name="toast_copied">Copié</string>
+
+    <string name="toast_no_logs_to_share">Aucun journal à partager</string>
+
+    <string name="toast_no_crash_report">Aucun rapport de plantage à envoyer</string>
+
+    <string name="share_chooser_share_logs">Partager les journaux</string>
+
+    <string name="audio_source_tts_name">Synthèse vocale</string>
+    <string name="audio_source_commons_name">Wikimedia Commons</string>
+    <string name="audio_source_voice_service_name">Service vocal IA</string>
+    <string name="audio_error_playing">Impossible de lire cet audio</string>
+    <string name="voice_service_connect_title">Connecter un service vocal</string>
+    <string name="voice_service_connect_subtitle">Utilisez une voix IA en ligne avec votre propre clé d\'API</string>
+    <string name="voice_service_settings_row">Paramètres du service</string>
+    <string name="voice_service_no_voices">Aucune voix</string>
+    <string name="voice_service_no_voices_subtitle">Le service n\'a renvoyé aucune voix pour ce compte. Ajoutez des voix à votre compte sur le site du service, ou saisissez des identifiants de voix dans « Paramètres du service ».</string>
+    <string name="tts_no_engine_row_title">Aucun moteur de synthèse vocale</string>
+    <string name="voice_service_failed_title">Le service vocal n\'a pas répondu</string>
+    <string name="voice_service_failure_auth">Le service a refusé la clé d\'API.</string>
+    <string name="voice_service_failure_rate_limited">Le service a atteint sa limite de requêtes ou épuisé son quota.</string>
+    <string name="voice_service_failure_timeout">Le service n\'a pas répondu à temps.</string>
+    <string name="voice_service_failure_unreachable">Impossible de joindre le service. Vérifiez l\'URL et votre connexion.</string>
+    <string name="voice_service_failure_server_error">Le service a rencontré une erreur (HTTP <xliff:g id="status" example="503">%1$d</xliff:g>).</string>
+    <string name="voice_service_failure_rejected">Le service a refusé la requête (HTTP <xliff:g id="status" example="400">%1$d</xliff:g>).</string>
+    <string name="voice_service_failure_rejected_asked">La requête demandait la voix <xliff:g id="voice" example="Coral">%1$s</xliff:g> et le modèle <xliff:g id="model" example="gpt-4o-mini-tts">%2$s</xliff:g>. Si le service ne propose pas l\'un des deux, choisissez une autre voix ici, ou un autre modèle dans « Paramètres du service ».</string>
+    <string name="voice_service_failure_no_request">La requête n\'a pas pu être envoyée. Vérifiez l\'URL du service.</string>
+    <string name="voice_service_failure_bad_response">Le service n\'a pas renvoyé d\'audio utilisable par l\'application (MP3, WAV, Ogg ou M4A).</string>
+    <string name="voice_service_failure_bad_list">La réponse du service n\'est pas une liste que l\'application peut lire.</string>
+    <string name="voice_service_row_service">Service</string>
+    <string name="voice_service_preset_openai">Compatible <xliff:g id="brand_openai" example="OpenAI">OpenAI</xliff:g></string>
+    <string name="voice_service_preset_elevenlabs">Compatible <xliff:g id="brand_elevenlabs" example="ElevenLabs">ElevenLabs</xliff:g></string>
+    <string name="voice_service_url_label">URL de la requête</string>
+    <string name="voice_service_api_key_label">Clé d\'API</string>
+    <string name="voice_service_row_model">Modèle</string>
+    <string name="voice_service_model_none">Choisir</string>
+    <string name="voice_service_instructions_label">Instructions pour la voix</string>
+    <string name="voice_service_advanced_header">Avancé</string>
+    <string name="voice_service_request_label">Requête</string>
+    <string name="voice_service_request_legend">Lignes d\'en-tête, puis le corps JSON. L\'application remplit {text}, {voice}, {model}, {instructions}, {speed}, {language}, {language_name} et {key}.</string>
+    <string name="voice_service_manual_voices_label">Identifiants de voix, un par ligne</string>
+    <string name="voice_service_manual_voices_hint">Pour un service qui ne peut pas lister ses propres voix. Ces identifiants s\'ajoutent aux voix que l\'application connaît déjà pour ce service.</string>
+    <string name="voice_service_remove">Retirer le service</string>
+    <string name="voice_service_remove_confirm_title">Retirer le service vocal ?</string>
+    <string name="voice_service_remove_confirm_message">Sa clé d\'API est supprimée, et chaque langue qui utilise l\'une de ses voix revient à la voix de l\'appareil.</string>
+    <string name="voice_service_cannot_save_title">Impossible d\'enregistrer pour l\'instant</string>
+    <string name="voice_service_issue_bad_url">L\'URL de la requête doit être une adresse https, ou une adresse http sur votre propre réseau.</string>
+    <string name="voice_service_issue_no_text">La requête doit contenir {text}, dans l\'URL ou dans le corps.</string>
+    <string name="voice_service_issue_text_in_header">{text} et {instructions} ne peuvent pas figurer dans une ligne d\'en-tête.</string>
+    <string name="voice_service_issue_header_not_ascii">La clé d\'API contient un caractère qui ne peut pas être envoyé. Collez-la à nouveau sans espaces ni sauts de ligne.</string>
+    <string name="voice_service_issue_no_model">Choisissez un modèle.</string>
+    <string name="voice_service_no_model_list_type_model">Le service n\'a pas renvoyé de liste de modèles. Appuyez sur « Modèle » et saisissez l\'identifiant du modèle.</string>
+    <string name="voice_service_unchecked_title">La clé n\'a pas pu être vérifiée</string>
+    <string name="voice_service_unchecked_message">Le service n\'a pas renvoyé de liste de modèles : l\'URL et la clé d\'API n\'ont donc pas pu être vérifiées.</string>
+    <string name="voice_service_no_key_entered">Aucune clé d\'API n\'est saisie.</string>
+    <string name="voice_service_model_not_listed_title">Ce modèle ne figure pas dans la liste du service</string>
+    <string name="voice_service_model_not_listed_message">La liste des modèles du service ne contient pas <xliff:g id="model" example="tts-1-hd">%1$s</xliff:g>. Si vous enregistrez, les requêtes de synthèse vocale risquent d\'être refusées. Pour choisir un modèle de la liste, annulez et appuyez sur « Modèle ».</string>
+    <string name="voice_service_voices_not_taken_title">Certaines voix ne fonctionnent pas avec ce modèle</string>
+    <string name="voice_service_voices_not_taken_message">Le modèle <xliff:g id="model" example="tts-1">%1$s</xliff:g> ne peut pas utiliser les voix ci-dessous. Si vous enregistrez, chacune de ces langues reviendra à la voix de l\'appareil.</string>
+    <string name="voice_service_key_not_stored">La clé d\'API n\'a pas pu être stockée de façon sécurisée sur cet appareil : rien n\'a été enregistré.</string>
+    <string name="voice_service_model_other_label">Autre identifiant de modèle</string>
+    <string name="voice_service_model_use">Utiliser</string>
+    <string name="audio_no_results">Aucun résultat</string>
+    <string name="audio_source_picker_title">Audio</string>
+    <string name="audio_loading">Chargement…</string>
+    <string name="audio_error_loading">Chargement impossible</string>
+    <string name="audio_source_local_name">Fichier android.db</string>
+    <string name="tts_recordings_section_header">Enregistrements importés</string>
+    <string name="local_audio_load_title">Charger un fichier android.db</string>
+    <string name="local_audio_load_subtitle">Si vous avez un fichier android.db d\'enregistrements vocaux, vous pouvez le charger ici. Vous devez vous procurer ce fichier vous-même. Cela ne fonctionne que pour les mots, et tout mot sans entrée dans le fichier android.db sera lu selon vos autres paramètres de synthèse vocale.</string>
+    <string name="local_audio_loaded_digest">Fichier android.db chargé</string>
+    <string name="local_audio_importing_title">Chargement du fichier android.db</string>
+    <string name="local_audio_copying_message"><xliff:g id="copied" example="1.2 GB">%1$s</xliff:g> sur <xliff:g id="total" example="5.8 GB">%2$s</xliff:g> copiés</string>
+    <string name="local_audio_checking_message">Vérification du fichier…</string>
+    <string name="local_audio_read_problem">Échec de la lecture de ce fichier : <xliff:g id="cause" example="database disk image is malformed">%1$s</xliff:g></string>
+    <string name="local_audio_remove">Supprimer le fichier android.db</string>
+    <string name="local_audio_remove_confirm_title">Supprimer le fichier android.db ?</string>
+    <string name="local_audio_remove_confirm_message">Le fichier est supprimé de l\'application, et chaque mot est de nouveau prononcé par la synthèse vocale.</string>
+    <string name="local_audio_import_failed_title">Impossible de charger le fichier</string>
+    <string name="local_audio_error_not_database">Ce n\'est pas un fichier android.db d\'enregistrements vocaux.</string>
+    <string name="local_audio_error_invalid_format">Cette base de données n\'est pas un fichier android.db d\'enregistrements vocaux (<xliff:g id="reason" example="no such table: android">%1$s</xliff:g>).</string>
+    <string name="local_audio_error_incomplete">Ce fichier est incomplet : <xliff:g id="have" example="2.1 GB">%1$s</xliff:g> sur <xliff:g id="expected" example="5.8 GB">%2$s</xliff:g>. Procurez-vous le fichier complet, puis chargez-le à nouveau.</string>
+    <string name="local_audio_error_copy">Le fichier n\'a pas pu être copié.</string>
+
+    <string name="process_text_translation_failed">Impossible de traduire le texte sélectionné. Vérifiez votre connexion ou vos paramètres de langue.</string>
+
+    <!-- Part-of-speech labels (universal categories); see values/strings.xml. -->
+    <string name="pos_noun">Nom</string>
+    <string name="pos_pronoun">Pronom</string>
+    <string name="pos_verb">Verbe</string>
+    <string name="pos_adjective">Adjectif</string>
+    <string name="pos_adverb">Adverbe</string>
+    <string name="pos_particle">Particule</string>
+    <string name="pos_conjunction">Conjonction</string>
+    <string name="pos_interjection">Interjection</string>
+    <string name="pos_preposition">Préposition</string>
+    <string name="pos_postposition">Postposition</string>
+    <string name="pos_determiner">Déterminant</string>
+    <string name="pos_article">Article</string>
+    <string name="pos_prefix">Préfixe</string>
+    <string name="pos_suffix">Suffixe</string>
+    <string name="pos_counter">Spécificatif</string>
+    <string name="pos_numeral">Numéral</string>
+    <string name="pos_expression">Expression</string>
+    <string name="pos_phrase">Locution</string>
+    <string name="pos_proverb">Proverbe</string>
+    <string name="pos_abbreviation">Abréviation</string>
+    <string name="pos_contraction">Contraction</string>
+    <string name="pos_auxiliary">Auxiliaire</string>
+    <string name="pos_transitive">Transitif</string>
+    <string name="pos_intransitive">Intransitif</string>
+    <string name="pos_copula">Copule</string>
+    <string name="pos_unclassified">Non classé</string>
+    <string name="pos_suru_verb">Verbe suru</string>
+    <string name="pos_su_verb">Verbe su</string>
+    <string name="pos_kuru_verb">Verbe kuru</string>
+    <string name="pos_zuru_verb">Verbe zuru</string>
+    <string name="pos_ichidan_verb">Verbe ichidan</string>
+    <string name="pos_ichidan_verb_special">Verbe ichidan (spécial)</string>
+    <string name="pos_godan_verb">Verbe godan</string>
+    <string name="pos_godan_verb_special">Verbe godan (spécial)</string>
+    <string name="pos_godan_verb_irregular">Verbe godan (irrégulier)</string>
+    <string name="pos_nidan_verb">Verbe nidan</string>
+    <string name="pos_yodan_verb">Verbe yodan</string>
+    <string name="pos_nu_verb">Verbe en -nu</string>
+    <string name="pos_ri_verb">Verbe ri</string>
+    <string name="pos_i_adjective">Adjectif en -i</string>
+    <string name="pos_na_adjective">Adjectif en -na</string>
+    <string name="pos_no_adjective">Adjectif en -no</string>
+    <string name="pos_taru_adjective">Adjectif en -taru</string>
+    <string name="pos_ku_adjective">Adjectif en -ku</string>
+    <string name="pos_shiku_adjective">Adjectif en -shiku</string>
+    <string name="pos_nari_adjective">Adjectif en -nari</string>
+    <string name="pos_prenominal">Prénominal</string>
+    <string name="pos_to_adverb">Adverbe en -to</string>
+    <string name="misc_kana_only">Kana uniquement</string>
+    <string name="misc_kanji_only">Kanji uniquement</string>
+    <string name="misc_colloquial">Familier</string>
+    <string name="misc_informal">Informel</string>
+    <string name="misc_formal">Soutenu</string>
+    <string name="misc_literary">Littéraire</string>
+    <string name="misc_honorific">Honorifique</string>
+    <string name="misc_humble">Modeste</string>
+    <string name="misc_polite">Poli</string>
+    <string name="misc_familiar">Intime</string>
+    <string name="misc_endearing">Affectueux</string>
+    <string name="misc_childrens">Enfantin</string>
+    <string name="misc_female_speech">Langage féminin</string>
+    <string name="misc_male_speech">Langage masculin</string>
+    <string name="misc_archaic">Archaïque</string>
+    <string name="misc_obsolete">Obsolète</string>
+    <string name="misc_dated">Vieilli</string>
+    <string name="misc_historical">Historique</string>
+    <string name="misc_rare">Rare</string>
+    <string name="misc_neologism">Néologisme</string>
+    <string name="misc_slang">Argot</string>
+    <string name="misc_internet_slang">Argot Internet</string>
+    <string name="misc_manga_slang">Argot manga</string>
+    <string name="misc_idiomatic">Idiomatique</string>
+    <string name="misc_figurative">Figuré</string>
+    <string name="misc_onomatopoeia">Onomatopée</string>
+    <string name="misc_poetic">Poétique</string>
+    <string name="misc_humorous">Humoristique</string>
+    <string name="misc_derogatory">Péjoratif</string>
+    <string name="misc_offensive">Offensant</string>
+    <string name="misc_vulgar">Vulgaire</string>
+    <string name="misc_slur">Insulte</string>
+    <string name="misc_sensitive">Sensible</string>
+    <string name="misc_euphemistic">Euphémisme</string>
+    <string name="misc_sarcastic">Ironique</string>
+    <string name="misc_nonstandard">Non standard</string>
+    <string name="misc_yojijukugo">Composé de quatre caractères</string>
+    <string name="misc_dialectal">Dialectal</string>
+    <string name="inflection_causative">Causatif</string>
+    <string name="inflection_passive">Passif</string>
+    <string name="inflection_potential">Potentiel</string>
+    <string name="inflection_potential_or_passive">Potentiel/Passif</string>
+    <string name="inflection_continuative">Forme connective</string>
+    <string name="inflection_negative">Négatif</string>
+    <string name="inflection_volitional">Volitif</string>
+    <string name="inflection_imperative">Impératif</string>
+    <string name="inflection_more">+<xliff:g id="count" example="2">%1$d</xliff:g> de plus</string>
+</resources>

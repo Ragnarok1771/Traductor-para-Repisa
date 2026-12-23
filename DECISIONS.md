@@ -1,0 +1,132 @@
+# DECISIONS — Traductor (antes Yumikata)
+
+## D-020. Nombre Traductor e icono A/あ (0.3.0)
+La app se llama «Traductor» en lanzador, servicio, notificaciones, textos visibles y `rootProject.name`. El paquete sigue siendo `com.yumikata.app` y las preferencias `yumikata_prefs` para conservar la actualización. Icono adaptativo propio con dos recuadros A y あ.
+
+## D-021. Eliminación de Cloud (0.3.0)
+Se borra el paquete `cloud/` y las pantallas Cloud en lugar de solo ocultarlas. Se conserva el lector local de `FrameReaders`. Las pruebas unitarias que dependían de Cloud se retiran porque la función ya no existe.
+
+## D-022. Filtros antes de traducir (0.3.0)
+`TextFilter` decide KEEP / REPLACE / TRANSLATE antes de enviar texto al motor. Los elementos protegidos no se traducen y `GroupTranslation.keepOriginal` evita pintar recuadro. `HP 120/120` se reemplaza por `PS 120/120`. El glosario se aplica también a la salida para corregir términos en inglés que el motor deje.
+
+## D-023. Estilos en vivo acotados (0.3.0)
+Se implementan en vivo: tamaño mínimo, opacidad, color de letra, color de recuadro, adaptación de colores y crecimiento vertical, con `OverlayUiController.refreshTranslationStyle()` sin reiniciar captura. Quedan pendientes para iteración posterior: fuente, tamaño auto/manual completo, contorno, sombra, márgenes, alineación, duración y vista previa sin sesión.
+
+## D-024. Detección automática solo en traducción (0.3.0)
+El idioma se detecta con ML Kit después del OCR y se usa para traducir e historial. El OCR sigue con el idioma manual porque el motor de OCR necesita el paquete de idioma antes de leer.
+
+## D-025. Nativos siguen bloqueados (0.3.0)
+No se instaló NDK/CMake ni se descargaron MNN/slimt/OpenCL. El APK sigue solo ARM64 y sin módulos nativos; se documenta como bloqueado.
+
+## D-015. Licencia GPL-3.0 (corrección 0.2.0)
+La GPL-3.0 no obliga a que Yumikata sea gratuita. Permite cobrar por la distribución y exige respetar las libertades del usuario y entregar el código fuente correspondiente a quien reciba el software. Se corrige la redacción anterior en la documentación y en Acerca de.
+
+## D-016. Inicio directo (0.2.0)
+Se salta el onboarding obligatorio (`SKIP_ONBOARDING = true`). La app abre en la pantalla principal; idioma de interfaz español, destino español, origen seleccionable en la portada. Permisos y modelos se piden al usar la función. La tarjeta de Ajustes rápidos queda opcional en Ajustes → Controles y atajos.
+
+## D-017. Superposición inteligente (0.2.0)
+Se conserva la superposición integrada heredada y se mejora el muestreo de colores en `OverlayToolkit.sampleGroupColors`: fondo opaco estimado (anillo + interior), color de texto por píxeles más alejados del fondo y contraste mínimo WCAG 3.0 con alternativa blanco/negro. Dos banderas de usuario en Prefs (`overlayAdaptBgColors`, `overlayAdaptTextColors`). No se promete reconstrucción de fondos complejos.
+
+## D-018. APK solo ARM64 (0.2.0)
+La Thor es arm64. La compilación por defecto incluye solo arm64-v8a; `-PyumikataAllAbis` añade armeabi-v7a y `-PyumikataEmulator` añade x86_64. Tamaño: 121 MB frente a 157 MB.
+
+## D-019. Motores nativos (0.2.0)
+No están incluidos en la compilación (faltan NDK 28.2.13676358, CMake 3.22.1 y submódulos MNN/slimt/OpenCL). La interfaz lo dice como "No incluido en esta compilación", no "incompatible". Recuperarlos requiere autorización para instalar herramientas en el equipo.
+
+Registro de decisiones de arquitectura y producto tomadas durante los bloques 0 y 1.
+
+## D-001. Base: PlayTranslate v4.1.1 (GPL-3.0)
+Se descargó la etiqueta `v4.1.1` (última release al 2026-12-20) dentro de la carpeta
+del proyecto. Se conservan `LICENSE`, `TRADEMARK.md`, README y avisos. Yumikata es
+una obra derivada y debe distribuirse bajo GPL-3.0 con su código fuente.
+
+## D-002. Paquete `com.yumikata.app`
+Se renombró `com.playtranslate` → `com.yumikata.app` en toda la app (código, layouts,
+manifest, tests) para instalar junto a PlayTranslate sin conflictos. Los paquetes
+Kotlin de los módulos nativos (`com.playtranslate.mnn`, `.bergamot`, `.audioprobe`)
+no se renombraron para reducir el cambio; su namespace Android sí es `com.yumikata.*`.
+Se cambiaron también `playtranslate_prefs` → `yumikata_prefs` y la autoridad del
+FileProvider. Las clases internas mantienen nombres `PlayTranslate*` (p. ej.
+`PlayTranslateApplication`) por la misma razón.
+
+## D-003. Módulos nativos sin NDK en 0.1.0
+El entorno no tiene NDK 28.2.13676358 ni CMake 3.22.1, y los submódulos MNN/slimt
+no están descargados. Instalar NDK/CMake y compilar MNN/slimt requiere descargas
+grandes y tiempo; no se hizo sin consultar al propietario.
+Decisión: `mnn`, `bergamot` y `audioprobe` compilan solo sus envoltorios Kotlin.
+Consecuencia: las funciones que dependen de esas librerías (OCR Paddle/Meiki/MangaOCR,
+traductores MNN/Gemma/Qwen/Hy-MT/Bergamot, VAD de audio) no están disponibles.
+Sus rutas de interfaz se neutralizan con `YumikataFeatures`:
+- `NATIVE_OCR = false`: OCR siempre ML Kit; `OcrModelManager.selectedBackend` devuelve
+  el piso ML Kit; `PaddleOcrBridge.engine` y `MeikiBridge.engine` devuelven null.
+- `NATIVE_TRANSLATION = false`: `BergamotBackend.supportsNativeRuntime()` y
+  `OnDeviceLlmBackend.supportsRequiredAbi()` devuelven false; la cascada de traducción
+  cae a ML Kit.
+- Plan: en un bloque posterior, instalar NDK/CMake, clonar submódulos y reactivar.
+  Esto además habilitará los modelos offline de mayor calidad.
+
+## D-004. Funciones de aprendizaje ocultas, no borradas
+Las dependencias internas de OCR/traducción comparten código con diccionarios,
+Yomitan, Anki, furigana, cámara, etc. Borrarlas en el Bloque 1 sería riesgoso.
+Decisión: ocultar sus entradas de interfaz con `YumikataFeatures.LEARNING_TOOLS = false`
+y conservar el código. Lista completa en `CHANGELOG.md`.
+Pendiente (Bloque 2/5): ocultar las secciones de furigana en la página de Atajos,
+los ajustes de OCR/aprendizaje dentro de "Captura y superposición", el modo
+"definiciones" del menú flotante y las herramientas de cámara/diccionario si quedan visibles.
+
+## D-005. Español como idioma de interfaz
+Se fija español (`es`) con `LocaleManager` en Android 13+ (persistente por app) y
+AppCompat en versiones anteriores. El upstream no ofrecía selector de idioma de
+interfaz. Si en el futuro se quiere respetar el idioma del sistema, se quita el
+bloque de idioma en `PlayTranslateApplication.onCreate` y `MainActivity.onCreate`.
+
+## D-006. Idioma destino predeterminado: español
+`Prefs.targetLang` usa `TranslateLanguage.SPANISH`. El resto de los 59 idiomas de
+destino se conserva.
+
+## D-007. Procesamiento local primero
+Lingva se siembra `enabled = false` en `OnlineServiceStore.defaultList()`. La
+traducción local de ML Kit (descargada una vez, ~30 MB por par de idiomas) es el
+motor principal. Los servicios online (Lingva, DeepL, OpenAI, etc.) siguen
+disponibles si el usuario los activa.
+
+## D-008. Sin paquete de definiciones del idioma destino
+`TargetPackInstaller.needsTargetPack = false` evita descargar ~84 MB de
+definiciones de español (aprendizaje). Solo se descarga el modelo de traducción.
+
+## D-009. Auto-actualización desactivada
+`UpdateChecker` apuntaba a las releases de PlayTranslate y habría ofrecido una APK
+ajena. `maybeCheck` devuelve null y `checkNow` devuelve `Failed`.
+`YumikataFeatures.SELF_UPDATE = false`. No hay servidor de actualizaciones propio.
+
+## D-010. Aviso de actualización de paquetes de idioma desactivado en 0.1.0
+El catálogo empaquetado marca los paquetes instalados desde el servidor como
+"desactualizados" y el aviso reaparecía en cada inicio sin bloquear el uso.
+`YumikataFeatures.PACK_UPGRADE_PROMPTS = false` omite el aviso al inicio.
+Las descargas siguen usando el CDN público del upstream
+(`packs.playtranslate.com`). Si ese servicio desaparece, los paquetes deberán
+alojarse o empaquetarse de otra forma.
+
+## D-011. versionCode 100
+El catálogo de paquetes exige `appMinVersion = 9`. Yumikata usa `versionCode = 100`
+para 0.1.0 (versionName 0.1.0) y debe incrementarse en cada compilación.
+
+## D-012. ABI y emulador
+La APK de entrega incluye `arm64-v8a` y `armeabi-v7a` (AYN Thor es arm64).
+Para probar en el emulador x86_64 existente se agregó el property opcional
+`-PyumikataEmulator` que añade `x86_64` sin afectar la APK de entrega.
+
+## D-013. Cloud fuera de Yumikata
+La nube de PlayTranslate (cuentas, OCR/traducción remota) contradice los requisitos.
+Fila oculta en todos los builds (`YumikataFeatures.CLOUD = false`). El código
+permanece pero no se ofrece.
+
+## D-014. Permisos
+No se agregaron permisos nuevos. El manifiesto conserva los del upstream:
+INTERNET, ACCESS_NETWORK_STATE, FOREGROUND_SERVICE, POST_NOTIFICATIONS,
+FOREGROUND_SERVICE_SPECIAL_USE, FOREGROUND_SERVICE_MEDIA_PROJECTION,
+SYSTEM_ALERT_WINDOW, RECORD_AUDIO, CAMERA, REQUEST_INSTALL_PACKAGES,
+REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, BIND_ACCESSIBILITY_SERVICE y permisos de
+Anki/Kuma3. Pendiente: en un bloque de endurecimiento, retirar CAMERA, RECORD_AUDIO,
+permisos de Anki y REQUEST_INSTALL_PACKAGES (y el código que los pide) cuando se
+termine de ocultar esas funciones.

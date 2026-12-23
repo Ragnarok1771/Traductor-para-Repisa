@@ -1,0 +1,71 @@
+# CHANGELOG — Traductor (antes Yumikata)
+
+## 0.3.0 — 2026-12-21 (entrega para revisión)
+- Nombre visible **Traductor**; icono propio (A/あ); versionCode 102, versionName 0.3.0.
+- Inicio directo con panel de control (estado, idioma, motor y chips: Origen, ⇄, Destino, Detectar auto, Motor, Pantalla, Región, Presentación, Captura puntual, Iniciar auto, Detener, Preparar para viajar, Filtros, Ajustes).
+- Detener real de sesión (`stopCaptureSession`, `ACTION_STOP_SESSION`, notificación).
+- Icono flotante neutralizado en las superposiciones.
+- Yumikata Cloud eliminado por completo (paquete, pantallas, filas y referencias).
+- Ajustes: hub de 9 categorías; Captura, OCR y Superposición separados en tres páginas. La página OCR muestra siempre el motor ML Kit.
+- Estilos en vivo: tamaño mínimo, opacidad del recuadro (20–100 %), color de letra, color de recuadro, colores adaptados y crecimiento vertical, sin reiniciar la captura.
+- Filtros de texto antes de traducir: números, porcentajes, fracciones, horas, fechas, FPS, estadísticas, nombres protegidos, español ya traducido; HP 120/120 → PS 120/120; glosario editable y aplicado a la salida.
+- Detección automática de idioma tras el OCR con ML Kit; el OCR sigue con idioma manual.
+- Pantallas nuevas: Preparar para viajar y Filtros. Migración `v030_migrated` (fija `show_overlay_icon=false` y `vertical_text_grow=false`).
+- APK: `releases/Traductor-0.3.0-debug.apk` (arm64-v8a, 120.683.966 bytes, SHA-256 `a460314c1431e4e5fe3e277fcbc0ab3ef8d97186e6104e6b2f41ccdca52c6bc8`).
+- Pruebas unitarias nuevas: `TextFilterTest` (13) y `HomeDecisionTest` actualizado; retiradas las pruebas de Cloud obsoletas.
+- Pendiente: módulos nativos (NDK/CMake/MNN/slimt), pruebas en AYN Thor física, más estilos en vivo y verificación visual de filtros.
+
+## 0.2.0 — 2026-12-21 (auditoría oficial)
+- Inicio directo: sin onboarding obligatorio, sin pedir permisos ni descargas al abrir (`SKIP_ONBOARDING`). Español desde el primer arranque.
+- Identidad: encabezado de marca, icono de lanzador PNG, icono de tarjeta rápida e icono de notificación propios.
+- Ajustes: hub de 12 categorías con descripciones; secciones heredadas de configuración/aprendizaje/soporte/debug ocultas.
+- Superposición inteligente: muestreo de fondo opaco y estimación de color de texto con contraste WCAG; ajustes "Adaptar color de fondo" y "Adaptar color del texto".
+- Se eliminan de la interfaz Furigana/Pinyin, Definiciones, filtro furigana, MangaOCR y Cloud OCR.
+- Lingva desactivado por defecto en la migración inicial (traducción local ML Kit primero).
+- Motores nativos muestran "No incluido en esta compilación" en lugar de "No compatible con este dispositivo".
+- Permisos eliminados: CAMERA, RECORD_AUDIO, REQUEST_INSTALL_PACKAGES y Anki.
+- APK solo arm64-v8a por defecto: 121 MB (antes 157 MB). versionCode 101.
+- Se corrige la afirmación sobre GPL-3.0: no obliga a distribuir gratis; permite cobrar y exige respetar libertades y entregar el código fuente.
+
+## 0.1.0 — 2026-12-20 (Bloque 0 + Bloque 1)
+
+Base: PlayTranslate v4.1.1 (https://github.com/dominostars/playtranslate), GPL-3.0.
+
+### Identidad
+- Nombre de app: **Yumikata** (etiqueta de lanzador, servicio de accesibilidad, notificaciones, textos visibles en 21 idiomas).
+- Paquete: `com.yumikata.app` (namespace y applicationId). Reemplazo global de
+  `com.playtranslate.*` en la app; los módulos `mnn`, `bergamot` y `audioprobe`
+  conservan su paquete Kotlin `com.playtranslate.*` y usan namespace `com.yumikata.*`.
+- `versionCode = 100`, `versionName = 0.1.0`.
+- Preferencias propias: `yumikata_prefs`. FileProvider: `com.yumikata.app.fileprovider`.
+- Icono provisional propio (adaptive icon vectorial: burbuja morada con "Y" sobre grafito).
+- Tema oscuro por defecto (`ThemeMode.Default = DARK`) y acento morado por defecto (`AccentColor.Default = Violet`).
+- Interfaz forzada a español latino: `LocaleManager` en Android 13+ y AppCompat en Android 12 y anteriores; servicio `AppLocalesMetadataHolderService` con `autoStoreLocales`.
+
+### Funcionalidad (Bloque 1)
+- Idioma destino predeterminado: español (`Prefs.targetLang` → `TranslateLanguage.SPANISH`).
+- Prioridad local: Lingva viene desactivado por defecto; la traducción local de ML Kit es el motor principal. El usuario puede activar servicios online en Ajustes → Servicios de traducción.
+- OCR: se usa siempre el motor incluido de ML Kit (`YumikataFeatures.NATIVE_OCR = false`). Se evita el aviso de "OCR lento" de PaddleOCR.
+- Se omite la descarga del paquete de definiciones del idioma destino (84 MB) y el arranque de Bergamot.
+- Auto-actualización desactivada (`UpdateChecker.maybeCheck` → null, `checkNow` → Failed). No se ofrece la APK de PlayTranslate.
+- Aviso de "actualizaciones de paquetes de idioma disponibles" desactivado en el inicio.
+- Corrección: `BergamotTranslator` ya no intenta cargar `libbergamot_jni.so` (causaba cierre inesperado al traducir sin servicios online).
+- Corrección: `versionCode` mínimo 100 para cumplir `appMinVersion = 9` del catálogo de paquetes upstream.
+
+### Ocultación de funciones de aprendizaje (interfaz; el código interno se conserva)
+- Ajustes: tarjeta "Aprender idioma" (Ask, Anki, Yomitan, TTS) oculta.
+- Ajustes: fila de grabación de audio para Anki oculta.
+- Ajustes: fila "Yumikata Cloud" (alfa) oculta siempre.
+- Ajustes: filas Cámara, Diccionario, Comprobar actualizaciones, Discord y Donar ocultas.
+- Bienvenida: fila de "aprendizaje" oculta; texto de portada orientado solo a videojuegos.
+- Onboarding: fila "Buscar palabras" oculta.
+- Resultado: botón flotante de Anki oculto; botón de furigana/pinyin oculto.
+- Gesto de arrastre predeterminado del icono flotante: "Sacar la ventana de resultados" (antes: búsqueda de palabras).
+
+### Compilación
+- `./gradlew assembleDebug` funciona con JDK 17, Android SDK 35 + plataforma 36
+  (descargada automáticamente por AGP 9.2.0) y Gradle 9.5.1.
+- Los módulos `mnn`, `bergamot` y `audioprobe` compilan solo sus envoltorios Kotlin
+  (sin `externalNativeBuild`) porque NDK 28.2.13676358 y CMake 3.22.1 no están instalados.
+- Opción `-PyumikataEmulator` agrega ABI `x86_64` solo para pruebas en emulador.
+- APK de prueba: `releases/Yumikata-0.1.0-debug.apk` (arm64-v8a + armeabi-v7a, 157 MB, debug).
