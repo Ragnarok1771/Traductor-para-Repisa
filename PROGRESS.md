@@ -3,7 +3,11 @@
 ## 0.4.0 — 2026-12-23 (entrega para revisión)
 - Punto de recuperación de la 0.3.0: commit `eeca097`.
 - Informes: `docs/0.4.0/` (auditoría, modificaciones, motores, arquitectura, firma y pruebas en la Thor).
-@@VERIF@@
+- APK: `releases/Traductor-0.4.0-arm64.apk` (arm64-v8a, optimizado, versionCode 103, 86.218.047 bytes, SHA-256 `2c08f033d92c1584199cf2a640c47a7fbce5057e4d644d754a4d7034ad93d369`). Firmado con una clave de depuración distinta de la de la 0.3.0: hay que volver a firmarlo para actualizar sin perder datos (`docs/0.4.0/COMPILACION_Y_FIRMA.md`).
+- **Verificado con pruebas unitarias (JVM):** 1.705 pruebas, 0 fallos, 2 omitidas. Cubren filtro, glosario, agrupado, caché, sesión, motores, descargas y ajustes.
+- **Verificado en servidor Linux con los modelos reales:** traducciones de Bergamot, HY-MT2, Qwen y Gemma; lectura de PaddleOCR y Meiki; 163 de 163 descargas del catálogo disponibles.
+- **Verificado en emulador Android 11 x86_64 con el APK optimizado:** se instala encima de la versión anterior y abre sin fallos. Descarga los modelos desde sus servidores y comprueba su huella. «Preparar para viajar» leyó «今日はいい天気ですね» y la tradujo como «Hoy hace buen tiempo.» con PaddleOCR y Bergamot. **Iniciar** muestra la notificación y pide el permiso de Android. **Detener** retira la captura, el servicio en primer plano y la notificación. Los diez apartados de Ajustes abren sin cierres. ML Kit leyó 15 de 16 frases sin errores. No se registran estadísticas de ML Kit. El emulador no dibuja la imagen, así que la superposición, los colores y las capturas de pantalla no se pudieron revisar ahí; sus tiempos tampoco valen.
+- **No verificado en ningún aparato real:** nada se ha probado en la AYN Thor. Faltan captura sobre un juego, doble pantalla, mando, rendimiento, batería y modelos grandes en ARM64.
 
 ## 0.3.0 — 2026-12-21 (entrega para revisión)
 - APK: `releases/Traductor-0.3.0-debug.apk` (arm64-v8a, 120.683.966 bytes, SHA-256 `a460314c1431e4e5fe3e277fcbc0ab3ef8d97186e6104e6b2f41ccdca52c6bc8`).

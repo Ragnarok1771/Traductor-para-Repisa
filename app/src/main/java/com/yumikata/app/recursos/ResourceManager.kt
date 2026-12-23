@@ -1,5 +1,6 @@
 package com.yumikata.app.recursos
 
+import com.yumikata.app.language.UI_LOCALE
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -151,7 +152,7 @@ object ResourceManager {
         ctx.noBackupFilesDir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
 
     private fun languageName(code: String) =
-        Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault()).replaceFirstChar { it.uppercase() }
+        Locale.forLanguageTag(code).getDisplayLanguage(UI_LOCALE).replaceFirstChar { it.uppercase() }
 
     // ── Estado ───────────────────────────────────────────────────────────
 
@@ -194,9 +195,23 @@ object ResourceManager {
                 set(r.id, State.NotInstalled)
                 throw e
             } catch (e: Exception) {
-                set(r.id, State.Failed(e.message ?: e.javaClass.simpleName))
+                set(r.id, State.Failed(downloadError(e, e.message.orEmpty())))
             }
         }.also { jobs[r.id] = it }
+    }
+
+    /** Qué hacer, no qué excepción saltó. El detalle técnico queda en el registro. */
+    internal fun downloadError(cause: Throwable?, detail: String): String {
+        val causes = generateSequence(cause) { it.cause }.take(8).toList()
+        return when {
+            causes.any { it is javax.net.ssl.SSLException } ->
+                "Esta red no permite una conexión segura. Revisa la fecha de la consola o prueba con otra Wi-Fi."
+            causes.any { "ENOSPC" in it.message.orEmpty() } -> "No queda espacio en la consola."
+            causes.any { it is java.io.IOException } || cause is com.google.mlkit.common.MlKitException ->
+                "Se cortó la conexión. Vuelve a intentarlo: se reanuda donde quedó."
+            "mismatch" in detail -> "El archivo llegó dañado. Vuelve a descargarlo."
+            else -> "No se pudo completar ($detail)."
+        }
     }
 
     private suspend fun fetch(ctx: Context, r: Resource): State {
@@ -220,7 +235,7 @@ object ResourceManager {
             }
             OnDeviceLlmDownloader.Outcome.Cancelled -> State.NotInstalled
             is OnDeviceLlmDownloader.Outcome.Refused -> State.Failed(outcome.reason.localize(ctx))
-            is OnDeviceLlmDownloader.Outcome.Failed -> State.Failed(outcome.reason)
+            is OnDeviceLlmDownloader.Outcome.Failed -> State.Failed(downloadError(outcome.cause, outcome.reason))
         }
     }
 

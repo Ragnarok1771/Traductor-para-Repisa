@@ -19,7 +19,10 @@ Cambio de desarrollador, auditoría completa y puesta a punto. Detalle en
 - Se pedía permiso de captura cada vez que se pausaba.
 - La sesión figuraba activa después de perder el permiso.
 - Las peticiones en línea seguían tras pulsar Detener.
-- ML Kit descargaba modelos sin preguntar.
+- ML Kit descargaba modelos sin preguntar y enviaba estadísticas de uso a Google.
+- Los errores de descarga salían en inglés y fuera de la vista.
+- Los idiomas aparecían en inglés si el sistema no estaba en español.
+- Un modelo grande atascado podía mostrar una fila interminable de signos.
 - Un acceso directo al gestor de ventanas que en AYN puede bloquear la aplicación.
 
 **Retirado**

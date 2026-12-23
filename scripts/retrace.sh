@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Retraces an obfuscated PlayTranslate crash log with the archived R8 mapping
+# Retraces an obfuscated Traductor crash log with the archived R8 mapping
 # of the build that produced it.
 #
 #   scripts/retrace.sh <logcat-or-stack-file>

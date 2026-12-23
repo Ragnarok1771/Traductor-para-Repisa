@@ -36,6 +36,12 @@ Sustituye a D-014. Quedan siete: red y estado de red (descargas y servicios opci
 ## D-037. La opacidad del cuadro no se aplica con captura mezclada (0.4.0)
 Cuando la captura incluye nuestros recuadros, la detección de cambios necesita una opacidad conocida.
 
+## D-038. ML Kit sin estadísticas (0.4.0)
+ML Kit envía a Google métricas de uso de fábrica, sin ajuste para apagarlo. Se vio en el registro del emulador. Se retiran del manifiesto los tres componentes que las transmiten y se borra lo pendiente. ML Kit sigue funcionando: descarta las métricas.
+
+## D-039. PaddleOCR por defecto en japonés (0.4.0)
+Antes, descargar Meiki lo convertía en el motor por defecto. En las mediciones de `docs/0.4.0/MOTORES.md` Paddle lee mejor y viene incluido. Revisable con capturas reales de la Thor.
+
 ## D-020. Nombre Traductor e icono A/あ (0.3.0)
 La app se llama «Traductor» en lanzador, servicio, notificaciones, textos visibles y `rootProject.name`. El paquete sigue siendo `com.yumikata.app` y las preferencias `yumikata_prefs` para conservar la actualización. Icono adaptativo propio con dos recuadros A y あ.
 

@@ -43,6 +43,8 @@ class PlayTranslateApplication : Application() {
         super.onCreate()
         DisplayWindowContexts.reset()
         CrashHandler.install(this)
+        // Estadísticas de ML Kit que versiones anteriores dejaron por enviar (ver el manifiesto).
+        deleteDatabase("com.google.android.datatransport.events")
         // Translation-waterfall forensics (failure ring + connectivity
         // summary for the log-export header). Before the registry init so
         // the first waterfall pass can already record.

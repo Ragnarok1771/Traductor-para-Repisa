@@ -4,6 +4,10 @@ import android.icu.text.LocaleDisplayNames
 import android.icu.util.ULocale
 import com.google.mlkit.nl.translate.TranslateLanguage
 
+/** La interfaz solo existe en español: fechas, cifras e idiomas, también, aunque
+ *  el sistema esté en otro idioma. */
+val UI_LOCALE: java.util.Locale = java.util.Locale.forLanguageTag("es-419")
+
 /**
  * The name of the locale [tag] as CLDR composes it, written in [locale]:
  * "Chinese (Simplified)", "Chinese (Traditional, Taiwan)". The one composition
@@ -87,7 +91,7 @@ enum class SourceLangId(val code: String) {
      *  endonym — Español, Français, 日本語 — which is usually Latin, so those Thai
      *  seams keep their space. Same method, opposite spacing, because the locale
      *  argument differs. See docs/l10n-language-parameters.md (Thai block). */
-    fun displayName(locale: java.util.Locale = java.util.Locale.getDefault()): String = when (this) {
+    fun displayName(locale: java.util.Locale = UI_LOCALE): String = when (this) {
         ZH      -> localeDisplayName("zh-Hans", locale)
         ZH_HANT -> localeDisplayName("zh-Hant", locale)
         else    -> languageName(locale)
@@ -98,7 +102,7 @@ enum class SourceLangId(val code: String) {
      *  language. For a place too narrow for the qualified name whose reader
      *  already knows which Chinese is meant (a results page's section header);
      *  everywhere the two are told apart or chosen between reads [displayName]. */
-    fun languageName(locale: java.util.Locale = java.util.Locale.getDefault()): String =
+    fun languageName(locale: java.util.Locale = UI_LOCALE): String =
         java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale)
             .replaceFirstChar { it.uppercase(locale) }
 
@@ -283,7 +287,6 @@ data class SourceLanguageProfile(
      */
     val ocrBackends: List<OcrBackend>
         get() = buildList {
-            if (id == SourceLangId.JA) add(OcrBackend.Meiki("meiki-ja"))
             // Vietnamese, Turkish and Polish default to ML Kit instead of the shared
             // Paddle latin recognizer, which handles their language-specific letters
             // less reliably (Vietnamese's dense diacritics; Turkish's dotless ı/İ, ğ, ş;
@@ -315,6 +318,8 @@ data class SourceLanguageProfile(
                 ScriptFamily.THAI -> addPaddleTiers("paddle-rec-thai")
                 ScriptFamily.DEVANAGARI -> {} // floor = ML Kit Devanagari (via mlKitFloor); paddle-rec-devanagari dormant
             }
+            // Meiki se elige a mano: en docs/0.4.0/MOTORES.md Paddle, ya incluido, lee mejor.
+            if (id == SourceLangId.JA) add(OcrBackend.Meiki("meiki-ja"))
             // ML Kit floor last (unless already first, or null for no-floor scripts).
             if (!mlKitDefault) mlKitFloor?.let { add(it) }
         }

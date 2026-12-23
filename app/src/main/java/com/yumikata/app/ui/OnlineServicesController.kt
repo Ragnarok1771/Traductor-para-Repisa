@@ -1,5 +1,6 @@
 package com.yumikata.app.ui
 
+import com.yumikata.app.language.UI_LOCALE
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -35,7 +36,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 
@@ -468,11 +468,11 @@ class OnlineServicesController(
     }
 
     private fun formatQuota(q: BackendStatus.Quota): String {
-        val used  = String.format(Locale.getDefault(), "%,d", q.used)
-        val limit = String.format(Locale.getDefault(), "%,d", q.limit)
+        val used  = String.format(UI_LOCALE, "%,d", q.used)
+        val limit = String.format(UI_LOCALE, "%,d", q.limit)
         val base  = activity.getString(R.string.tr_service_status_quota_fmt, used, limit)
         return q.resetEpochMs?.let { ms ->
-            val date = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(ms))
+            val date = SimpleDateFormat("MMM d", UI_LOCALE).format(Date(ms))
             activity.getString(R.string.tr_service_status_quota_with_reset_fmt, base, date)
         } ?: base
     }

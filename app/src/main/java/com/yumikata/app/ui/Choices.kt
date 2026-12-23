@@ -1,5 +1,6 @@
 package com.yumikata.app.ui
 
+import com.yumikata.app.language.UI_LOCALE
 import android.content.Context
 import android.hardware.display.DisplayManager
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -141,6 +142,6 @@ class Choices(private val ctx: Context) {
         )
 
         fun languageName(code: String): String =
-            Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault()).replaceFirstChar { it.uppercase() }
+            Locale.forLanguageTag(code).getDisplayLanguage(UI_LOCALE).replaceFirstChar { it.uppercase() }
     }
 }

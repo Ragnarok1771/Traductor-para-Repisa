@@ -30,6 +30,7 @@ class ResourcesActivity : PageActivity() {
     private var storage = ""
     private var checking = false
     private var checkMessage: String? = null
+    private var summary: android.widget.TextView? = null
     private val stateLabels = HashMap<String, android.widget.TextView>()
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -45,7 +46,8 @@ class ResourcesActivity : PageActivity() {
                         before = shape
                         load()
                     } else {
-                        states.forEach { (id, state) -> stateLabels[id]?.text = describe(state) }
+                        states.forEach { (id, state) -> stateLabels[id]?.show(describe(state)) }
+                        summary?.show(progress(states))
                     }
                 }
             }
@@ -66,20 +68,32 @@ class ResourcesActivity : PageActivity() {
         val source = prefs.sourceLangId
         section("${source.displayName()} → ${Choices.languageName(prefs.targetLang)}")
         val verified = prefs.offlineVerifiedAt(source.code, prefs.targetLang)
-        row(
+        val busy = pair.filter { isBusy(states[it.id]) }
+        val failed = pair.firstNotNullOfOrNull { r -> (states[r.id] as? State.Failed)?.let { r.name to it.message } }
+        // El avance va arriba: en una pantalla apaisada la lista queda fuera de la vista.
+        val top = row(
             when {
                 checking -> "Probando…"
+                busy.isNotEmpty() -> "Descargando"
+                failed != null -> "No se pudo descargar"
                 verified > 0 -> "Listo sin conexión"
                 else -> "Sin comprobar"
             },
-            checkMessage ?: if (verified > 0) {
+            if (busy.isNotEmpty()) busy.joinToString("\n") { it.name }
+            else if (failed != null) "${failed.first}: ${failed.second}"
+            else checkMessage ?: if (verified > 0) {
                 "Comprobado el ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(verified))} " +
                     "con una lectura y una traducción reales."
             } else {
                 "La prueba lee una frase de muestra y la traduce en la consola. Solo entonces se marca como listo."
             },
+            if (busy.isEmpty()) null else progress(states),
         )
-        if (!checking) {
+        summary = if (busy.isEmpty()) null
+        else (top as LinearLayout).getChildAt(top.childCount - 1) as android.widget.TextView
+        if (busy.isNotEmpty()) {
+            button("Cancelar las descargas", primary = false) { busy.forEach(ResourceManager::cancel) }
+        } else if (!checking) {
             button("Descargar lo que falta y probar") { prepare() }
             button("Solo probar", primary = false) { check() }
         }
@@ -95,6 +109,19 @@ class ResourcesActivity : PageActivity() {
             others.forEach { resource(it, states[it.id] ?: State.Installed) }
         }
         note("Espacio usado: $storage. Mantén Traductor abierto mientras se descarga; si se corta, se reanuda donde quedó.")
+    }
+
+    /** El avance llega con cada bloque: solo se redibuja si el texto cambia. */
+    private fun android.widget.TextView.show(value: String) {
+        if (text.toString() != value) text = value
+    }
+
+    private fun isBusy(state: State?) = state is State.Waiting || state is State.Downloading || state is State.Checking
+
+    private fun progress(states: Map<String, State>): String {
+        val sizes = pair.filter { isBusy(states[it.id]) }.associateWith { (states[it.id] as? State.Downloading)?.received ?: 0L }
+        val total = sizes.keys.sumOf { it.sizeBytes }
+        return if (total > 0) "${(sizes.values.sum() * 100 / total).coerceAtMost(100)} %" else "…"
     }
 
     private fun Page.resource(r: Resource, state: State) {

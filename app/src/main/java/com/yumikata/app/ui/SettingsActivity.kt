@@ -143,7 +143,7 @@ class SettingsActivity : PageActivity() {
         section("Motor de lectura")
         choice(
             "Motor para ${prefs.sourceLangId.displayName()}",
-            "ML Kit es el más ligero. PaddleOCR lee mejor las fuentes de juego y Meiki está hecho para japonés; ambos usan más procesador.",
+            "ML Kit es el más ligero. PaddleOCR es el más preciso en general. Meiki solo lee japonés y es más rápido: pruébalo si Paddle falla en tu juego.",
             choices.ocrEngines(), choices.ocrEngine,
         ) { token ->
             token ?: return@choice

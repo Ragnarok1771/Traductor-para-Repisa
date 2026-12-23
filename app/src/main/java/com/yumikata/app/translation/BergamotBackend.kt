@@ -26,7 +26,7 @@ class BergamotBackend(
     private val translator get() = BergamotTranslator.getInstance(appContext)
 
     override val id: BackendId = "bergamot"
-    override val displayName: String = "Firefox Translations"
+    override val displayName: String = "Bergamot"
     override val priority: Int = 28
     override val requiresInternet: Boolean = false
     override val isDegradedFallback: Boolean = false

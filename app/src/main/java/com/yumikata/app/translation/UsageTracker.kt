@@ -1,12 +1,12 @@
 package com.yumikata.app.translation
 
+import com.yumikata.app.language.UI_LOCALE
 import android.content.SharedPreferences
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import androidx.core.content.edit
 
 /**
@@ -58,7 +58,7 @@ class UsageTracker(
     }
 
     /** Formatted total for the Settings status row, e.g. "12,345" in en-US. */
-    fun todayString(): String = NumberFormat.getNumberInstance(Locale.getDefault()).format(todayTotal())
+    fun todayString(): String = NumberFormat.getNumberInstance(UI_LOCALE).format(todayTotal())
 
     private fun isoToday(): String = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
 }

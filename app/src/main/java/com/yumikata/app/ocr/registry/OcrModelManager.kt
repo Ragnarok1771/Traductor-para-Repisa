@@ -132,7 +132,6 @@ object OcrModelManager {
         id: SourceLangId,
         isInstalled: (packKey: String) -> Boolean = { OcrPackModelHelper(it).isInstalled(ctx) },
     ): OcrBackend? {
-        // Yumikata 0.1.0: sin módulo nativo MNN, siempre el motor ML Kit incluido.
         return resolveSelectedBackend(
             available = availableBackends(ctx, id),
             token = Prefs(ctx).ocrBackendToken(id),

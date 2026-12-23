@@ -46,7 +46,7 @@ class EngineComparisonTest {
 
     private fun nativeMb() = Debug.getNativeHeapAllocatedSize() / 1_048_576
 
-    @Test fun traduce() = runBlocking {
+    @Test fun traduce() = runBlocking<Unit> {
         val engine = args.getString("motor")
         assumeTrue(engine != null)
         install()
@@ -59,7 +59,7 @@ class EngineComparisonTest {
         log("$engine | memoria nativa: $before → ${nativeMb()} MB")
     }
 
-    @Test fun lee() = runBlocking {
+    @Test fun lee() = runBlocking<Unit> {
         val engine = args.getString("ocr")
         assumeTrue(engine != null)
         install()
@@ -73,7 +73,7 @@ class EngineComparisonTest {
         log("ocr $engine | memoria nativa: ${nativeMb()} MB")
     }
 
-    @Test fun par() = runBlocking {
+    @Test fun par() = runBlocking<Unit> {
         assumeTrue(args.getString("motor") == null && args.getString("ocr") == null)
         install()
         val check = ResourceManager.checkPair(ctx, source, "es")

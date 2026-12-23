@@ -18,6 +18,9 @@
 | **Qwen 3.5 2B** | 1,38 GB | 3,0–9,7 s | no medida | Correcto, con palabras inventadas y un bucle |
 | **Gemma 4 E2B** | 2,89 GB | 3,9–11,1 s | 2,3 GB | La más fiable de las cuatro |
 
+**Traducción de ML Kit: sin medir.** Google la descarga desde un servidor que la
+red de este entorno bloquea. Pasa a la prueba 17 en la Thor.
+
 ### Frases en japonés
 
 | Original | Bergamot | HY-MT2 | Qwen 3.5 | Gemma 4 |
@@ -38,8 +41,32 @@
 
 ### Qué se cambió por estos resultados
 
+- PaddleOCR es el lector por defecto en japonés, aunque se descargue Meiki.
 - El glosario de fábrica trae ahora el vocabulario fijo de menús (guardar,
   cargar, continuar, sí, no…), justo donde los motores fallan por falta de
   contexto. «¿Quieres ahorrar?» sale ya como «¿Quieres guardar?».
 - Si un modelo grande se queda en bucle, la app descarta esa respuesta y usa el
   siguiente motor.
+
+## Lectura (OCR)
+
+Se midió solo la etapa de reconocimiento, con los modelos reales y texto
+dibujado por ordenador: letra normal y letra pixelada, a 20 y 32 píxeles, sobre
+fondo limpio y sobre un caso difícil (fondo con ruido, contorno y baja
+resolución ampliada). Se reprodujo en Python la preparación de imagen de la app,
+así que puede haber pequeñas diferencias. **Faltan capturas de juegos reales.**
+
+| Motor | Japonés, limpio | Japonés, difícil | Inglés | Tiempo por línea |
+|---|---|---|---|---|
+| **PaddleOCR** (incluido) | 100 % | 96–100 % | 99–100 % | 37–70 ms |
+| **Meiki** (47 MB) | 95–97 % | 59–95 % | no es para inglés | 27–38 ms |
+| **ML Kit** (incluido) | 99 % (1 fallo en 8 frases) | no medido | 100 % (8 de 8) | no medible aquí |
+| **MangaOCR** (70 MB) | no medido: repasa letra decorativa que otro ya encontró | | | |
+
+ML Kit se probó aparte, dentro de la app en un emulador: ocho frases limpias a
+40 píxeles, condiciones más fáciles que las de los otros dos. No son cifras
+comparables entre sí.
+
+Meiki falla sobre todo con letra de 20 píxeles y suele añadir un signo al final.
+Por eso en japonés el motor por defecto pasa a ser PaddleOCR, que además no hay
+que descargar. Meiki sigue disponible: con capturas de tu juego puede ganar.

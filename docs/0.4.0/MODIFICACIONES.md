@@ -1,6 +1,6 @@
 # Modificaciones de la 0.4.0
 
-Qué cambió, por apartado del encargo. Lo que falta por comprobar está al final.
+Qué cambió, por apartado del encargo. Lo comprobado está en `PROGRESS.md`; lo que falta, en `PRUEBAS_AYN_THOR.md`.
 
 ## Identidad
 - Nombre visible único: Traductor. Icono propio A/あ también en notificación y
@@ -50,6 +50,10 @@ Cambia cuando varias lecturas coinciden. También en modo continuo.
 ## Servicios en línea
 Opcionales y apagados. Explican qué se envía antes de activarse. Si fallan o no
 hay red, sigue el motor local. Las claves van cifradas.
+
+## Privacidad
+ML Kit enviaba estadísticas de uso a Google por su cuenta. Se retiraron los
+componentes que lo hacen y se borra lo pendiente. Comprobado en emulador.
 
 ## Ajustes
 Diez apartados: Captura, OCR, Traducción, Superposición, Controles y atajos,

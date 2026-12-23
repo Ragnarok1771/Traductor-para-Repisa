@@ -1,11 +1,11 @@
 package com.yumikata.app.ui
 
+import com.yumikata.app.language.UI_LOCALE
 import android.content.Context
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Date
-import java.util.Locale
 
 object CooldownTimeLabel {
     private const val DAY_MS = 24L * 60 * 60 * 1000
@@ -18,7 +18,7 @@ object CooldownTimeLabel {
         if (isWithinDay(retryAt, nowMs)) {
             android.text.format.DateFormat.getTimeFormat(context).format(Date(retryAt))
         } else {
-            SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(retryAt))
+            SimpleDateFormat("d 'de' MMMM", UI_LOCALE).format(Date(retryAt))
         }
 
 }

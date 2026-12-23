@@ -29,6 +29,7 @@ hechas funciones comprobadas solo por lectura de código.
 | El servicio de accesibilidad anotaba en el registro **cada botón pulsado**, también en la versión final | Eliminado |
 | Un receptor de pruebas de captura era accesible desde otras apps en el APK de depuración | Eliminado |
 | Todas las descargas pasaban por `packs.playtranslate.com`, un tercero | Ahora directas desde Hugging Face y Mozilla, con SHA-256 |
+| ML Kit enviaba **estadísticas de uso a Google** en segundo plano. Se descubrió ejecutando la app, no leyendo el código | Anulado y comprobado en emulador |
 | ML Kit descargaba modelos por su cuenta | Ahora solo con tu permiso |
 | Una sesión podía seguir capturando si Android no mostraba la notificación | Ahora se cierra y lo explica |
 | Copia de seguridad en la nube activada | Desactivada |

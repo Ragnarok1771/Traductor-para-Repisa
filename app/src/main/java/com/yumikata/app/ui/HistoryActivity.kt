@@ -1,5 +1,6 @@
 package com.yumikata.app.ui
 
+import com.yumikata.app.language.UI_LOCALE
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.BitmapFactory
@@ -43,7 +44,7 @@ class HistoryActivity : PageActivity() {
                 else "El historial está apagado. Se activa en Privacidad y permisos.",
             )
         }
-        val day = DateFormat.getDateInstance(DateFormat.LONG)
+        val day = DateFormat.getDateInstance(DateFormat.LONG, UI_LOCALE)
         val time = DateFormat.getTimeInstance(DateFormat.SHORT)
         list.groupBy { day.format(Date(it.atMs)) }.forEach { (date, rows) ->
             section(date)

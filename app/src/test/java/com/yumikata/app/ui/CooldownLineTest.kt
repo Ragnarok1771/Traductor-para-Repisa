@@ -48,7 +48,7 @@ class CooldownLineTest {
 
     @Test fun `a cooldown ending a day out or later reads Retry on and the date`() {
         assertEquals(
-            "Monthly quota used · Reintentar el Jun 3",
+            "Monthly quota used · Reintentar el 3 de junio",
             cooldownLine(ctx, "Monthly quota used", NOW + 3 * DAY_MS, NOW),
         )
     }
@@ -56,7 +56,7 @@ class CooldownLineTest {
     @Test fun `the day boundary is 24h to the millisecond`() {
         val justInside = NOW + DAY_MS - 1
         assertEquals("Rate limited · Reintentar a las ${time(justInside)}", cooldownLine(ctx, "Rate limited", justInside, NOW))
-        assertEquals("Rate limited · Reintentar el Jun 1", cooldownLine(ctx, "Rate limited", NOW + DAY_MS, NOW))
+        assertEquals("Rate limited · Reintentar el 1 de junio", cooldownLine(ctx, "Rate limited", NOW + DAY_MS, NOW))
     }
 
     @Test fun `no description reads as Unavailable`() {
