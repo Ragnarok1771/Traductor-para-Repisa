@@ -26,12 +26,9 @@ data class GroupTranslation(
 )
 
 /**
- * The one translate handshake every surface that translates OCR groups
- * goes through: the capture service's cycles and live tiers, the camera
- * tool, the import tool and select-to-translate. One instance per surface
- * over the process's one [TranslationCache] ([TranslationCache.shared]), so
- * a translation made on one surface serves the next, and a configuration
- * change that clears the cache clears it for all.
+ * One instance per surface over the process's one [TranslationCache] ([TranslationCache.shared]), so
+ * a translation made on one surface serves the next, and a configuration change that clears the cache
+ * clears it for all.
  *
  * It holds the cache-first batched waterfall ([translateThroughCache]), the
  * cache-write policy, the same-language bypass, the degraded note, the
@@ -40,11 +37,6 @@ data class GroupTranslation(
  * once ([translationsAtOnce]), and the one wait rule
  * ([readerTranslationsToTake]) by which [translateGroupsSeparately] and the
  * capture core's deferral decide whether to wait for the reader.
- *
- * [onDegraded] receives each batch's worst degradation kind, and None on the
- * same-language bypass: the service passes its floating icon's badge, a tool
- * passes nothing (its degraded note is inline in the panel, and a camera
- * outcome must not change the icon over the game).
  *
  * The cache is thread-safe, so a surface calls from any dispatcher (the
  * service from its Main scope, the tools from Default); a reader's state is
@@ -62,11 +54,7 @@ class GroupTranslator(
 ) {
 
     companion object {
-        /** A backend's configuration changed under the same id (an LLM's
-         *  model, key or URL; the cloud's translation switch or key): every translation
-         *  the process's one cache holds was made under the old one, so it
-         *  is dropped, for every surface, whether or not the capture service
-         *  runs. The settings pages' one hook for that. */
+        /** The settings pages' one hook for that. */
         fun clearShared() = TranslationCache.shared.clear()
 
         /** The preferred backend or a routing knob may have changed (a

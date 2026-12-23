@@ -82,15 +82,12 @@ class PinholeOverlayMode(
      *  look after (a region can change size in place). */
     private var cropWidth = 0
     private var cropHeight = 0
-    /** Most-recent OCR provenance for panel emissions ([sendFullStateToPanel]):
-     *  refreshed on every full look whose read (runLiveOcrRead) returned a
-     *  result, from the reading's attribution, so it names PlayTranslate Cloud
-     *  for a cloud read and the device engine for a device one. Removal-only
-     *  and sweep emissions (no result: no text found) reuse the last pass's
-     *  identity: cachedBoxes were read by SOME earlier pass, and most-recent is
-     *  the same accepted slop as the reconciler tier stamping the current
-     *  cycle's provenance over kept anchors from earlier cycles/engines (or
-     *  readers). */
+    /**
+     * Removal-only and sweep emissions (no result: no text found) reuse the last pass's identity:
+     * cachedBoxes were read by SOME earlier pass, and most-recent is the same accepted slop as the
+     * reconciler tier stamping the current cycle's provenance over kept anchors from earlier
+     * cycles/engines (or readers).
+     */
     private var panelProvenance: OcrProvenance? = null
     /** Monotonic cycle counter for [Prefs.debugLiveMode] logs. Lets log
      *  consumers correlate per-box pinhole metrics with the cycle's
@@ -194,9 +191,8 @@ class PinholeOverlayMode(
         // went wrong under every box at once, and lifting the overlays is
         // the only way to actually read what replaced them.
         CaptureBackendResolver.active().startInputMonitoring(displayId) { dismiss() }
-        // Warm PlayTranslate Cloud for the first cycle's read (step 6). This
-        // tier's later reads go out without one, even one that follows a
-        // stretch parked on a static screen.
+        // This tier's later reads go out without one, even one that follows a stretch parked on a
+        // static screen.
         FrameReaders.warm(Prefs(service).sourceLangId, deviceOnly = false)
         engine.scheduleNext()
     }
@@ -447,12 +443,11 @@ class PinholeOverlayMode(
         var translations: ReaderTranslations? = null
 
         try {
-            // Mid-cycle dimension changes (rotation, display resize) invalidate
-            // cleanRef and the cached state. Mirrors FuriganaMode.handleRawFrame's
-            // mid-cycle recovery. Clear state inline — do NOT call resetState()
-            // from here, because resetState cancels the engine's current job
-            // (which IS the currently-running job). Self-cancellation works via
-            // cooperative cancellation but is subtle; inline clearing is clearer.
+            // Mid-cycle dimension changes (rotation, display resize) invalidate cleanRef and the
+            // cached state. Clear state inline — do NOT call resetState() from here, because
+            // resetState cancels the engine's current job (which IS the currently-running job).
+            // Self-cancellation works via cooperative cancellation but is subtle; inline clearing
+            // is clearer.
             val existingRef = cleanRefBitmap
             if (existingRef != null &&
                 (raw.width != existingRef.width || raw.height != existingRef.height)) {
@@ -543,18 +538,12 @@ class PinholeOverlayMode(
 
             val bitmapRects = coords.viewListToBitmap(rects)
 
-            // Our own chrome — the floating icon, the transient pill, the
-            // translation-error pills — is inside every raw frame this mode
-            // consumes (whole-display mirrors / a11y screenshots — never CLEAN
-            // streams). Its rects are excluded from the outside gate below
-            // (the icon's burn-in micro-orbit and idle dim repaint it, a pill
-            // appears; self-chrome motion must never wake OCR) and from the
-            // pinhole sampling (a pill or the icon over a box would read as
-            // the box's game content changing). (The OCR-input blackout
-            // itself is central — the read keys it on the
-            // frameIncludesOwnOverlays fact passed at step 6.) Screen coords
-            // index the frame directly: this mode runs at identity scale only
-            // (guard above).
+            // Its rects are excluded from the outside gate below (the icon's burn-in micro-orbit
+            // and idle dim repaint it, a pill appears; self-chrome motion must never wake OCR) and
+            // from the pinhole sampling (a pill or the icon over a box would read as the box's
+            // game content changing). (The OCR-input blackout itself is central — the read keys it
+            // on the frameIncludesOwnOverlays fact passed at step 6.) Screen coords index the
+            // frame directly: this mode runs at identity scale only (guard above).
             val chromeRects =
                 CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
 
@@ -719,14 +708,8 @@ class PinholeOverlayMode(
                 ocrImage = raw
             }
 
-            // 6. OCR — try/finally ensures the copy is recycled even if the
-            //          read throws (e.g. CancellationException from resetState).
-            //    The frame's stamped fact (raw grab of a contaminated
-            //    source ⇒ true) drives the floating-icon blackout inside.
-            //    runLiveOcrRead reads through PlayTranslate Cloud when the
-            //    router allows it (a stopped pod or a refused key is a
-            //    cooldown it reads), else on the device; a cloud read may
-            //    carry the server's translations, which step 12 may take.
+            // 6. OCR — try/finally ensures the copy is recycled even if the read throws (e.g.
+            // CancellationException from resetState).
             val read = try {
                 service.runLiveOcrRead(
                     ocrImage, displayId,
@@ -1141,16 +1124,10 @@ class PinholeOverlayMode(
                         merged, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(merged),
                     )
 
-                    // Recording backend: the boxes filled here (cache hits,
-                    // the reader's translations that came with the OCR) never
-                    // reach translatePlaceholders' result as fresh: record
-                    // them now. A cache fill the reader's text replaces while
-                    // the call below waits stays recorded with the cache's
-                    // text. Pair captured pre-translate for the fresh tap
-                    // below (the gap to the translate call's own snapshot
-                    // includes, on a cloud cycle that waits, the wait for the
-                    // reader's later translations: accepted, as on the
-                    // reconciler tier).
+                    // Recording backend: the boxes filled here (cache hits, the reader's
+                    // translations that came with the OCR) never reach translatePlaceholders'
+                    // result as fresh: record them now. A cache fill the reader's text replaces
+                    // while the call below waits stays recorded with the cache's text.
                     val (recordSrc, recordTgt) = recordPair()
                     recordShown(placeGroups, recordSrc, recordTgt) { i -> partial[i] }
 
@@ -1481,16 +1458,10 @@ class PinholeOverlayMode(
      *
      * ## Our own chrome over a box
      *
-     * Pinholes inside [ownChrome] (the floating icon, the translation-error
-     * pills; screen coords, which index the frame at identity scale) are not
-     * sampled: there raw shows that window, not the blend the prediction
-     * models, so a pill resting over a box would read as its game content
-     * changing, REMOVE the box, and re-place it every cycle. Such a box is
-     * judged on the pinholes left uncovered. One with every pinhole under our
-     * chrome has no evidence left and is REMOVED rather than kept: a box we
-     * can no longer check must not stay up with a translation that may have
-     * gone stale (the text under it re-appears once the chrome moves off,
-     * and OCR can't read it while it's blacked out).
+     * Such a box is judged on the pinholes left uncovered. One with every pinhole under our chrome has no
+     * evidence left and is REMOVED rather than kept: a box we can no longer check must not stay up with a
+     * translation that may have gone stale (the text under it re-appears once the chrome moves off, and
+     * OCR can't read it while it's blacked out).
      */
     private fun checkPinholes(
         raw: Bitmap, cleanRef: Bitmap, bitmapRect: Rect, box: TextBox,

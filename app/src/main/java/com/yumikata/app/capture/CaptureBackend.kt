@@ -52,8 +52,6 @@ interface CaptureBackend {
     /** Overlay-window host for this backend, or null while not ready. */
     val overlayHost: OverlayHost?
 
-    /** Game-screen overlay UI (floating icon, menu, translation overlay,
-     *  region UI) for this backend, or null while not ready. */
     val overlayUi: OverlayUiController?
 
     /** Whether this backend can drive the continuous capture loop that live
@@ -112,20 +110,8 @@ interface CaptureBackend {
      * unfiltered and `CaptureService.setLiveDisplays` skips the off
      * displays after this.
      *
-     * The standard "given the user's saved selection, what should we
-     * actually act on?" shim. Every surface that turns
-     * `Prefs.captureDisplayIds` into the displays it operates on — live
-     * start, the floating icons, the one-shot fan-out, the region dropdown,
-     * the region picker, the first-launch seed, the log export — goes through
-     * this, so a selection the backend cannot act on collapses to its
-     * fallback instead of silently no-op-ing the call site: a stale
-     * accessibility-mode selection on MediaProjection (`{1}` from before
-     * the backend switched), or, on the accessibility backend, a selection
-     * naming a display that no longer exists (a Galaxy S25 whose stored id
-     * had died with the projection that created it, 2026-10-14: the icon
-     * fell back on its own while live start and the fan-out one-shot kept
-     * the dead display and captured nothing). The selection itself is never
-     * rewritten: when its display reconnects it is captured again.
+     * The standard "given the user's saved selection, what should we actually act on?" shim. The
+     * selection itself is never rewritten: when its display reconnects it is captured again.
      */
     fun capturableTargets(context: Context, saved: Set<Int>): Set<Int> {
         if (saved.isEmpty()) return emptySet()

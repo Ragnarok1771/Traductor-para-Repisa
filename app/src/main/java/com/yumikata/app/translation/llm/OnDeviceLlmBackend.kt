@@ -9,11 +9,6 @@ import com.yumikata.app.translation.Tone
 import com.yumikata.app.translation.TranslationBackend
 import com.yumikata.app.translation.mnn.MnnTranslator
 
-/** Disk footprint for an on-device model's Settings row: [human] is the
- *  formatted base-plus-mmap-cache total; [hasCache] is true when the mmap
- *  weight cache is on disk (drives the warning tint). */
-data class DiskFootprint(val human: String, val hasCache: Boolean)
-
 /**
  * Shared base for on-device LLM translation backends. Concrete subclasses
  * provide configuration: [id], [displayName], [priority], [quality],
@@ -69,36 +64,9 @@ abstract class OnDeviceLlmBackend(
      *  Settings renderer doesn't have to reach into the protected helper. */
     fun isInstalled(): Boolean = modelHelper.isInstalled(context)
 
-    /** Generic deprecation flag, read from this model's catalog entry
-     *  ([com.yumikata.app.language.CatalogEntry.deprecated]). Drives the
-     *  Settings row's hide-unless-installed gate + warning badge, and the
-     *  launch-time partial cleanup. */
-    fun isDeprecated(): Boolean = modelHelper.catalogEntry(context)?.deprecated == true
-
-    /** If this model is deprecated, delete its in-flight download artifacts
-     *  (the `.partial` + any `.tmp` staging dir) so a retired model can't
-     *  resume a partial download. A fully-installed deprecated model is left
-     *  untouched (its row stays visible). No-op when not deprecated. Called
-     *  once at launch from `PlayTranslateApplication`. */
-    fun cleanupPartialsIfDeprecated() {
-        if (isDeprecated()) modelHelper.deletePartials(context)
-    }
-
     /** Public read-through for the settings UI: pretty-formatted on-disk size,
      *  localized (e.g. "1.5 GB" / "1,5 Go"). Wraps [ModelHelper.humanSize]. */
     fun humanSize(): String = modelHelper.humanSize(context)
-
-    /** Settings-row disk footprint: the base model size plus the on-disk mmap
-     *  weight cache when present. [DiskFootprint.hasCache] drives the warning
-     *  tint — the cache is an extra ~model-sized copy that exists only while the
-     *  model is in use (dropped on disable/delete). */
-    fun diskFootprint(): DiskFootprint {
-        val cacheBytes = modelHelper.mmapCacheBytes(context)
-        return DiskFootprint(
-            humanSize(context, modelHelper.expectedSize(context) + cacheBytes),
-            cacheBytes > 0L,
-        )
-    }
 
     final override val requiresInternet: Boolean = false
     // false matches the abstraction (users opt into the on-device tier; they

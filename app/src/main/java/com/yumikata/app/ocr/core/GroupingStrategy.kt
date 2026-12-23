@@ -96,34 +96,3 @@ interface GroupingStrategy {
     fun group(regions: List<RecognizedRegion>, ctx: GroupingContext): List<ProposedGroup>
 }
 
-/**
- * The production grouping algorithm, parameterized by [recipe]: orientation
- * partition → reading-order sort → [LayoutAnalyzer.groupBoxesOnePass] walk
- * (pairwise predicate + evidence layer) → source-script filter → menu split.
- * `DefaultGroupingStrategy()` is byte-identical to pre-seam production.
- */
-class DefaultGroupingStrategy(
-    private val recipe: GroupingRecipe = GroupingRecipe.Default,
-) : GroupingStrategy {
-
-    override val name: String = "default"
-
-    override fun group(regions: List<RecognizedRegion>, ctx: GroupingContext): List<ProposedGroup> {
-        val (vertical, horizontal) = regions.partition { it.orientation == TextOrientation.VERTICAL }
-        val hGroups = LayoutAnalyzer.groupRegions(
-            horizontal.sortedBy { it.box.bounds.top }, TextOrientation.HORIZONTAL, ctx, recipe,
-        )
-        val vGroups = LayoutAnalyzer.groupRegions(
-            vertical.sortedByDescending { it.box.bounds.right }, TextOrientation.VERTICAL, ctx, recipe,
-        )
-        val rawGroups = (hGroups + vGroups).filter { group ->
-            group.any { r -> r.text.any { LayoutAnalyzer.isSourceLangChar(it, ctx.sourceLang) } }
-        }
-        if (rawGroups.isEmpty()) return emptyList()
-        return if (ctx.screenshotWidthInRegionSpace > 0f) {
-            LayoutAnalyzer.splitMenuGroups(rawGroups, ctx.screenshotWidthInRegionSpace, ctx.logDecisions)
-        } else {
-            rawGroups.map { ProposedGroup(it) }
-        }
-    }
-}

@@ -26,8 +26,7 @@ import java.io.File
  * No KV cache (the exported decoder has none): each step re-feeds the full id
  * history; cheap at column lengths (~3.9 + 0.13·L ms/step measured on the Thor).
  *
- * Emits **text only** (no char/element boxes) — drag-lookup + furigana fall back
- * to proportional placement. Not thread-safe; serialized by the composite mutex.
+ * Not thread-safe; serialized by the composite mutex.
  */
 class MangaOcrSession private constructor(
     private val encoder: MnnInterpreter,

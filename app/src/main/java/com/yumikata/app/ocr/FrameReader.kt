@@ -71,14 +71,11 @@ class ReaderTranslations private constructor(
         val state = MutableStateFlow(ReaderProgress(readyByGroup, settled = false))
     }
 
-    /** The root, for the reader that produced them: [groupCount] groups, of
-     *  which [ready] (by group index) arrived with the OCR. [configGeneration]
-     *  is the shared cache's ([TranslationCache.configGeneration]) when the
-     *  reader's request went out. Its default, the generation at this call,
-     *  suits a reader that builds these as it reads (a scripted one); a
-     *  reader that builds them after its request returns stamps the
-     *  generation before sending it
-     *  ([com.yumikata.app.cloud.PtCloudFrameReader]). */
+    /**
+     * The root, for the reader that produced them: [groupCount] groups, of which [ready] (by group index)
+     * arrived with the OCR. [configGeneration] is the shared cache's
+     * ([TranslationCache.configGeneration]) when the reader's request went out.
+     */
     constructor(
         source: String,
         target: String,
@@ -93,14 +90,10 @@ class ReaderTranslations private constructor(
         List(groupCount) { it },
     )
 
-    /** The configuration these translations were made under: the translation
-     *  cache's configuration generation when the reader's request went out,
-     *  not when a consumer takes them. A consumer caches them only while it
-     *  still stands ([TranslationCache.setIfConfigUnchanged]), so a settings
-     *  clear between the request and the consumer's call (the cloud's
-     *  translation switch flipped, or its key saved, while a capture reads;
-     *  its OCR switch clears nothing, since it changes only where a frame is
-     *  read) shows them but never caches them. */
+    /**
+     * The configuration these translations were made under: the translation cache's configuration
+     * generation when the reader's request went out, not when a consumer takes them.
+     */
     val configGeneration: Int get() = shared.configGeneration
 
     /** Whether these translations are for the pair ([source], [target]) the
@@ -178,12 +171,6 @@ class ReaderTranslations private constructor(
         return ReaderTranslations(source, target, providerName, shared, composed)
     }
 
-    /** For the reader that made them: the provisional translations so far, by
-     *  group index. Ignored once settled. */
-    fun deliver(byGroup: Map<Int, String>) {
-        shared.state.update { if (it.settled) it else ReaderProgress(merged(byGroup), settled = false) }
-    }
-
     /** For the reader that made them: its final word, by group index, after
      *  which nothing changes; a second settle is ignored. With nothing, the
      *  reader delivered no more than [ready] (it failed, was deferred,
@@ -227,10 +214,6 @@ class FrameReading(
      *  caller's job that never fails: whoever drops the reading without
      *  awaiting the translations cancels them. */
     val translations: ReaderTranslations?,
-    /** True when the reader asked could not read the frame and its fallback
-     *  did ([FallbackFrameReader]): the reading is not what the reader asked
-     *  would have said, so it is never remembered as that reader's answer
-     *  ([NoTextMemo]). */
     val fromFallback: Boolean = false,
 )
 
@@ -239,23 +222,7 @@ class FrameReading(
  * width (the grouping's menu-split heuristic reads it); [frameId] names the
  * read in a reader's own logs and requests.
  *
- * The last three are the device engine's facts, which a device read passes
- * to [OcrManager.recognise] and a reader with no engine of its own ignores
- * ([com.yumikata.app.cloud.PtCloudFrameReader]; the server has no option
- * for any of them): [scope] names whose OCR selection runs, the global one
- * or a tool's own (the camera's, the import tool's), and keys a no-text
- * read's attribution to the same selection; [regionPreFilter] is a
- * composite engine's recognition-cost saver for a crop region (the group
- * gate stays the caller's); [documentLayoutBias] is the import tool's
- * page-rhythm grouping prior for declared documents.
- *
- * [beforeDeviceOcr] is called by the device reader, whether it reads the
- * frame outright or as a cloud read's fallback ([FallbackFrameReader] hands
- * it the same request), just before its engine runs, on the caller's
- * dispatcher and in the caller's job: where a consumer starts its slow-OCR
- * timer (so the time a cloud attempt spent on the network never counts and
- * a fallback's device read does) and where the camera waits for its engine
- * prewarm. A reader with no device engine never calls it.
+ * A reader with no device engine never calls it.
  */
 data class ReadRequest(
     val sourceLangId: SourceLangId,
@@ -268,19 +235,12 @@ data class ReadRequest(
 )
 
 /**
- * The seam between a capture and whatever reads its pixels: the on-device OCR
- * engines today, a combined OCR and translation service behind the same call.
- * The capture-once paths, the press-and-hold overlay and the live tiers read
- * through it (every live tier may read through the service; the furigana
- * tier asks for text alone), and so does the drag lookup,
- * which reads lines through [readLines] and takes no translations; the
- * attribution a reading carries is the one place a result's "Scanned by"
- * comes from. A reader that also translates hands its translations over
- * through the reading ([ReaderTranslations]): every consumer that translates
- * takes what arrived with the OCR in its first paint, waits for the rest only
- * when the reader can still name a text the app's cache has no translation
- * for, fills each further one in place as it arrives while it waits, and
- * sends whatever the reader did not translate through the cache and the
+ * The seam between a capture and whatever reads its pixels: the on-device OCR engines today, a
+ * combined OCR and translation service behind the same call. A reader that also translates hands its
+ * translations over through the reading ([ReaderTranslations]): every consumer that translates takes
+ * what arrived with the OCR in its first paint, waits for the rest only when the reader can still
+ * name a text the app's cache has no translation for, fills each further one in place as it arrives
+ * while it waits, and sends whatever the reader did not translate through the cache and the
  * waterfall.
  */
 interface FrameReader {
@@ -297,13 +257,8 @@ interface FrameReader {
  * The on-device reader: [OcrManager.recognise] with the engine selected for the
  * request's language. It only reads; translation is the caller's waterfall.
  *
- * The whole read runs on [Dispatchers.Default]. Every caller reads from a
- * Main-dispatched scope (the service's capture and hold cycles, both live
- * tiers, the drag lookup), and [OcrManager.recognise] hops only for the
- * recognition itself: the result's projection into groups, lines and symbols
- * resumes on the caller, and a no-text read's backend resolution
- * ([noTextAttribution]) reads pack sentinels from disk. One hop here keeps
- * both off the UI thread for every device read.
+ * The whole read runs on [Dispatchers.Default]. One hop here keeps both off the UI thread for every
+ * device read.
  */
 class DeviceFrameReader(
     private val ocrManager: OcrManager,
@@ -311,9 +266,6 @@ class DeviceFrameReader(
 ) : FrameReader {
 
     override suspend fun read(bitmap: Bitmap, request: ReadRequest): FrameReading {
-        // On the caller's dispatcher, before the hop: the engine is about to
-        // run (the slow-OCR timers start here, the camera's prewarm is
-        // awaited here).
         request.beforeDeviceOcr?.invoke()
         return withContext(Dispatchers.Default) {
             val ocr = ocrManager.recognise(

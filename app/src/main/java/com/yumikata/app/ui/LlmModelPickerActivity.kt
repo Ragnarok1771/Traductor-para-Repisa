@@ -30,12 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
- * Full-screen model picker for the LLM backends. Mirrors
- * [AnkiDeckPickerDialog]'s grouped-card layout (the visual style the
- * user picked as the reference point for "selecting an item from a
- * list"), but lives as an Activity so the entry can be reached from
- * either the per-backend sub-screen or the main Settings card row
- * without nesting DialogFragments inside a DialogFragment.
+ * Full-screen model picker for the LLM backends.
  *
  * Selection semantics: tapping a row writes the choice straight to
  * prefs and finishes. The toolbar back button finishes without

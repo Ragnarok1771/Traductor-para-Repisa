@@ -7,12 +7,6 @@ import com.yumikata.app.translation.CooldownCause
 import com.yumikata.app.translation.CooldownMessageClass
 
 /**
- * The single cause-to-wording mapping for online-failure degradation,
- * shared by every surface's results note (GroupTranslator, which the
- * capture service, the camera and import tools and select-to-translate
- * translate through) and the floating-icon pill (FloatingIconMenu) so the
- * surfaces can never drift apart.
- *
  * Callers check for NO NETWORK first and use the no-internet strings —
  * a cooldown still ticking after connectivity died is not what the user
  * needs to fix. A null [ActiveCooldown.cause] (persisted state from a
@@ -43,23 +37,6 @@ object DegradedMessages {
             )
         }
     }
-
-    /** Floating-icon pill label for an Offline-kind degradation with an
-     *  active cooldown. (No cooldown keeps the plain offline label —
-     *  the pill caller handles that branch.) */
-    fun pillText(context: Context, cooldown: ActiveCooldown): String =
-        when (messageClass(cooldown)) {
-            CooldownMessageClass.QUOTA -> context.getString(
-                R.string.degraded_warning_quota,
-                CooldownTimeLabel.format(context, cooldown.retryAt),
-            )
-            CooldownMessageClass.ACCOUNT ->
-                context.getString(R.string.degraded_warning_account)
-            CooldownMessageClass.TRANSIENT -> context.getString(
-                R.string.degraded_warning_cooldown,
-                CooldownTimeLabel.format(context, cooldown.retryAt),
-            )
-        }
 
     private fun messageClass(cooldown: ActiveCooldown): CooldownMessageClass =
         (cooldown.cause ?: CooldownCause.RATE_LIMITED).messageClass

@@ -106,14 +106,8 @@ data class OcrImage(
      */
     val screenshotWidth: Int = 0,
     /**
-     * Optional hook between detection and recognition in composite engines
-     * ([com.yumikata.app.ocr.composites.DetectThenRecognize]): the caller
-     * can drop detections it would discard anyway (e.g. the camera tool's
-     * frame-edge-clipped lines — recognition is the expensive stage, ~400 ms
-     * per line on budget-SoC Paddle) and reorder the rest (recognition runs
-     * in list order, so priority regions can complete first). Single-model
-     * leaf engines (ML Kit) have no detect/recognize seam and ignore this.
-     * Coordinates are in THIS image's bitmap space.
+     * Single-model leaf engines (ML Kit) have no detect/recognize seam and ignore this. Coordinates are
+     * in THIS image's bitmap space.
      */
     val regionPreFilter: RegionPreFilter? = null,
     /**
@@ -157,9 +151,8 @@ data class ElementBox(
 )
 
 /**
- * One recognized character with its exact box and offset into the containing
- * line's text. Replaces `OcrManager.SymbolBox`. Empty char lists trigger the
- * proportional fallback in drag-lookup and furigana placement.
+ * One recognized character with its exact box and offset into the containing line's text. Replaces
+ * `OcrManager.SymbolBox`.
  */
 data class CharBox(
     val text: String,
@@ -175,7 +168,7 @@ data class RecognizedLine(
     val orientation: TextOrientation,
     /** Element (word) tier; drives `OcrResult.segments`. Empty if unavailable. */
     val elements: List<ElementBox> = emptyList(),
-    /** Character tier; drives precise furigana + drag hit-testing. Empty if unavailable. */
+    /** Empty if unavailable. */
     val chars: List<CharBox> = emptyList(),
     /** Recognition confidence 0..1, or -1 when the engine doesn't report one.
      *  Consumers must treat -1 as "unknown", never as "low". */

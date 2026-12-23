@@ -24,24 +24,17 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * [TextRecognizer] over [MangaOcrSession]. Crops the detected region from the
- * frame and recognizes it. manga-ocr emits a bare string, so the per-character
- * tier is **synthesized** ([synthesizeEvenCharBoxes]) — evenly spread across the
- * region so drag-lookup + furigana resolve (proportional, not pixel-exact); no
- * element tier. Driven by [com.yumikata.app.ocr.MangaOcrRefiner] over whole
- * [com.yumikata.app.ocr.core.LayoutGroup] blocks — the model's native input
- * shape — which discards the synthesized tier in favor of aligner-derived boxes
- * (and is composable with any detector via
- * [com.yumikata.app.ocr.composites.DetectThenRecognize]). Caches the bitmap→BGR
- * Mat across a frame's regions. `threadSafe = false` (shared MNN session,
- * serialized by the caller's mutex).
+ * [TextRecognizer] over [MangaOcrSession]. Driven by [com.yumikata.app.ocr.MangaOcrRefiner] over
+ * whole [com.yumikata.app.ocr.core.LayoutGroup] blocks — the model's native input shape — which
+ * discards the synthesized tier in favor of aligner-derived boxes (and is composable with any
+ * detector via [com.yumikata.app.ocr.composites.DetectThenRecognize]). Caches the bitmap→BGR Mat
+ * across a frame's regions. `threadSafe = false` (shared MNN session, serialized by the caller's
+ * mutex).
  */
 class MangaOcrRecognizer(private val session: MangaOcrSession) : TextRecognizer {
 
     override val capabilities = OcrCapabilities(
         orientation = OcrOrientationSupport.BOTH,
-        // Char tier is synthesized (even spread) — proportional, not pixel-exact,
-        // but enough for drag-lookup hit-testing + furigana placement.
         emitsCharBoxes = true,
         emitsElementBoxes = false,
         // A vision encoder-decoder reading a whole block in one pass: multi-line
@@ -113,9 +106,6 @@ class MangaOcrRecognizer(private val session: MangaOcrSession) : TextRecognizer 
         if (reading.text.isBlank() || reading.hitCap) return null
         val text = reading.text
 
-        // manga-ocr has no spatial output; synthesize an even per-char tier across
-        // the region so line.chars is populated (drag-lookup + furigana). charOffset
-        // aligns 1:1 with text (session strips spaces).
         val chars = synthesizeEvenCharBoxes(
             text = text,
             box = region.box,

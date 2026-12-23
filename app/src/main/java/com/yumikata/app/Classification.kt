@@ -382,15 +382,10 @@ fun classifyOcrResults(
                         angleDeg = group.angleDeg,
                         orientedWidth = group.orientedWidth,
                         orientedHeight = group.orientedHeight,
-                        // In place, the drawn rect never shrinks: a cycle
-                        // that fails to read a base line's furigana would
-                        // otherwise pull the chip off the reading's pixels,
-                        // and the next capture reads them as new text with
-                        // the base still hidden under the chip. The band is
-                        // carried as an EXTENSION onto the fresh rect, never
-                        // as an absolute union: sub-slop drift is "in place"
-                        // every cycle, and an absolute union would keep every
-                        // position the text ever had (see carriedDrawBounds).
+                        // The band is carried as an EXTENSION onto the fresh rect, never as an
+                        // absolute union: sub-slop drift is "in place" every cycle, and an
+                        // absolute union would keep every position the text ever had (see
+                        // carriedDrawBounds).
                         drawBounds = if (inPlace) {
                             com.yumikata.app.ui.carriedDrawBounds(box.bounds, box.drawBounds, ocrBound, group.drawBounds)
                         } else {

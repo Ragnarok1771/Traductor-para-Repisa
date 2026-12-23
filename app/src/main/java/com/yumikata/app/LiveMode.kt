@@ -15,12 +15,6 @@ data class CachedOverlayState(
 )
 
 /**
- * Stable identity for "what kind of live mode is this." Replaces ad-hoc
- * `is FuriganaMode` / `is InAppOnlyMode` checks scattered through
- * CaptureService — the mutator that owns liveModes uses this to decide
- * whether a per-display mode instance still matches the user's current
- * Prefs (a mismatch triggers stop+restart for that display).
- *
  * Kept separate from [OverlayMode] (the user-facing pref enum) because
  * IN_APP_ONLY isn't a user-selectable overlay: it's derived from
  * `Prefs.shouldUseInAppOnlyMode` and only applies when the user has a

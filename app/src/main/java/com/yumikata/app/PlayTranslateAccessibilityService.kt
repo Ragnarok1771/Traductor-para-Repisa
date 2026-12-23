@@ -104,19 +104,13 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         PlayTranslateTileService.TileSync.refresh(this)
     }
 
-    /** Wire hotkey callbacks to CaptureService. Safe to call multiple times.
+    /**
+     * Wire hotkey callbacks to CaptureService. Safe to call multiple times.
      *
-     *  HOLD combos drive the momentary hold-to-preview on [CaptureService];
-     *  TAP combos are routed by [fireTapOnMain] — the auto/live toggle for the
-     *  translation/furigana taps, a one-shot Capture for [HotkeyAssignment
-     *  .CAPTURE_TAP], the game-language change for [HotkeyAssignment
-     *  .CHANGE_GAME_LANGUAGE_TAP], a capture in Definitions for
-     *  [HotkeyAssignment.TAP_TO_LOOKUP_TAP] — through the active [OverlayUiController]
-     *  (single- vs dual-screen / InAppOnly) just like the floating menu's
-     *  buttons and the floating icon's gestures. The release leg only matters
-     *  for HOLD (end the preview); a TAP already did its work on activation,
-     *  except that a quick release of a hold sharing the tap's keys fires that
-     *  tap too (one key = preview + action). */
+     * The release leg only matters for HOLD (end the preview); a TAP already did its work on activation,
+     * except that a quick release of a hold sharing the tap's keys fires that tap too (one key = preview
+     * + action).
+     */
     fun registerHotkeyCallbacks() {
         val svc = CaptureService.instance ?: return
         onHotkeyActivated = { assignment ->
@@ -193,16 +187,16 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
     // patchwork of per-overlay flags + View.alpha tweaks that left newly
     // added windows (e.g. the magnifier) silently in the screenshot.
 
-    /** Backend-neutral overlay-window host (registry + clean-capture
-     *  blanking). This service supplies the accessibility window type;
-     *  MediaProjection mode uses its own host. Kept public so the capture
-     *  backend resolver and [ScreenshotManager] can reach it. */
+    /**
+     * This service supplies the accessibility window type; MediaProjection mode uses its own host. Kept
+     * public so the capture backend resolver and [ScreenshotManager] can reach it.
+     */
     val overlayHost = OverlayHost(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
 
-    /** Game-screen overlay UI (floating icon, menu, translation overlay,
-     *  region UI). Backend-neutral; this service supplies the accessibility
-     *  window type via [overlayHost]. CaptureService owns a separate instance
-     *  for MediaProjection mode. */
+    /**
+     * Backend-neutral; this service supplies the accessibility window type via [overlayHost].
+     * CaptureService owns a separate instance for MediaProjection mode.
+     */
     val overlayUiController = OverlayUiController(this, overlayHost)
 
     /** Register + add an overlay window. See [OverlayHost.addOverlayWindow]. */
@@ -239,15 +233,6 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
      *    [fireOnGameInput]).
      */
     private val onGameInputs: MutableMap<Int, () -> Unit> = mutableMapOf()
-    /** Derived from [heldGameKeys] so a multi-key release pattern
-     *  (press A → press B → release A) reports B as still held instead
-     *  of incorrectly flipping to false on A's UP event. Single source
-     *  of truth: only the key event handler mutates heldGameKeys.
-     *
-     *  Reads [heldGameKeys], NOT the wider [heldKeyCodes]: "is the user
-     *  mid-interaction" must stay a question about the game controls, so
-     *  holding a keyboard key does not suppress overlay presentation. */
-    private val buttonHeld: Boolean get() = heldGameKeys.isNotEmpty()
     private var touchActive = false
     private val TOUCH_HOLD_TIMEOUT_MS = 2000L
     private val touchTimeoutRunnable = Runnable { touchActive = false }
@@ -266,18 +251,6 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
     private fun fireOnGameInputForDisplay(displayId: Int) {
         onGameInputs[displayId]?.invoke()
     }
-
-    /**
-     * True while the player is actively working the controls (game button
-     * held or touch down) — meant to keep the overlay from appearing mid-input.
-     *
-     * Currently unread: the CaptureService check this was written for is gone.
-     * Kept wired (and split off [heldGameKeys] rather than the wider
-     * [heldKeyCodes]) so that whoever re-adds it gets the gameplay-only answer
-     * instead of counting keyboard typing as interaction.
-     */
-    val isInputActive: Boolean
-        get() = buttonHeld || touchActive
 
     /**
      * Start monitoring gamepad buttons and screen touches on [displayId].
@@ -498,14 +471,9 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
                 heldKeyCodes.add(event.keyCode)
                 if (gameInput) {
                     heldGameKeys.add(event.keyCode)
-                    // "The player pressed a button → they're back in the game,
-                    // clear the lookup" predates the lens taking window focus
-                    // for controller navigation. While a focusable sticky lens
-                    // is up, the nav keys (A/B/dpad/confirm) are DRIVING it —
-                    // dismissing on them killed the lens on the very press
-                    // meant to select its pill (field-reproduced: A over a
-                    // drag lookup removed LensRoot in the same millisecond).
-                    // Non-nav buttons keep the resume-play semantics.
+                    // "The player pressed a button → they're back in the game, clear the lookup"
+                    // predates the lens taking window focus for controller navigation. Non-nav
+                    // buttons keep the resume-play semantics.
                     fireOnGameInput()
                 }
                 checkHotkeyCombos()

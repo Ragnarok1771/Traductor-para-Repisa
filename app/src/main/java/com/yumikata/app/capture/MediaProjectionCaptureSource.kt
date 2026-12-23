@@ -99,19 +99,13 @@ class MediaProjectionCaptureSource(
     }
 
     override suspend fun requestClean(displayId: Int, maskOwnWindows: Boolean): CapturedFrame? {
-        // One-shot capture: prompt for consent up front so first-use paths
-        // (Translate button, drag-lookup, region OCR, scene-detect's
-        // captureScreen) work before screen-record has been granted via the
-        // activate flow. Returning null without prompting would make these
-        // entry points silently fail on a fresh MediaProjection session.
-        //
-        // The continuous loop ([startLoop]) and Pinhole's [requestRaw] cycle
-        // deliberately do NOT prompt: a consent dialog launched while a
-        // capture loop is running has its Cancel tap caught by the 1×1
-        // outside-touch sentinel as game input, creating an unbreakable
-        // re-prompt cycle. One-shots have no such race — no sentinel exists
-        // unless live mode is running, and live mode running means consent
-        // is already held so this [ensureConsent] short-circuits.
+        // Returning null without prompting would make these entry points silently fail on a fresh
+        // MediaProjection session. The continuous loop ([startLoop]) and Pinhole's [requestRaw]
+        // cycle deliberately do NOT prompt: a consent dialog launched while a capture loop is
+        // running has its Cancel tap caught by the 1×1 outside-touch sentinel as game input,
+        // creating an unbreakable re-prompt cycle. One-shots have no such race — no sentinel
+        // exists unless live mode is running, and live mode running means consent is already held
+        // so this [ensureConsent] short-circuits.
         if (!controller.ensureConsent()) return null
         // One-shot capture can be the session's FIRST capture — the consent
         // dialog above may have just offered the single-app choice. Resolve
@@ -370,14 +364,10 @@ class MediaProjectionCaptureSource(
         return controller.captureFrame()
     }
 
-    /** The single geometry choke point for CLEAN (task-scoped) streams: no
-     *  frame is served while [MediaProjectionController.frameGeometryProven]
-     *  is false, because EVERY consumer of these frames — live modes,
-     *  one-shot translate, lens/drag lookups, furigana — maps coordinates
-     *  assuming frame == screen, and a letterboxed task's on-screen offset
-     *  has no public API (refusal is the honest behavior, not a shortcut).
-     *  One user-facing message per unproven episode; callers see a null
-     *  capture, which every path already handles. */
+    /**
+     * One user-facing message per unproven episode; callers see a null capture, which every path already
+     * handles.
+     */
     private fun refuseUnprovenGeometry(): Boolean {
         if (controller.streamKind != StreamKind.CLEAN) return false
         if (controller.frameGeometryProven()) {

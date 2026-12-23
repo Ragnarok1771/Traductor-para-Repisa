@@ -239,18 +239,16 @@ object LineAssembler {
         return lines
     }
 
-    /** Stitch one line's word-regions into one region: union box, member texts
-     *  joined left-to-right by a single space, mean confidence, and the members'
-     *  per-character boxes carried through with each [CharBox.charOffset] rebased into
-     *  the joined text. A recognizer that emits char boxes per WORD (PaddleOCR) would
-     *  otherwise lose all of them here — and word separation IS PaddleOCR's main path
-     *  for alphabetic scripts — so drag-lookup/furigana would fall back to proportional
-     *  on exactly that path. Each member carries its chars on its single recognized
-     *  line (line.text == member text); the inserted join spaces get no symbol, matching
-     *  the rest of the symbol pipeline (and what consumers expect — they index by offset).
-     *  With a non-null [frame] (a slanted cluster's), ordering and the union run on the
-     *  members' DESKEWED rects, and the merged box is that in-frame union rotated back:
-     *  bounds = exact screen AABB, oriented dims = union dims, angle = the frame's θ̄. */
+    /**
+     * Stitch one line's word-regions into one region: union box, member texts joined left-to-right by a
+     * single space, mean confidence, and the members' per-character boxes carried through with each
+     * [CharBox.charOffset] rebased into the joined text. Each member carries its chars on its single
+     * recognized line (line.text == member text); the inserted join spaces get no symbol, matching the
+     * rest of the symbol pipeline (and what consumers expect — they index by offset). With a non-null
+     * [frame] (a slanted cluster's), ordering and the union run on the members' DESKEWED rects, and the
+     * merged box is that in-frame union rotated back: bounds = exact screen AABB, oriented dims = union
+     * dims, angle = the frame's θ̄.
+     */
     private fun mergeLine(
         members: List<RecognizedRegion>,
         rtl: Boolean,

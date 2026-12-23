@@ -14,20 +14,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Manages one-shot hold-to-preview captures. Stateless — every hold is a fresh
- * capture with no dedup or caching. Delegates box building to [OneShotProcessor]
- * implementations (furigana vs translation) via factory.
+ * Manages one-shot hold-to-preview captures. Stateless — every hold is a fresh capture with no dedup
+ * or caching.
  *
- * Supports multi-display fan-out: hotkey + in-app translate-button hold target
- * every selected non-foreground display in parallel, while the floating-icon
- * hold targets exactly its own icon's display. Each [runHoldOverlay] call
- * defines a new generation; per-cycle parameters are captured by value into a
- * [Cycle] so concurrent in-flight cycles never read fields a later generation
- * has rewritten. Every side-effecting publish point (overlay paint, no-text
- * pill, panel emit) gen-checks before acting, so a zombie cycle that suspended
- * past cancellation can't mutate UI tied to a newer hold. Coroutine
- * cancellation propagated by [supersede]/[cancel] is the secondary defense
- * for in-flight suspends past the last gen-check.
+ * Each [runHoldOverlay] call defines a new generation; per-cycle parameters are captured by value
+ * into a [Cycle] so concurrent in-flight cycles never read fields a later generation has rewritten.
+ * Every side-effecting publish point (overlay paint, no-text pill, panel emit) gen-checks before
+ * acting, so a zombie cycle that suspended past cancellation can't mutate UI tied to a newer hold.
+ * Coroutine cancellation propagated by [supersede]/[cancel] is the secondary defense for in-flight
+ * suspends past the last gen-check.
  */
 class OneShotManager(private val service: CaptureService) {
 
@@ -141,9 +136,6 @@ class OneShotManager(private val service: CaptureService) {
         if (!service.isConfigured) return HoldOutcome.Failed("service not configured")
         if (cycle.generation != currentGeneration) return HoldOutcome.Superseded
 
-        // Warm PlayTranslate Cloud for the stage 3 read, in the source language
-        // runOcrRead reads from the same pref, stating what that read states:
-        // never device-only.
         FrameReaders.warm(Prefs(service).sourceLangId, deviceOnly = false)
 
         // 1. Capture clean screenshot. Null is a real, reachable outcome
@@ -167,20 +159,9 @@ class OneShotManager(private val service: CaptureService) {
             // 2. Flash region indicator
             service.flashRegionIndicator(displayId)
 
-            // 3. OCR via shared pipeline. The frame came from the active
-            // backend's capture source — forward it so the status-bar crop
-            // matches the frame's contents (a single-app stream has no bar,
-            // and cropping would eat game content).
-            // The hold reads through the router as the live tiers do, never
-            // device-only (runOcrRead states it for every read it makes), so
-            // a hold while one runs reads where the tier it peeks at reads;
-            // a furigana hold asks for the text alone, as the
-            // furigana tier does. While live mode runs, runOcrRead's live
-            // bookkeeping holds for a cloud read too: the slow-OCR prompt's
-            // pass timing starts only when a device engine runs, and a group
-            // the startup card's exclusion drops takes the cloud reading's
-            // translations with it, so the groups left translate through the
-            // waterfall.
+            // 3. OCR via shared pipeline. The frame came from the active backend's capture source
+            // — forward it so the status-bar crop matches the frame's contents (a single-app
+            // stream has no bar, and cropping would eat game content).
             val read = service.runOcrRead(
                 raw, displayId,
                 frameIncludesSystemUi = frameIncludesUi,
@@ -196,31 +177,23 @@ class OneShotManager(private val service: CaptureService) {
 
             val (ocrResult, _, cropLeft, cropTop, screenshotW, screenshotH) = pipeline
 
-            // 4. Save screenshot for Anki — per-display filename so a
-            //    concurrent live cycle on another display can't clobber it.
+            // 4.
             val screenshotPath = service.captureSaveToCache(raw, displayId)
 
-            // 5. Build boxes via processor (factory decides furigana vs translation)
-            // Recording pair captured BEFORE buildBoxes (it translates
-            // internally) — a mid-flight language change must not relabel.
+            // 5.
             val recordPrefs = Prefs(service)
             val recordSrc = recordPrefs.sourceLangId
             val recordTgt = recordPrefs.targetLang
             // What the translation processor produced, for the panel (step 7).
             var perGroup: List<GroupTranslation>? = null
-            // What can be shown at once goes into the first paint: the
-            // reader's translations that arrived with its OCR, when it
-            // produced any for the pair the service translates under
-            // (translationsAtOnce and translateGroupsSeparately check), else
-            // the cache's entries. The translate call waits for the reader
-            // only while a group the cache has no entry for can still get its
-            // translation; while it waits, each one repaints as it arrives.
-            // Every group the reader does not name goes through the cache and
-            // the waterfall. A device read has no
-            // reader: its cached groups paint at once and the rest are
-            // skeletons until the final boxes (all skeletons when nothing is
-            // cached). A furigana hold's read carries no translations and it
-            // builds no translation boxes.
+            // What can be shown at once goes into the first paint: the reader's translations that
+            // arrived with its OCR, when it produced any for the pair the service translates under
+            // (translationsAtOnce and translateGroupsSeparately check), else the cache's entries.
+            // The translate call waits for the reader only while a group the cache has no entry
+            // for can still get its translation; while it waits, each one repaints as it arrives.
+            // Every group the reader does not name goes through the cache and the waterfall. A
+            // device read has no reader: its cached groups paint at once and the rest are
+            // skeletons until the final boxes (all skeletons when nothing is cached).
             val atOnce = service.translationsAtOnce(ocrResult.groups.map { it.text }, pipeline.translations)
             val processor = TranslationOneShotProcessor(atOnce) { texts, onProgress ->
                 service.translateGroupsSeparately(texts, reader = pipeline.translations, onProgress = onProgress)
@@ -263,11 +236,8 @@ class OneShotManager(private val service: CaptureService) {
                 )
             }
 
-            // Deliberate capture → recording backend, one capture session
-            // per cycle (per display — a multi-display hold is one card per
-            // display, each its own frame). Boxes are index-aligned with
-            // ocrResult.groups (buildBoxes zips per-group results); the
-            // processor type gates out furigana one-shots.
+            // Deliberate capture → recording backend, one capture session per cycle (per display —
+            // a multi-display hold is one card per display, each its own frame).
             run {
                 val token = service.translationLogRecorder.beginCaptureSession()
                 boxes.forEachIndexed { i, box ->
@@ -295,8 +265,6 @@ class OneShotManager(private val service: CaptureService) {
                 // the cache didn't keep, translated again, failing this
                 // time) costs only the panel update.
                 try {
-                    // The overlay's own translations when this hold made them
-                    // (null for a furigana hold, which translates here).
                     service.translateAndSendToPanel(
                         ocrResult, screenshotPath, displayId, frameIncludesUi,
                         frame.includesOwnOverlays,

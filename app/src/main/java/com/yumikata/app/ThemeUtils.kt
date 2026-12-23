@@ -62,13 +62,6 @@ fun applyEdgeToEdge(activity: ComponentActivity) {
     applySystemBarAppearance(activity.window, activity)
 }
 
-/** Dialog/fragment edge-to-edge: turn off decor-fits-system-windows and set
- *  appearance flags. Call in `onStart`. Idempotent — safe to re-call. */
-fun applyDialogEdgeToEdge(window: Window, context: Context) {
-    WindowCompat.setDecorFitsSystemWindows(window, false)
-    applySystemBarAppearance(window, context)
-}
-
 /** Bare appearance-flag update — refresh status- and navigation-bar icon
  *  tint to match the current in-app theme. */
 fun applySystemBarAppearance(window: Window, context: Context) {
@@ -99,13 +92,6 @@ fun overlayThemedContext(context: Context): Context {
     return wrapper
 }
 
-/** Returns the correct full-screen-dialog base theme for the user's current
- *  light/dark resolution. Callers must additionally call [applyAccentOverlay]
- *  on the dialog's theme in `onCreateDialog` to pick up the accent. */
-fun fullScreenDialogTheme(context: Context): Int =
-    if (isEffectivelyDark(context)) R.style.Theme_Yumikata_FullScreenDialog
-    else R.style.Theme_Yumikata_White_FullScreenDialog
-
 /** Linearly blends opaque color [a] into opaque color [b] at [ratio] of [a]
  *  (0..1). Ignores alpha — translucent inputs should be flattened first via
  *  [compositeOver] so we don't blend against raw RGB of a near-transparent
@@ -116,20 +102,6 @@ fun blendColors(a: Int, b: Int, ratio: Float): Int {
         (Color.red(a) * ratio + Color.red(b) * inv).toInt(),
         (Color.green(a) * ratio + Color.green(b) * inv).toInt(),
         (Color.blue(a) * ratio + Color.blue(b) * inv).toInt(),
-    )
-}
-
-/** Composites translucent [fg] over opaque [bg] — returns the opaque color
- *  that will actually render where [fg] is painted on [bg]. Use before
- *  [blendColors] when one of the inputs is a low-alpha token like
- *  `ptDivider`. */
-fun compositeOver(fg: Int, bg: Int): Int {
-    val a = Color.alpha(fg) / 255f
-    val inv = 1f - a
-    return Color.rgb(
-        (Color.red(fg) * a + Color.red(bg) * inv).toInt(),
-        (Color.green(fg) * a + Color.green(bg) * inv).toInt(),
-        (Color.blue(fg) * a + Color.blue(bg) * inv).toInt(),
     )
 }
 

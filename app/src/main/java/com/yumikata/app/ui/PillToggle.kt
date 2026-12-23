@@ -42,24 +42,6 @@ fun pillToggleHeightPx(ctx: Context): Int {
 }
 
 /**
- * The width a [buildPillToggle] control of [labels] needs to show every
- * label at its full size, bold as the selected segment draws it, inside
- * the segment's padding and the track's inset. For a host that sizes the
- * control itself (the game screen's mode pill), so a long label is neither
- * shrunk nor cut; a host short of this width shrinks the labels as before.
- */
-fun pillToggleFitWidthPx(ctx: Context, labels: List<String>): Int {
-    val metrics = ctx.resources.displayMetrics
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LABEL_SP.toFloat(), metrics)
-        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-    }
-    val widest = labels.maxOfOrNull { paint.measureText(it) } ?: 0f
-    val segment = ceil(widest).toInt() + 2 * segmentPadPx(labels.size, metrics.density)
-    return segment * labels.size + 2 * trackPadPx(metrics.density)
-}
-
-/**
  * Build a sliding-pill segmented control inside [container]. The active pill
  * fills with [R.attr.ptAccent] and animates between segments on tap; inactive
  * labels render in [R.attr.ptTextMuted] over an [R.attr.ptSurface] track.
@@ -200,9 +182,6 @@ class PillToggle internal constructor(
     /** A disabled segment takes no taps; the indicator stays where it is. */
     fun setEnabled(enabled: Boolean) = segments.forEach { it.isEnabled = enabled }
 
-    /** The segment selected now, by index into the options. */
-    val selectedIndex: Int get() = currentIndex()
-
     /** Select the segment at [index] as a tap on it does (the indicator's
      *  slide, the labels, the report), for a host that picks without a
      *  touch (the game screen's mode pill, from the shoulder buttons). The
@@ -213,14 +192,8 @@ class PillToggle internal constructor(
 }
 
 /**
- * The accent indicator of a sliding segmented control ([buildPillToggle],
- * [buildAnkiModeToggle]): [indicator] sits in the track behind [row], both
- * at the track's start edge, and is kept the size of the selected segment
- * and under it after every layout of [row], so a resize that does not
- * rebuild the control (a rotation in an activity that handles its own
- * config changes) never strands it. Its offset comes from where the segment
- * was laid out, not from its index: under RTL the row puts segment 0 at the
- * right edge, which is also where the indicator rests.
+ * Its offset comes from where the segment was laid out, not from its index: under RTL the row puts
+ * segment 0 at the right edge, which is also where the indicator rests.
  */
 internal class SegmentIndicator(
     private val indicator: View,

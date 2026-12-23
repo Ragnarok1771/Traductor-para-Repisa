@@ -240,12 +240,3 @@ fun Context.statusBarHeightPx(): Int {
  */
 data class DisplayGeometry(val width: Int, val height: Int, val rotation: Int)
 
-/** Size + rotation of [displayId], or null if it can't be resolved (a
- *  display that went away). The size is the display's own, through a
- *  display context ([displaySizePx]). */
-fun Context.displayGeometryOf(displayId: Int): DisplayGeometry? {
-    val display = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
-        ?.getDisplay(displayId) ?: return null
-    val size = createDisplayContext(display).displaySizePx()
-    return DisplayGeometry(size.x, size.y, display.rotation)
-}

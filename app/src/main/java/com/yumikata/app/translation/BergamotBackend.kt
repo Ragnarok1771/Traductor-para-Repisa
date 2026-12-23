@@ -33,11 +33,6 @@ class BergamotBackend(
     override val qualityStars: StarRating = 2.0f
     override val speedStars: StarRating = 5.0f
 
-    /** The preferred offline fallback tier when its model is installed — wins the
-     *  headword and definition-gloss waterfall over ML Kit (see
-     *  OfflineFallbackTranslators). */
-    override val usableAsOfflineFallback: Boolean = true
-
     override fun isUsable(source: String, target: String): Boolean =
         enabledProvider() && isSetUpFor(source, target)
 

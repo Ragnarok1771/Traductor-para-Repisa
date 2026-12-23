@@ -19,16 +19,12 @@ import com.yumikata.app.translation.llm.PromptKind
 import com.yumikata.app.translation.llm.PromptValidation
 
 /**
- * Editor for one user-editable LLM prompt template (the translation
- * prompts of Advanced LLM Configuration, and the Ask section's two from
- * the Ask settings page). One Activity serves every [PromptKind] via
- * [EXTRA_KIND]: a multiline field prefilled with the *effective* raw
- * template (override or built-in default, `{tokens}` unsubstituted), a
- * keyword legend, a toolbar Reset action (refills the default without
- * persisting), and a Save button that runs [LlmPromptTemplates.validate] —
- * fatal issues block the save, advisory issues offer a warning-colored
- * "Save anyway". Leaving with unsaved edits asks before discarding;
- * nothing is ever persisted on back.
+ * One Activity serves every [PromptKind] via [EXTRA_KIND]: a multiline field prefilled with the
+ * *effective* raw template (override or built-in default, `{tokens}` unsubstituted), a keyword
+ * legend, a toolbar Reset action (refills the default without persisting), and a Save button that
+ * runs [LlmPromptTemplates.validate] — fatal issues block the save, advisory issues offer a
+ * warning-colored "Save anyway". Leaving with unsaved edits asks before discarding; nothing is ever
+ * persisted on back.
  *
  * Reset throws typed text away, so it asks first when there are unsaved edits.
  */

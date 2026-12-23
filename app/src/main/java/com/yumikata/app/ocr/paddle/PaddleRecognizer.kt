@@ -17,14 +17,11 @@ import org.opencv.core.Point
 import java.util.Locale
 
 /**
- * [TextRecognizer] over PaddleOCR's CRNN/SVTR. Perspective-warps each
- * [DetectedRegion]'s quad (via [PaddleOcrSession.recognizeQuad], preserving
- * deskew) and recognizes it. Synthesizes per-character boxes from the CTC firing
- * positions ([synthesizeCharBoxes]) so drag-lookup + furigana place precisely
- * instead of falling back to proportional; still no element (word) boxes. Caches the bitmap->Mat
- * conversion across a frame's regions ([com.yumikata.app.ocr.composites.DetectThenRecognize]
- * feeds one image's regions sequentially). `threadSafe = false` (single MNN
- * session, shared with [PaddleDetector] and serialized by the composite's mutex).
+ * [TextRecognizer] over PaddleOCR's CRNN/SVTR. Perspective-warps each [DetectedRegion]'s quad (via
+ * [PaddleOcrSession.recognizeQuad], preserving deskew) and recognizes it. Caches the bitmap->Mat
+ * conversion across a frame's regions ([com.yumikata.app.ocr.composites.DetectThenRecognize] feeds
+ * one image's regions sequentially). `threadSafe = false` (single MNN session, shared with
+ * [PaddleDetector] and serialized by the composite's mutex).
  *
  * Reads below [DROP_SCORE] are dropped here, engine-local, the way PaddleOCR's own
  * `predict_system` applies `drop_score` — not in the shared normalizer, whose other

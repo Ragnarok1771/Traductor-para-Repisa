@@ -77,22 +77,6 @@ interface ModelHelper {
      *  Returns true if neither file remains after the call. */
     fun delete(ctx: Context): Boolean
 
-    /** Delete only the in-flight download artifacts — the `.partial` file/zip
-     *  and (directory-mode) the `.tmp` extract-staging dir — WITHOUT touching a
-     *  fully-installed model. Used by the launch-time cleanup for deprecated
-     *  catalog entries so a retired model's interrupted download can't resume,
-     *  while a completed install is preserved (its row stays visible). */
-    fun deletePartials(ctx: Context): Boolean {
-        val partialGone = partialFile(ctx).let { if (!it.exists()) true else it.delete() }
-        val tmpGone = if (isDirectoryMode()) {
-            val final = file(ctx)
-            File(final.parentFile, "${final.name}.tmp").let {
-                if (!it.exists()) true else it.deleteRecursively()
-            }
-        } else true
-        return partialGone && tmpGone
-    }
-
     /** The per-model mmap weight-cache directory (directory-mode helpers only),
      *  where MNN writes the rearranged, mmap'd weights. Lives inside [file], so
      *  it's already wiped with the model on [delete]. */
@@ -108,19 +92,4 @@ interface ModelHelper {
         return if (!dir.exists()) true else dir.deleteRecursively()
     }
 
-    /** Actual on-disk bytes used by the mmap weight cache (0 when absent). Uses
-     *  block usage, not logical length, so a sparse cache file (MNN
-     *  over-allocates the mmap chunk) is reported at its true footprint. */
-    fun mmapCacheBytes(ctx: Context): Long {
-        if (!isDirectoryMode()) return 0L
-        val dir = mmapCacheDir(ctx)
-        if (!dir.exists()) return 0L
-        return dir.walkTopDown().filter { it.isFile }.sumOf { f ->
-            try {
-                Os.stat(f.absolutePath).st_blocks * 512L
-            } catch (e: Exception) {
-                f.length()
-            }
-        }
-    }
 }

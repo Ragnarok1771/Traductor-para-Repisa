@@ -375,24 +375,12 @@ class MediaProjectionController(private val service: CaptureService) {
     val contentVisible: StateFlow<Boolean> get() = _contentVisible
 
     private val _contentSize = MutableStateFlow<Point?>(null)
-    /** Size of the captured region in px, from `onCapturedContentResize` —
-     *  task bounds (`WindowMetrics#getBounds()` semantics) in a single-app
-     *  session, display bounds for whole-display capture. Null until the
-     *  first callback (which fires right after capture begins on API 34+;
-     *  never on API ≤ 33). A value equal to the display size means the frame
-     *  maps 1:1 onto screen coordinates; anything else means the content is
-     *  letterboxed into the frame and its on-screen offset is unknowable
-     *  (no public API), so consumers must pause rather than misplace. */
-    val contentSize: StateFlow<Point?> get() = _contentSize
-
     /** Observers notified right after a teardown drops the held consent — a
      *  runtime transition no pref watcher could see. The Settings sheet
      *  registers one to re-render rows that reflect consent state. */
     private val teardownListeners = mutableListOf<() -> Unit>()
 
     fun addTeardownListener(listener: () -> Unit) { teardownListeners += listener }
-    fun removeTeardownListener(listener: () -> Unit) { teardownListeners -= listener }
-
     /** Delivered by [MediaProjectionConsentActivity]. Completes any pending
      *  [consentGate] so suspended [captureFrame] calls resume.
      *
@@ -517,11 +505,6 @@ class MediaProjectionController(private val service: CaptureService) {
         captureNewerThan(minSeq = 0L, advanceCursor = true)?.first
 
     /**
-     * Clean-capture variant: serve the NEWEST latched frame once one exists
-     * with seq > [minSeq] — the seq the caller observed BEFORE blanking its
-     * overlays, so the blank's own repaint always qualifies (anchoring after
-     * the blank starved static screens; 2026-07-10 review finding).
-     *
      * Take-newest, no quiescence: an earlier revision "drained" toward
      * stream silence to prove the blank's repaint had been delivered, but a
      * quiet window never arrives on continuously-animating content — games,
@@ -764,16 +747,6 @@ class MediaProjectionController(private val service: CaptureService) {
      *  geometry". Best-effort forensics; cleared at each gated-capture
      *  entry so a stale refusal can't masquerade as this capture's. */
     @Volatile private var lastPeekRefusal: String? = null
-
-    /** Game-audio hook ([GameAudioRecorder]): turn the held consent into a
-     *  live projection — no VirtualDisplay involved — and return it so an
-     *  AudioPlaybackCapture AudioRecord can attach to the same session screen
-     *  capture uses. Promotes the FGS type first via [ensureProjection], same
-     *  contract as the frame path. Returns null when consent isn't held or
-     *  the token is dead; never prompts. The caller must not stop() the
-     *  returned projection — the session stays owned by this controller. */
-    fun projectionForAudioCapture(): MediaProjection? =
-        if (ensureProjection()) projection else null
 
     private fun ensureProjection(): Boolean {
         if (projection != null) return true
@@ -1122,21 +1095,13 @@ class MediaProjectionController(private val service: CaptureService) {
         }
         if (ensureVirtualDisplay(w, h, clean) == null) return false
         if (!readiness.isReady) {
-            // A display created here composes its first frame from whatever
-            // layer state SurfaceFlinger holds a frame or two later, so a
-            // blank the caller submits right after this return can miss that
-            // frame — which would then satisfy an anchor the caller read
-            // before blanking (the lazy-create order made the first frame
-            // post-blank by construction; this order does not). Wait for the
-            // first delivery FROM THE NEW READER, so the caller anchors on a
-            // live stream: the pipeline state every later capture sees,
-            // take-newest tolerance included. Deadline-as-decision — returns
-            // the instant the frame lands; on timeout the session is NOT
-            // ready and this FAILS rather than proceeds (Codex adversarial
-            // round 2). Readiness persists, so a retry waits again instead of
-            // letting a never-warmed display through, and the display is
-            // kept: releasing it would mean another createVirtualDisplay,
-            // another ticket in the lottery this guard exists to avoid.
+            // Wait for the first delivery FROM THE NEW READER, so the caller anchors on a live
+            // stream: the pipeline state every later capture sees, take-newest tolerance included.
+            // Deadline-as-decision — returns the instant the frame lands; on timeout the session
+            // is NOT ready and this FAILS rather than proceeds (Codex adversarial round 2).
+            // Readiness persists, so a retry waits again instead of letting a never-warmed display
+            // through, and the display is kept: releasing it would mean another
+            // createVirtualDisplay, another ticket in the lottery this guard exists to avoid.
             withTimeoutOrNull(FIRST_FRAME_WARMUP_MS) {
                 // Only the installed reader's own count can satisfy this: a
                 // newer build swaps the state to another reader, and this
@@ -1173,19 +1138,12 @@ class MediaProjectionController(private val service: CaptureService) {
     private var eagerSession: Job? = null
 
     /**
-     * On the guarded firmware, build the session right after consent instead
-     * of on the first capture. The consent flow ends in a natural quiet gap
-     * — the icons are added at the grant, the trampoline closes ~100 ms
-     * later, and then nothing of ours moves — so the one createVirtualDisplay
-     * per consent lands there, before the user can gesture. Tying creation
-     * to the first capture made every first capture pay the hold and made
-     * a capture started DURING window churn impossible: drag-lookup captures
-     * at drag start, the finger keeps the icon moving, the hold never sees
-     * quiet and refuses, and the next drag starts the same way. With the
-     * session normally ready before any gesture, the hold in
-     * [ensureVirtualDisplay] is only the fallback for a capture that arrives
-     * inside that first second, and a refusal there fails that one capture
-     * loudly rather than deadlocking the display service.
+     * On the guarded firmware, build the session right after consent instead of on the first capture. The
+     * consent flow ends in a natural quiet gap — the icons are added at the grant, the trampoline closes
+     * ~100 ms later, and then nothing of ours moves — so the one createVirtualDisplay per consent lands
+     * there, before the user can gesture. With the session normally ready before any gesture, the hold in
+     * [ensureVirtualDisplay] is only the fallback for a capture that arrives inside that first second,
+     * and a refusal there fails that one capture loudly rather than deadlocking the display service.
      *
      * Retries after a refusal or a warm-up timeout (the user may be dragging
      * through the first second) until the session is ready or the consent is

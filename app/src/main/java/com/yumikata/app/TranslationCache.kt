@@ -13,35 +13,20 @@ package com.yumikata.app
  * flipped) aren't shadowed into the new one. Pair changes are NOT handled
  * here — the key does that job.
  *
- * One instance serves the whole process ([shared]): the capture service's
- * cycles, the live tiers, the camera tool, the import tool and
- * select-to-translate all read and write it through
- * [com.yumikata.app.translation.GroupTranslator], so a translation made on
- * one surface serves the next and a settings change that clears it clears
- * it for every surface. Those consumers run on different dispatchers (the
- * service on Main, the tools on Default), so every method is synchronized
- * on the instance; [reconcilePreferredBackend] is one atomic step, and
- * [get] too, since the access-ordered LRU moves an entry on every read.
+ * Those consumers run on different dispatchers (the service on Main, the tools on Default), so every
+ * method is synchronized on the instance; [reconcilePreferredBackend] is one atomic step, and [get]
+ * too, since the access-ordered LRU moves an entry on every read.
  *
- * A translate call can be in flight when the cache is cleared, by a settings
- * page ([clear]: a configuration changed under the same routing identity, an
- * LLM's model, key or URL, the cloud's key or switch) or by the routing
- * identity moving ([reconcilePreferredBackend]: a service toggled, a
- * cooldown entered or ended), and its result was made under the
- * configuration or the routing that clear ended. [configGeneration] counts
- * every clear, of either kind; whoever makes a result reads it before the
- * request goes out (the waterfall at its lookup, after its own reconcile; a
- * frame reader as it sends its frame, carried to the consumer on
- * [com.yumikata.app.ocr.ReaderTranslations.configGeneration]) and the write
- * goes through [setIfConfigUnchanged] with that value, so such a result is
- * shown but never cached. The identity's clear counts in both directions: a
- * cooldown entered during a call moves the identity to the fallback whose
- * result is in flight, which would have been right to cache, but a cooldown
- * ending during a call moves it to the recovered backend, under whose
- * identity the fallback's result would then sit until evicted, serving where
- * the recovered backend should (Codex adversarial review, 2026-10-21). One
- * rule for both costs one uncached batch per transition; telling them apart
- * would need each result's backend at the write.
+ * [configGeneration] counts every clear, of either kind; whoever makes a result reads it before the
+ * request goes out (the waterfall at its lookup, after its own reconcile; a frame reader as it sends
+ * its frame, carried to the consumer on [com.yumikata.app.ocr.ReaderTranslations.configGeneration])
+ * and the write goes through [setIfConfigUnchanged] with that value, so such a result is shown but
+ * never cached. The identity's clear counts in both directions: a cooldown entered during a call
+ * moves the identity to the fallback whose result is in flight, which would have been right to cache,
+ * but a cooldown ending during a call moves it to the recovered backend, under whose identity the
+ * fallback's result would then sit until evicted, serving where the recovered backend should (Codex
+ * adversarial review, 2026-10-21). One rule for both costs one uncached batch per transition; telling
+ * them apart would need each result's backend at the write.
  */
 class TranslationCache(private val capacity: Int = 500) {
 

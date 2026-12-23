@@ -10,14 +10,10 @@ import androidx.annotation.VisibleForTesting
  * Which displays one of this app's own Activities is on screen on: every
  * STARTED activity, opaque or translucent.
  *
- * Why it exists: the detached window is an overlay window, and an overlay
- * window lies above every Activity. Left up, a large one covers the app's
- * own screens and whatever they raise: Settings, the OCR download page, and
- * the translucent trampolines whose system dialogs (a runtime permission,
- * the screen-share consent) would sit under it. So the floating icon stands
- * in for the window on a display while one of our Activities is started
- * there ([com.yumikata.app.shownControlsForm]), and [onChanged] is how the
- * controls hear that the answer moved.
+ * Why it exists: the detached window is an overlay window, and an overlay window lies above every
+ * Activity. Left up, a large one covers the app's own screens and whatever they raise: Settings, the
+ * OCR download page, and the translucent trampolines whose system dialogs (a runtime permission, the
+ * screen-share consent) would sit under it.
  *
  * Not [com.yumikata.app.capture.OwnWindowMask]'s set: that one leaves the
  * translucent Activities out on purpose (their windows show the game, which
@@ -33,11 +29,6 @@ object OwnActivities {
 
     private var app: Application? = null
     private val started = LinkedHashSet<Activity>()
-
-    /** How an activity's display is read. Injectable because Robolectric
-     *  ships no shadow for `Activity.getDisplay`. */
-    @VisibleForTesting
-    internal var displayIdProbe: (Activity) -> Int? = ::defaultDisplayId
 
     /** The started set changed. */
     var onChanged: (() -> Unit)? = null
@@ -69,14 +60,4 @@ object OwnActivities {
         })
     }
 
-    /** Whether one of our Activities is started on [displayId]. */
-    fun anyOn(displayId: Int): Boolean = started.any { displayIdProbe(it) == displayId }
-
-    private fun defaultDisplayId(activity: Activity): Int? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            activity.display?.displayId
-        } else {
-            @Suppress("DEPRECATION")
-            OwnWindows.managerOf(activity).defaultDisplay.displayId
-        }
 }

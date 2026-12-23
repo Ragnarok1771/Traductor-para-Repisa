@@ -69,16 +69,12 @@ import com.yumikata.app.ui.TextBox
  * refreshes an armed region's TTL, so active dialogue never disarms;
  * armed entries are exempt from the memory TTL until arming lapses.
  *
- * ## Per-mode dispatch shape
- * `allowPartialPrefix` (reconciler TRANSLATION flavor only): a growing
- * read containing an interior boundary dispatches its sentence-complete
- * prefix — the box upgrades in place at sentence granularity. Pinhole must
- * NOT do this: its boxes composite into the captured frame, so a prefix box
- * placed over still-typing text is detected as changed and flashed out
- * within a cycle (the recorded #1 disruption class). Pinhole holds until a
- * whole-read boundary / agreement / cap. Furigana and panel presenters
- * also dispatch whole reads only — their group-derived annotation geometry
- * must match the dispatched text.
+ * ## Per-mode dispatch shape `allowPartialPrefix` (reconciler TRANSLATION flavor only): a growing
+ * read containing an interior boundary dispatches its sentence-complete prefix — the box upgrades in
+ * place at sentence granularity. Pinhole must NOT do this: its boxes composite into the captured
+ * frame, so a prefix box placed over still-typing text is detected as changed and flashed out within
+ * a cycle (the recorded #1 disruption class). Pinhole holds until a whole-read boundary / agreement /
+ * cap.
  *
  * Pure Kotlin against (text, rects, clocks) — unit-tests on the JVM.
  */

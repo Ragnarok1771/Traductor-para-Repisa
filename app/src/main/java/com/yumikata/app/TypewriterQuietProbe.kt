@@ -49,8 +49,6 @@ class TypewriterQuietProbe {
     var lastEndStreak = -1
         private set
 
-    fun streakOf(id: Int): Int? = tracks[id]?.quietStreak
-
     /** Sample [frame] against every open hold. Call once per full-look
      *  cycle, after the gate batch, debug only. */
     fun sample(frame: Bitmap, holds: List<TypewriterGate.QuietHoldProbe>, nowMs: Long) {

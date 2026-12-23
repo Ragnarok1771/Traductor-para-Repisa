@@ -41,11 +41,9 @@ data class PromptValidation(
 )
 
 /**
- * The user-editable prompt templates: the three a translation is asked
- * with, and the Ask section's two ([AskPrompts]). Each constant carries its
- * built-in default, the keywords its editor legend documents (also the
- * set the substituter fills for that prompt), and the [Prefs] accessors
- * for its override — kept as lambdas so the enum stays Context-free.
+ * Each constant carries its built-in default, the keywords its editor legend documents (also the set
+ * the substituter fills for that prompt), and the [Prefs] accessors for its override — kept as
+ * lambdas so the enum stays Context-free.
  */
 enum class PromptKind(
     val default: String,
@@ -172,12 +170,9 @@ object LlmPromptTemplates {
     const val DEFAULT_BATCH = "{context}Translate each of these {N} strings:\n{strings}"
 
     /**
-     * The batch response contract, appended verbatim (substituted, never
-     * user-editable) after the persona on the cloud batch path. It carries
-     * ALL of the machine-shape language — input framing, the per-string
-     * translate instruction, and the output schema — because the backends'
-     * response parsers depend on the `{"translations": [...]}` shape; only
-     * persona/style is editable.
+     * It carries ALL of the machine-shape language — input framing, the per-string translate instruction,
+     * and the output schema — because the backends' response parsers depend on the `{"translations":
+     * [...]}` shape; only persona/style is editable.
      */
     private const val BATCH_JSON_CONTRACT =
         "You will be given a JSON array of {source} strings. " +
@@ -235,12 +230,6 @@ object LlmPromptTemplates {
     @Volatile
     var contextProvider: (source: String, target: String, screenText: String?) -> String =
         { _, _, _ -> "" }
-
-    @VisibleForTesting
-    fun resetOverrides() {
-        overrideProvider = { null }
-        contextProvider = { _, _, _ -> "" }
-    }
 
     /** The raw template for [kind] — the user's override if saved, else the
      *  built-in default. Tokens NOT substituted; this is what the editor shows. */

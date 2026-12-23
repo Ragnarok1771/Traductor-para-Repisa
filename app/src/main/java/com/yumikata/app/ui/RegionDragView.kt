@@ -17,8 +17,6 @@ import kotlin.math.abs
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.withSave
 
-/** Region dash pattern (dp) — shared by the drag editor and the camera
- *  snapshot's active-region indicator so the two read as one visual family. */
 internal const val REGION_DASH_DP = 8f
 internal const val REGION_GAP_DP = 6f
 
@@ -54,16 +52,9 @@ internal fun drawScreenSpaceDashes(
 }
 
 /**
- * Full-screen view placed on the game display via TYPE_ACCESSIBILITY_OVERLAY
- * (and, as a child view, under the camera / Import and Anki screenshot crop
- * editors). All four edges and four corners are independently draggable.
- * The box lives in a frame: the whole view, or a rect inside it
- * ([setContentBounds], a fitted image). The system's back gesture is
- * excluded only where it would steal a drag: the handle bands along the
- * box's left and right edges ([updateGestureExclusion]); elsewhere a back
- * swipe still reaches the host (the crop dialog, the camera). Excluding the
- * whole view never protected more anyway: the system honours at most
- * 200 dp of exclusion per edge, from the bottom up.
+ * All four edges and four corners are independently draggable. The box lives in a frame: the whole
+ * view, or a rect inside it ([setContentBounds], a fitted image). Excluding the whole view never
+ * protected more anyway: the system honours at most 200 dp of exclusion per edge, from the bottom up.
  *
  * The top and bottom of the screen have no such way out: a touch that starts
  * in the system's zone there is the system's first (the bars, the home
@@ -124,19 +115,6 @@ class RegionDragView(context: Context) : View(context) {
     // (into the letterbox around a fitted image).
     private var contentBounds: RectF? = null
 
-    /** The box's frame: null for the whole view, else a non-empty rect in
-     *  this view's px (a fitted image's rect). The fractions keep their
-     *  values, so a box seeded against one frame lands in the same place of
-     *  the next (a host resize). */
-    fun setContentBounds(bounds: RectF?) {
-        require(bounds == null || (bounds.width() > 0f && bounds.height() > 0f)) {
-            "content bounds must be null or non-empty: $bounds"
-        }
-        contentBounds = bounds?.let { RectF(it) }
-        updateGestureExclusion()
-        invalidate()
-    }
-
     private val frameLeft: Float get() = contentBounds?.left ?: 0f
     private val frameTop: Float get() = contentBounds?.top ?: 0f
     private val frameW: Float get() = contentBounds?.width() ?: width.toFloat()
@@ -145,16 +123,6 @@ class RegionDragView(context: Context) : View(context) {
     /** [MIN_EXTENT_DP] as a fraction of each axis of the frame. */
     private val minExtentX: Float get() = if (frameW > 0f) MIN_EXTENT_DP * density / frameW else 0f
     private val minExtentY: Float get() = if (frameH > 0f) MIN_EXTENT_DP * density / frameH else 0f
-
-    /** The box in this view's px. */
-    fun boxInView(out: RectF) {
-        out.set(
-            frameLeft + frameW * leftFraction,
-            frameTop + frameH * topFraction,
-            frameLeft + frameW * rightFraction,
-            frameTop + frameH * bottomFraction,
-        )
-    }
 
     // View(context) constructor stores the raw service context; theme
     // attrs aren't bound on it. Wrap it to resolve pt* tokens the same
@@ -216,8 +184,6 @@ class RegionDragView(context: Context) : View(context) {
     private var middleDragH  = 0f
 
     private val touchZone get() = 52f * density
-    private val cornerLen get() = 28f * density
-
     /** How far each handle's dot sits outside the box, along its axis. */
     private val handleOut get() = 3f * density
 
@@ -231,13 +197,11 @@ class RegionDragView(context: Context) : View(context) {
     private var screenHeightPx = 0
     private val locationOnScreen = IntArray(2)
 
-    /** Seeds the box as it comes, edges ordered and clamped to the screen. A
-     *  box under [MIN_EXTENT_DP] is kept, not grown: the camera's crop editor
-     *  confirms an untouched box back as a change, and a drag grows the box
-     *  the first time it moves an edge. The icon menu's drag-to-select box
-     *  is only touch-slop wide at its smallest, and a 3.3.0 seed 42 px wide
-     *  at the left edge crashed the first drag in a clamp whose bounds had
-     *  crossed (Galaxy S23+, 2026-10-07). */
+    /**
+     * Seeds the box as it comes, edges ordered and clamped to the screen. The icon menu's drag-to-select
+     * box is only touch-slop wide at its smallest, and a 3.3.0 seed 42 px wide at the left edge crashed
+     * the first drag in a clamp whose bounds had crossed (Galaxy S23+, 2026-10-07).
+     */
     fun setRegion(top: Float, bottom: Float, left: Float = 0.25f, right: Float = 0.75f) {
         topFraction    = minOf(top, bottom).coerceIn(0f, 1f)
         bottomFraction = maxOf(top, bottom).coerceIn(0f, 1f)
@@ -256,9 +220,6 @@ class RegionDragView(context: Context) : View(context) {
     /** The mirror: an edge moving toward the screen's end, held at [limit]
      *  and at 1. */
     private fun heldToEnd(v: Float, limit: Float): Float = v.coerceIn(minOf(limit, 1f), 1f)
-
-    fun getRegion() = Pair(topFraction, bottomFraction)
-    fun getFullRegion() = arrayOf(topFraction, bottomFraction, leftFraction, rightFraction)
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
@@ -286,18 +247,18 @@ class RegionDragView(context: Context) : View(context) {
         visit(DragTarget.RIGHT, r + out, cy)
     }
 
-    /** The handles whose reach is hinted: those on the box's top and bottom
-     *  edges whose dots are within [HINT_SHOW_DP] of the top or the bottom
-     *  of a screen [screenHeight] px tall, on which this view's top edge is
-     *  [viewTopOnScreen] px down. The screen's edges, not the view's: the
-     *  Anki crop page sits in a card inset from them.
+    /**
+     * The handles whose reach is hinted: those on the box's top and bottom edges whose dots are within
+     * [HINT_SHOW_DP] of the top or the bottom of a screen [screenHeight] px tall, on which this view's
+     * top edge is [viewTopOnScreen] px down.
      *
      *  Never the two side handles. One is that near the screen's top or
      *  bottom only on a box at most twice that distance tall, which is
      *  shorter than two touch zones, and there it has no zone of its own
      *  ([targetAt]: every touch beside it is within reach of the top or the
      *  bottom edge, and the corners take it), so a circle round it would
-     *  show a reach it does not have. */
+     *  show a reach it does not have.
+     */
     private inline fun forEachHintedHandle(
         viewTopOnScreen: Int,
         screenHeight: Int,
@@ -309,21 +270,6 @@ class RegionDragView(context: Context) : View(context) {
             val nearEdge = onScreen < near || onScreen > screenHeight - near
             if (nearEdge && target != DragTarget.LEFT && target != DragTarget.RIGHT) visit(target, x, y)
         }
-    }
-
-    /** A hinted handle: what it drags, and the circle drawn round its dot. */
-    internal data class TouchHint(val target: DragTarget, val x: Float, val y: Float, val radius: Float)
-
-    /** The hints [onDraw] draws, while nothing is being dragged, for this
-     *  view at [viewTopOnScreen] on a screen [screenHeight] px tall, as
-     *  data. */
-    internal fun touchHints(viewTopOnScreen: Int, screenHeight: Int): List<TouchHint> {
-        val hints = ArrayList<TouchHint>()
-        val radius = hintRadius
-        forEachHintedHandle(viewTopOnScreen, screenHeight) { target, x, y ->
-            hints.add(TouchHint(target, x, y, radius))
-        }
-        return hints
     }
 
     /** Keep the system's back gesture off the box's left and right handle

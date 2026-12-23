@@ -29,13 +29,10 @@ data class Sides(val left: Int, val top: Int, val right: Int, val bottom: Int) {
 }
 
 /**
- * The stretch of a side edge of the display that the display cutout takes
- * out of it (the camera of a phone held in landscape): from [top] to
- * [bottom] down the edge, reaching [depth] pixels in from it. The platform's
- * bounding rectangle of the non-functional area on that edge
- * (`DisplayCutout.getBoundingRectLeft` and `getBoundingRectRight`), in the
- * edge's own terms, so that the two side edges read alike. An area set back
- * from its edge counts from the edge: the gap between them is not kept.
+ * The platform's bounding rectangle of the non-functional area on that edge
+ * (`DisplayCutout.getBoundingRectLeft` and `getBoundingRectRight`), in the edge's own terms, so that
+ * the two side edges read alike. An area set back from its edge counts from the edge: the gap between
+ * them is not kept.
  */
 data class CutoutArea(val top: Int, val bottom: Int, val depth: Int) {
 
@@ -131,39 +128,6 @@ data class OverlayEnvironment(
      *  placed around it); the icon itself docks by [dockLines]. */
     val covered: Sides get() = overWindow(cutout)
 
-    /**
-     * The floating icon's dock lines ([com.yumikata.app.ui.IconDock]): per
-     * edge, how far in from it the line lies. [covered], except on a side
-     * edge where the cutout has an area ([cutoutArea]): there the cutout
-     * counts only as a curved edge, since its safe inset is a strip the
-     * length of the edge and the cutout is on one stretch of it, which the
-     * icon keeps off by its height instead
-     * ([com.yumikata.app.ui.IconDock.place]). The icon is drawn cut at its
-     * dock line, as if attached there, so a line moved inboard by the safe
-     * inset left it standing off the edge with nothing beside it at every
-     * height but the camera's, whatever the app beneath showed: the platform
-     * reports the inset from the display's cutout alone (android-16
-     * `com.android.server.wm.DisplayFrames.update`). A field report of
-     * 2026-12-06, an icon off the edge of a phone in landscape under a
-     * full-screen game, is read as this. A side inset with no area (a curved
-     * edge, or a cutout the display does not locate) stays in the line, and
-     * so does the cutout's inset on the top and bottom edges, which the icon
-     * does not dock on: there it only bounds the icon's travel.
-     */
-    val dockLines: Sides get() = overWindow(
-        Sides(
-            left = if (cutoutLeft == null) cutout.left else waterfall.left,
-            top = cutout.top,
-            right = if (cutoutRight == null) cutout.right else waterfall.right,
-            bottom = cutout.bottom,
-        ),
-    )
-
-    /** The area the cutout takes out of the left or the right edge, for the
-     *  icon docked on that edge to keep off; null when the cutout takes none
-     *  of it. */
-    fun cutoutArea(left: Boolean): CutoutArea? = if (left) cutoutLeft else cutoutRight
-
     /** [cutoutPart] and, where this backend's windows lie below the bars,
      *  the bars the app beneath shows. */
     private fun overWindow(cutoutPart: Sides): Sides =
@@ -178,16 +142,6 @@ data class OverlayEnvironment(
      *  the released behaviour on each version (the region editor's chrome,
      *  which on Android 11 stayed off the navigation buttons). */
     val fitted: Sides get() = if (hearsBars) cutout.max(shownBars) else cutout
-
-    /** [fitted] with the bars counted whether shown or not: the most a
-     *  window's own insets can take from it, for a decision made once that a
-     *  bar shown later must not invalidate (the capture sheet's one or two
-     *  columns, whose body pads itself by its own window's insets,
-     *  [com.yumikata.app.ui.ContentInsets]). Keyed, as that padding is, on
-     *  whether the window is dispatched the bars, not on whether they lie
-     *  over it: on Android 11 the accessibility backend's sheet is dispatched
-     *  a side bar it lies above, and pads by it. */
-    val fittedReserved: Sides get() = if (hearsBars) cutout.max(reservedBars) else cutout
 
     /** The room every system bar takes, shown or not, and the cutout, on
      *  BOTH backends: the translation-error pills and the no-text pill keep

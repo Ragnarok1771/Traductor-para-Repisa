@@ -173,13 +173,10 @@ internal class LiveCycleEngine(
      * changed: static HUD boxes survive a tap, and tapping through dialogue
      * doesn't blank every overlay on screen.
      *
-     * This is [ReconcilerLiveMode]'s policy, and it is sound only there: on a
-     * clean task mirror the game text under a displayed box stays directly
-     * readable, so a faster look IS the entire answer to an input. The
-     * occluded tiers cannot read under their own overlays and dismiss-and-
-     * wait instead — [PinholeOverlayMode.start] carries that reasoning, and
-     * [FuriganaMode] never left it. So this is deliberately NOT the shared
-     * default: a live mode picks the policy its occlusion model can support.
+     * This is [ReconcilerLiveMode]'s policy, and it is sound only there: on a clean task mirror the game
+     * text under a displayed box stays directly readable, so a faster look IS the entire answer to an
+     * input. So this is deliberately NOT the shared default: a live mode picks the policy its occlusion
+     * model can support.
      *
      * Whether touches reach this at all is gated by the touches-refresh pref
      * at the sentinel layer; gamepad keys (accessibility backend) always do.

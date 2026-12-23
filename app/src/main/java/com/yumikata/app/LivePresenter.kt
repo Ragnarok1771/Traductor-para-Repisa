@@ -6,20 +6,13 @@ import com.yumikata.app.ocr.ReaderTranslations
 import com.yumikata.app.ui.TextBox
 
 /**
- * The presentation strategy for [ReconcilerLiveMode] — the ONLY thing that
- * differs between the live flavors. The mode owns sensing (delivery gate,
- * guards, reconciler, stability hold); a presenter owns what
- * a reconciled region *becomes*: a translation box, furigana annotations, or
- * a panel-only result.
+ * The presentation strategy for [ReconcilerLiveMode] — the ONLY thing that differs between the live
+ * flavors.
  *
- * ## Anchors
- * The mode's cross-cycle state is a list of ANCHOR [TextBox]es: sourceText +
- * the OCR-region bounds the reconciler pairs against + a non-empty payload in
- * translatedText marking "presented" (empty = retry). For identity
- * presenters (translation, panel) the anchor IS the display box. A
- * non-identity presenter (furigana) returns synthetic, never-rendered
- * anchors at the group rect and maps them to annotation boxes via
- * [displayBoxesFor] — display geometry must not perturb reconciliation.
+ * ## Anchors The mode's cross-cycle state is a list of ANCHOR [TextBox]es: sourceText + the
+ * OCR-region bounds the reconciler pairs against + a non-empty payload in translatedText marking
+ * "presented" (empty = retry). For identity presenters (translation, panel) the anchor IS the display
+ * box.
  */
 interface LivePresenter {
 
@@ -72,22 +65,17 @@ interface LivePresenter {
      *  derived per-anchor state. */
     fun onAnchorsDropped(anchors: Collection<TextBox>) {}
 
-    /** Applied-state emission (panel policy). [ocrResult] and the two frame
-     *  facts ([frameIncludesSystemUi], [frameIncludesOwnOverlays]) support
-     *  provenance for presenters whose panel result is the product — they
-     *  persist with the cached screenshot so a re-OCR re-crops the same
-     *  pixels and re-blacks our own chrome out of raw frames. Suspends, and
-     *  runs serially inside the cycle like [present] — a presenter whose
-     *  panel emission translates (furigana → MT) is part of the loop's
-     *  backpressure, exactly as the legacy modes awaited their panel sends.
-     *  [screenshotPath] performs a synchronous JPEG write of the cycle's
-     *  frame — invoke it lazily, only on paths that actually emit (a
-     *  presenter that ignores it, or gates on panel visibility, must not
-     *  pay the write), and only during this call: the frame backing it is
-     *  recycled when the cycle ends. [attribution] is who read the cycle's
-     *  frame (the reading's [ReaderAttribution]), for the provenance's
-     *  "Scanned by"; null derives it from [ocrResult]'s device engine
-     *  ([com.yumikata.app.ocr.DeviceFrameReader.attributionOf]). */
+    /**
+     * Applied-state emission (panel policy). [ocrResult] and the two frame facts
+     * ([frameIncludesSystemUi], [frameIncludesOwnOverlays]) support provenance for presenters whose panel
+     * result is the product — they persist with the cached screenshot so a re-OCR re-crops the same
+     * pixels and re-blacks our own chrome out of raw frames. [screenshotPath] performs a synchronous JPEG
+     * write of the cycle's frame — invoke it lazily, only on paths that actually emit (a presenter that
+     * ignores it, or gates on panel visibility, must not pay the write), and only during this call: the
+     * frame backing it is recycled when the cycle ends. [attribution] is who read the cycle's frame (the
+     * reading's [ReaderAttribution]), for the provenance's "Scanned by"; null derives it from
+     * [ocrResult]'s device engine ([com.yumikata.app.ocr.DeviceFrameReader.attributionOf]).
+     */
     suspend fun emitApplied(
         anchors: List<TextBox>,
         ocrResult: OcrManager.OcrResult?,

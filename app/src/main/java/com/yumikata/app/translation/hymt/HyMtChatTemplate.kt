@@ -25,18 +25,11 @@ import java.util.Locale
  * `mnn_chat.cpp` runs with `use_template:false` and concatenates the two
  * strings verbatim with no role markers injected.
  *
- * **A free-form prompt has a system turn.** The chat template itself takes
- * a system message, written `<bos>{system}<｜hy_place▁holder▁no▁3｜>` ahead
- * of the user turn (`chat_template.jinja`, the same text in the MNN
- * export's `llm_config.json`), and that is where a question's system
- * message goes ([systemEnvelope], [userEnvelope]: an Ask answer, through
- * [com.yumikata.app.translation.mnn.MnnTranslator.complete]). The model was
- * made to translate and answers a question all the same. Tried on a Mac,
- * not on a device: the shipped 4-bit Hy-MT2 export through pymnn 3.6.2
- * under mnn_chat.cpp's runtime config, where the system marker is one token
- * of its tokenizer and the model answered Ask's prompts in the language
- * asked for instead of translating them. Its answers are short and its
- * grammar explanations often wrong. 1.5 was not tried.
+ * The model was made to translate and answers a question all the same. Tried on a Mac, not on a
+ * device: the shipped 4-bit Hy-MT2 export through pymnn 3.6.2 under mnn_chat.cpp's runtime config,
+ * where the system marker is one token of its tokenizer and the model answered Ask's prompts in the
+ * language asked for instead of translating them. Its answers are short and its grammar explanations
+ * often wrong. 1.5 was not tried.
  *
  * **Special tokens** — the markers use full-width pipe `｜` (U+FF5C, UTF-8
  * `EF BD 9C`) and SentencePiece word-boundary `▁` (U+2581, UTF-8 `E2 96 81`),

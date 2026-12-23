@@ -12,10 +12,8 @@ package com.yumikata.app.model
  * commit, single-line lookups) through here keeps the separator tokens and the
  * content/separator split identical instead of each call site re-inventing them.
  *
- * Granularity is one content segment per line/run, NOT per character: since
- * boundaries are unused, the coarsest faithful representation is the honest one.
- * Bounds-carrying per-element/char data that drag-lookup and furigana need lives
- * in the OCR model (`OcrManager.LineBox.elements` / `.symbols`), never here.
+ * Granularity is one content segment per line/run, NOT per character: since boundaries are unused,
+ * the coarsest faithful representation is the honest one.
  */
 object TextSegments {
 
@@ -24,13 +22,6 @@ object TextSegments {
 
     /** Layout separator placed between groups / blocks. */
     const val GROUP_SEPARATOR = "\n\n"
-
-    /**
-     * A single run of text. Embedded newlines are honoured as [LINE_SEPARATOR]s
-     * (so a multi-line edit commit keeps its layout); a run with no newline
-     * becomes exactly one content segment.
-     */
-    fun ofText(text: String): List<TextSegment> = ofLines(text.split('\n'))
 
     /**
      * A flat sequence of text runs joined by [LINE_SEPARATOR]; blank runs are

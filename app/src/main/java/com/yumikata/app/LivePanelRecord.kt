@@ -1,13 +1,8 @@
 package com.yumikata.app
 
 /**
- * What the live loop last DELIVERED to the in-app panel, per capture
- * display, recorded by the delivery layer
- * ([CaptureService.translateAndSendToPanel]) and nowhere else. Live
- * furigana offers every settled frame; this record makes the offers
- * idempotent, replacing the mode-side "lastEmittedText" mirror whose five
- * defect rounds all shared one shape: freshness metadata detached from the
- * truth it described.
+ * What the live loop last DELIVERED to the in-app panel, per capture display, recorded by the
+ * delivery layer ([CaptureService.translateAndSendToPanel]) and nowhere else.
  *
  * The rules, each pinned by a prior bug (tests carry the same names):
  *  - COMMIT ONLY ON SCREEN-DERIVED DELIVERY. Only

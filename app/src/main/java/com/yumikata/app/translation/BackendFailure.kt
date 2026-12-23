@@ -36,30 +36,7 @@ enum class BackendFailureKind {
     /** No answer in time. */
     TIMEOUT,
     /** No connection to the server: DNS, refused, TLS, dropped. */
-    UNREACHABLE,
-    /** The service is switched off: PlayTranslate Cloud's pod is stopped
-     *  and the edge answers 404 with no body, or 502 while it cannot reach
-     *  the host. The server's edge answered, so this is never the
-     *  connection's fault. */
-    NOT_RUNNING,
-    /** PlayTranslate Cloud's free trial ran out: the edge's 403
-     *  `no_entitlement` whose last ended entitlement is the trial. Only the
-     *  account fixes it (joining), so its own words, never "Out of
-     *  credits". */
-    TRIAL_ENDED,
-    /** PlayTranslate Cloud's account has no active membership: the edge's
-     *  403 `no_entitlement` for any other last entitlement, or none. Only the
-     *  account fixes it. */
-    MEMBERSHIP_INACTIVE,
-    /** PlayTranslate Cloud's account has not accepted the current terms:
-     *  the edge's 403 `terms_required`. The key is good and the account
-     *  entitled; the terms are accepted on the cloud page (the pill's gear
-     *  opens it), so its own words, and no cooldown. */
-    TERMS_REQUIRED,
-    /** PlayTranslate Cloud has closed for good: a `410 service_closed`, the
-     *  one answer that says the service will not come back by itself. The
-     *  operator's message is the cloud page's to show, never the pill's. */
-    CLOSED;
+    UNREACHABLE;
 
     /** True for the two kinds where the service never answered, which a
      *  dead network produces too. Only these can be the device's fault
@@ -105,13 +82,10 @@ fun isKeylessRefusal(code: Int): Boolean = code == 401 || code == 403
 interface ClassifiedFailure {
     val failure: BackendFailure
 
-    /** Whether the service's server answered this failure, which is what
-     *  [OnlineAttempt.reachedServer] reports: true for every kind but the
-     *  two transport ones, which never heard back. A refusal the client
-     *  makes before any request (a cap it checks itself, such as
-     *  PlayTranslate Cloud's text and body caps or DeepL's batch cap) says
-     *  false: nothing was sent, so it is no proof that the connection works,
-     *  and the error tracker must not read it as one. */
+    /**
+     * Whether the service's server answered this failure, which is what [OnlineAttempt.reachedServer]
+     * reports: true for every kind but the two transport ones, which never heard back.
+     */
     val serverAnswered: Boolean get() = !failure.kind.isTransport
 }
 

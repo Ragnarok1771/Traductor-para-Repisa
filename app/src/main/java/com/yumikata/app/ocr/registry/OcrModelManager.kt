@@ -79,13 +79,6 @@ object OcrModelManager {
         else -> null
     }
 
-    /** Every OCR pack key the app knows about (single source of truth = the
-     *  profiles' `ocrBackends`), so the on-disk universe never drifts from the keys. */
-    val ALL_PACK_KEYS: Set<String> =
-        SourceLangId.entries.flatMapTo(HashSet()) { id ->
-            SourceLanguageProfiles[id].ocrBackends.flatMap { it.packKeys }
-        }
-
     private fun helper(packKey: String) = OcrPackModelHelper(packKey)
 
     /** Pure runtime-compatibility gate (no I/O, so JVM-testable): an MNN-backed OCR
@@ -175,11 +168,6 @@ object OcrModelManager {
             ?: mlKitFloor
             ?: available.firstOrNull()
 
-    /** True iff [id] has an ML Kit OCR recognizer that needs no download — the
-     *  always-available floor. False for scripts ML Kit can't read (Cyrillic),
-     *  whose only OCR is a downloadable MNN pack. PURE (profile-only). */
-    fun hasMlKitFloor(id: SourceLangId): Boolean = SourceLanguageProfiles[id].mlKitFloor != null
-
     /** The engine the slow-OCR rescue prompt offers when [selected] is dragging.
      *  Floored languages keep the ML Kit [mlKitFloor]: its latency is flat with
      *  text density — the right property for the text-heavy captures that trip
@@ -200,48 +188,6 @@ object OcrModelManager {
             ?: return null
         return rescue.takeIf { it.selectionToken != selected.selectionToken }
     }
-
-    /** True iff [id]'s mandatory OCR is satisfied. A floored language always is
-     *  (ML Kit needs no pack); a no-floor language (Russian) is iff the backend it
-     *  would actually resolve to is deliverable on this device AND its packs are on
-     *  disk — see [requiredOcrReady]. */
-    fun isRequiredOcrInstalled(ctx: Context, id: SourceLangId): Boolean =
-        // Floored languages short-circuit before resolving, which reads the disk.
-        hasMlKitFloor(id) || requiredOcrReady(
-            hasFloor = false,
-            selected = selectedBackend(ctx, id),
-            isInstalled = { OcrPackModelHelper(it).isInstalled(ctx) },
-        )
-
-    /** PURE readiness rule (JVM-testable): a floored language is always OCR-ready;
-     *  a no-floor language is ready iff [selected] (the backend [resolveSelectedBackend]
-     *  picks — non-null only when runtime-compatible + shippable on this device) has
-     *  all its packs on disk. Tying readiness to the RESOLVED backend, not raw profile
-     *  packKeys, guarantees `isFullyInstalled ⇒ engineForSelected loads a real engine`:
-     *  a no-floor language can't read as installed on a device that can't run its only
-     *  recognizer (the arm64-only Cyrillic pack on a 32-bit process). */
-    fun requiredOcrReady(
-        hasFloor: Boolean,
-        selected: OcrBackend?,
-        isInstalled: (String) -> Boolean,
-    ): Boolean {
-        if (hasFloor) return true
-        val backend = selected ?: return false
-        return backend.packKeys.isNotEmpty() && backend.packKeys.all(isInstalled)
-    }
-
-    /** True iff [id] cannot OCR on THIS device: no ML Kit floor AND no
-     *  runtime-compatible recognizer (e.g. Russian on a 32-bit device, where the
-     *  arm64-only Cyrillic MNN pack can't run). Drives the disabled source row. */
-    fun isOcrUnavailableOnDevice(ctx: Context, id: SourceLangId): Boolean =
-        !hasMlKitFloor(id) && availableBackends(ctx, id).isEmpty()
-
-    /** OCR packs RETIRED by a wiring change: their keys no longer appear in any
-     *  profile, so they've left [ALL_PACK_KEYS] and [sweepOrphans] (which only sees
-     *  current keys via [installedPacks]) can't reach them; their catalog entries are
-     *  also deleted, so [OcrPackModelHelper.isInstalled] can't detect them either.
-     *  [OcrPackModelHelper.delete] works purely by path, so reclaim names them. */
-    private val RETIRED_OCR_PACKS = setOf("paddle-rec-cjk", "paddle-rec-latin")
 
     /** Borra un paquete OCR descargado. Si algún idioma lo tenía elegido, vuelve
      *  a su motor por defecto. */
@@ -288,10 +234,3 @@ fun OcrBackend.ocrLabel(ctx: Context): String = when (this) {
     else -> "ML Kit"
 }
 
-/** True iff every pack [this] needs is on disk, so the engine can actually run.
- *  ML Kit (no packs) and APK-bundled recognizers read as downloaded
- *  ([OcrPackModelHelper.isInstalled] returns true for both). Shared by the
- *  Settings OCR picker and the in-result OCR switcher so the "downloaded"
- *  predicate can't drift between them. */
-fun OcrBackend.isDownloaded(ctx: Context): Boolean =
-    packKeys.all { OcrPackModelHelper(it).isInstalled(ctx) }

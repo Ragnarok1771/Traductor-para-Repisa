@@ -11,14 +11,13 @@ enum class OcrOrientationSupport { HORIZONTAL_ONLY, VERTICAL_ONLY, BOTH }
  * refiner even though its base lacks them, while a `FallbackChain` must take the
  * conservative intersection.
  *
- * The capability is the conservative *envelope* an engine advertises; an
- * individual [RecognizedRegion] carries ground truth (its own `chars`/`angleDeg`).
- * Downstream (drag-lookup, furigana) reads these to degrade gracefully — e.g.
- * [emitsCharBoxes] == false → proportional fallback.
+ * The capability is the conservative *envelope* an engine advertises; an individual
+ * [RecognizedRegion] carries ground truth (its own `chars`/`angleDeg`). [emitsCharBoxes] == false →
+ * proportional fallback.
  */
 data class OcrCapabilities(
     val orientation: OcrOrientationSupport,
-    /** Emits per-character boxes ([CharBox]). False → proportional drag/furigana fallback. */
+    /** Emits per-character boxes ([CharBox]). */
     val emitsCharBoxes: Boolean,
     /** Emits per-element boxes ([ElementBox]). False → segments fall back to line level. */
     val emitsElementBoxes: Boolean,

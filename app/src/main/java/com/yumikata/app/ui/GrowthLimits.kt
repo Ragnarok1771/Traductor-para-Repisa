@@ -7,14 +7,8 @@ import android.graphics.Rect
  * ([com.yumikata.app.Prefs.overlayMinTextSp]), in the same space as
  * [TextBox.bounds] (OCR-crop px). The view maps both like the boxes.
  *
- * @property bounds the capture region: growth never claims pixels outside it
- *   (a box whose own rect already reaches past it keeps that much). Null =
- *   the whole view (camera, Import file).
- * @property avoid what growth must keep clear of besides the other boxes,
- *   each kept at the distance a box keeps from its source (the box padding,
- *   at the view's density): text on screen that no box covers yet
- *   ([unboxedText]) and, on the pinhole tier, space no look has seen
- *   uncovered and the floating icon.
+ * @property bounds the capture region: growth never claims pixels outside it (a box whose own rect
+ * already reaches past it keeps that much).
  */
 data class GrowthLimits(
     val bounds: Rect? = null,

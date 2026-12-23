@@ -93,25 +93,6 @@ class LogWriteGate(private val sourceLang: String) {
 
     private val churnRegions = ArrayDeque<ChurnRegion>()
 
-    /** Deliberate-action entries (one-shot, drag-lookup): the user asked for
-     *  this translation, so noise gates don't apply — but the SAME exact-
-     *  dedupe as auto entries does, sharing [seen] so a one-shot of a line
-     *  live mode already logged still collapses. No supersession and no
-     *  effect on [lastEntry]/[recent]: a deliberate capture is a complete
-     *  result, never a typewriter partial, and must not become a Replace
-     *  target for unrelated auto commits. */
-    fun offerDeliberate(text: String, atMs: Long, cycle: Int): Decision {
-        if (text.isBlank()) return Decision.Suppress(SuppressReason.NOT_SENTENCE)
-        val key = normalizedKey(text, sourceLang)
-        if (key.isEmpty()) return Decision.Suppress(SuppressReason.NOT_SENTENCE)
-        if (seen.containsKey(key)) {
-            seen[key] = atMs
-            return Decision.Suppress(SuppressReason.DUPLICATE)
-        }
-        seen[key] = atMs
-        return Decision.Append(Entry(text, Rect(), atMs, cycle, key))
-    }
-
     fun offer(text: String, bounds: Rect, atMs: Long, cycle: Int): Decision {
         if (!isSentenceLike(text, sourceLang)) {
             return Decision.Suppress(SuppressReason.NOT_SENTENCE)
@@ -256,18 +237,17 @@ class LogWriteGate(private val sourceLang: String) {
 
         private const val REGION_TRACKER_CAP = 32
 
-        /** Two-tier near-dup budgets, both length-proportional with a slack
+        /**
+         * Two-tier near-dup budgets, both length-proportional with a slack
          *  floor (so short distinct lines — はい。 vs いいえ。, 3 of 4 chars
          *  apart — can never collapse):
-         *   - ANY region, tight (20%): clean-jitter re-reads of MOVING text.
-         *     First real trace: the same shop sign read 交番/交街/交器 at
-         *     l=103→707→1189 as the camera tracked the player — a
-         *     same-region requirement can never catch world-anchored text.
+         * - ANY region, tight (20%): clean-jitter re-reads of MOVING text.
          *   - SAME region, loose (40%): a screen-anchored UI element
          *     re-garbling wholesale. Same trace: the nav bar's variants
          *     differed by ~35% of their chars at a fixed rect — beyond
          *     jitter, but unmistakably one element when the region agrees.
-         *  PROVISIONAL fractions — swept against trace dumps. */
+         *  PROVISIONAL fractions — swept against trace dumps.
+         */
         private const val NEAR_DUP_MAX_FRACTION = 0.2
         private const val NEAR_DUP_SAME_REGION_FRACTION = 0.4
         private const val NEAR_DUP_MIN_SLACK = 2

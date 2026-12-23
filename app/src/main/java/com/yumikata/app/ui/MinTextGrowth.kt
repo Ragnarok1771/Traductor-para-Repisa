@@ -275,12 +275,7 @@ internal object MinTextLayout {
     private fun need(px: Int, have: Float): Float =
         if (px <= have.toInt()) have else maxOf(px + 0.5f, have)
 
-    /**
-     * Everything box [i] must not grow into, relative to its rect [r]: the
-     * other boxes' current rects (furigana included, so growth can't cover a
-     * reading either) and the avoid rects. Obstacles already overlapping [r]
-     * are cut to their parts outside it.
-     */
+    /** Obstacles already overlapping [r] are cut to their parts outside it. */
     private fun obstaclesFor(i: Int, rects: List<RectF>, avoid: List<RectF>, r: RectF): List<RectF> {
         val out = ArrayList<RectF>()
         fun add(o: RectF) {

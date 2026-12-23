@@ -28,23 +28,10 @@ import kotlinx.coroutines.Deferred
  * releases with the next live-cycle's adds and buy nothing.
  *
  * Contract, per removal routed through [removeWindow]:
- *  - DEFUSED synchronously: window alpha → 0 (SurfaceFlinger stops compositing
- *    it — invisible by the same mechanism clean-capture blanking trusts) and
- *    NOT_TOUCHABLE + NOT_FOCUSABLE set, WATCH_OUTSIDE_TOUCH cleared, so the
- *    ghost can't eat taps, hold focus/back-dispatch, or fire outside-touch
- *    callbacks during its linger. User-visibly the window is gone at the same
- *    instant it always was. The window alpha goes through the window
- *    manager with nothing to say when it lands, so a window that was
- *    showing also draws one empty frame, which SurfaceFlinger reports on
- *    ([CompositorAck.hide], API 33+; two Choreographer frames stand in
- *    where there is no report). Until then, and for
- *    [CompositorAck.MIRROR_FRAMES] after a report (a mirrored stream has
- *    still to deliver the frame that shows the hide), the ghost counts in
- *    [hasUncompositedGhostOn] and is handed to
- *    [OverlayHost.OverlayState.awaitHidden] ([pendingHidesOn]), so a clean
- *    capture racing the removal waits for it instead of taking its
- *    no-blank fast path — the ghost is unregistered and the blanking
- *    registry alone can't see it.
+ * User-visibly the window is gone at the same instant it always was. The window alpha goes through
+ * the window manager with nothing to say when it lands, so a window that was showing also draws one
+ * empty frame, which SurfaceFlinger reports on ([CompositorAck.hide], API 33+; two Choreographer
+ * frames stand in where there is no report).
  *  - DESTROYED (the real [WindowManager.removeView]) once no add of ours
  *    happened for [QUIET_GAP_MS] — every [noteWindowAdded] pushes pending
  *    destroys back — but never later than [MAX_LINGER_MS] after submission.
@@ -283,32 +270,6 @@ object WindowChurnGate {
                 it.displayId, displayId,
             )
         }.map { PendingHide(it.view.javaClass.simpleName, it.committed, it.reported) }
-    }
-
-    /**
-     * True while a defused ghost on [displayId] may still be in the next
-     * frame a capture is handed — it was VISIBLE when defused
-     * ([Pending.visibleAtDefuse]) and its defuse has not been seen to
-     * commit, or was seen to less than [CompositorAck.MIRROR_FRAMES] ago
-     * ([Pending.delivered]; bounded by [COMPOSITE_TIMEOUT_MS]). THE input that keeps
-     * [OverlayHost.prepareForCleanCapture]'s no-blank fast path honest: an
-     * unregistered ghost is invisible to the blanking registry, so without
-     * this bit a capture racing a just-dismissed window could serve a frame
-     * from before the defuse committed (the floating-menu dim/hint in live
-     * mode's first frame — the bug removeViewImmediate used to guard).
-     *
-     * A ghost that was already capture-blanked at removal never counts: every
-     * frame since its blank's repaint already excludes it, and its defuse
-     * composites nothing new — arming a wait on it starves the wait.
-     */
-    fun hasUncompositedGhostOn(displayId: Int): Boolean {
-        val now = SystemClock.uptimeMillis()
-        return pending.any {
-            ghostBlocksFastPath(
-                now, it.submittedAtUptime, it.composited, it.visibleAtDefuse,
-                it.displayId, displayId,
-            )
-        }
     }
 
     /**

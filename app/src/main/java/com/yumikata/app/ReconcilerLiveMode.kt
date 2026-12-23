@@ -24,10 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The unified reconciler live loop — ONE sensing pipeline for every live
- * flavor, parameterized by a [LivePresenter] (translation boxes, furigana
- * annotations, panel-only). Grown from the clean-stream TRANSLATION mode and
- * carrying all of its review hardening; see
+ * Grown from the clean-stream TRANSLATION mode and carrying all of its review hardening; see
  * docs/single-app-capture-audit-2026-07-10.md §7 for the design record.
  *
  * Overlay-painting presenters ([LivePresenter.rendersOverlays]) run only
@@ -213,11 +210,8 @@ class ReconcilerLiveMode(
                 }
             }
         }
-        // Warm PlayTranslate Cloud for the first cycle's read, which
-        // runLiveOcrRead makes with the statements the warm states (the source
-        // language from the same pref, never device-only). Once per mode
-        // instance (setLiveDisplays starts each new one exactly once): later
-        // cycles read back to back on a connection already in use.
+        // Once per mode instance (setLiveDisplays starts each new one exactly once): later cycles
+        // read back to back on a connection already in use.
         FrameReaders.warm(Prefs(service).sourceLangId, deviceOnly = false)
         engine.scheduleNext()
     }
@@ -461,13 +455,8 @@ class ReconcilerLiveMode(
             }
             blackSinceMs = 0L
 
-            // OCR the full crop. No status-bar exclusion: a task stream
-            // contains no system UI — those top rows are game content.
-            // PlayTranslate Cloud reads it when the router allows it: a
-            // stopped service or a refused key is a cooldown (PtCloudService),
-            // which keeps every reader on the device until it ends, the
-            // settings switch or a credentials save resets it, or the cloud
-            // page's health check finds the service running.
+            // OCR the full crop. No status-bar exclusion: a task stream contains no system UI —
+            // those top rows are game content.
             val ocrStartMs = SystemClock.uptimeMillis()
             val read = service.runLiveOcrRead(
                 raw, displayId, frame.includesSystemUi, frame.includesOwnOverlays,
@@ -509,11 +498,7 @@ class ReconcilerLiveMode(
             val groups = pipeline?.ocrResult?.groups ?: emptyList()
             keptBounds = pipeline?.ocrResult?.keptBounds.orEmpty()
 
-            // Reconcile in text space; then the sentence-gated typewriter
-            // dispatch. Prefix substitution (in-place sentence-granularity
-            // upgrades) is sound only for plain translation boxes — furigana
-            // and panel presenters consume group-derived line geometry that
-            // must match the dispatched text, so they dispatch whole reads.
+            // Reconcile in text space; then the sentence-gated typewriter dispatch.
             val srcProfile = SourceLanguageProfiles[prefs.sourceLangId]
             val arbSink: ((String) -> Unit)? =
                 if (!debug) null else ({ s -> DetectionLog.log("D$displayId c$cycleNum $s") })
@@ -626,13 +611,6 @@ class ReconcilerLiveMode(
                 return pacing(prefs)
             }
 
-            // Recording pair snapshot BEFORE the translate call: present()
-            // can suspend for seconds in MT, and a mid-flight language
-            // change must not relabel rows produced under the old pair
-            // (the gap to the service's own snapshot is accepted: a few ms,
-            // or on a cloud cycle that waits the wait for the reader's
-            // translations, which the translate call makes before its
-            // waterfall).
             val recordPrefs = Prefs(service)
             val recordSrc = recordPrefs.sourceLangId
             val recordTgt = recordPrefs.targetLang
@@ -706,12 +684,7 @@ class ReconcilerLiveMode(
     /** Texto que el filtro dejó sin traducir: ninguna traducción debe taparlo. */
     private var keptBounds: List<Rect> = emptyList()
 
-    /** Render the anchors' DISPLAY boxes (identity for most presenters;
-     *  furigana maps anchors to annotation boxes). Panel-only presenters
-     *  paint nothing — anchors still back hold-to-preview. [groups] is what
-     *  this look read: the minimum-text-size growth stays inside the crop
-     *  and clear of the text no anchor covers (the anchors, not the display
-     *  boxes: a furigana band never covers its line, and never grows). */
+    /** Panel-only presenters paint nothing — anchors still back hold-to-preview. */
     private fun showBoxes(anchors: List<TextBox>, groups: List<OcrManager.OcrGroup>) {
         overlayHidden = false
         if (!presenter.rendersOverlays) return
@@ -772,11 +745,6 @@ class ReconcilerLiveMode(
         /** Per-channel level at or below which a sample counts as black. */
         const val BLACK_LEVEL_MAX = 12
 
-        /** How soon a look held back for a removed window of ours still in
-         *  the frames asks again. The removal composites within a frame or
-         *  two, and the gate stops counting a ghost it never saw composite
-         *  after its own timeout, so the wait ends by itself. */
-        const val GHOST_WAIT_MS = 50L
     }
 }
 

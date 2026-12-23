@@ -7,12 +7,8 @@ package com.yumikata.app.ocr.core
  * only in the ML Kit adapter (and so silently vanished under Meiki / PaddleOCR /
  * manga-ocr): pipe-trim, UI-decoration stripping, and the noise/garble filter.
  *
- * Each in-scope engine emits one [RecognizedLine] per [RecognizedRegion]
- * ([RegionOrigin.LINE]); this normalizes that line and REBUILDS the region so
- * `region.text == lines[0].text`. That rebuild is load-bearing: grouping and the
- * translation input read `region.text` (LayoutAnalyzer.buildLayoutGroup), while
- * `segments`/furigana read `line.text`/`line.chars` — the two must not diverge, or
- * a Meiki/Paddle line shows clean on screen but sends junk to the translator.
+ * Each in-scope engine emits one [RecognizedLine] per [RecognizedRegion] ([RegionOrigin.LINE]); this
+ * normalizes that line and REBUILDS the region so `region.text == lines[0].text`.
  *
  * Hanging-punctuation alignment is deliberately NOT here — it is a non-mutating
  * layout hint computed on demand in [LayoutAnalyzer.effectiveAlignLeft].
@@ -104,12 +100,9 @@ object RecognizedTextNormalizer {
     }
 
     /**
-     * Slice [dropLeading] chars off the front and [dropTrailing] off the back of
-     * [line]'s text, keeping the char tier consistent: char boxes inside the kept
-     * span survive with `charOffset` re-based to the new string; the rest are
-     * dropped. The element tier carries no offsets to re-map, so it is cleared on
-     * any trim — the char tier drives furigana/drag-lookup, and the element-box
-     * furigana mapper already falls back when `elements` is empty.
+     * Slice [dropLeading] chars off the front and [dropTrailing] off the back of [line]'s text, keeping
+     * the char tier consistent: char boxes inside the kept span survive with `charOffset` re-based to the
+     * new string; the rest are dropped.
      */
     private fun trimEdges(line: RecognizedLine, dropLeading: Int, dropTrailing: Int): RecognizedLine {
         val full = line.text

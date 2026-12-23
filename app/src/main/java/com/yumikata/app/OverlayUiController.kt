@@ -83,11 +83,6 @@ class OverlayUiController(
     fun hasTranslationOverlay(displayId: Int): Boolean =
         translationOverlayHandles.containsKey(displayId)
 
-    /** Screen rects of the overlay's text-box children on [displayId]
-     *  — pinhole detection samples these for change detection. */
-    fun boxScreenRects(displayId: Int): List<Rect> =
-        translationOverlayHandles[displayId]?.getChildScreenRects() ?: emptyList()
-
     /** Drawn footprints of the overlay's text-box children on [displayId]
      *  (rect + rotation + laid-out dims) — the outside gate's exclusion
      *  channel. Same child order as [boxScreenRects]. */
@@ -166,10 +161,8 @@ class OverlayUiController(
     }
 
     /**
-     * Show (or update) the translation/furigana overlay for [display]. Both
-     * are now served from a single full-screen [TranslationOverlayView]; the
-     * legacy per-box-window path was retired so the BufferQueue + composition
-     * cost no longer scales with detected-box count.
+     * Both are now served from a single full-screen [TranslationOverlayView]; the legacy per-box-window
+     * path was retired so the BufferQueue + composition cost no longer scales with detected-box count.
      *
      * Touchability matrix — touchable only in the (one-shot + MediaProjection)
      * cell, non-touchable everywhere else:
@@ -178,11 +171,6 @@ class OverlayUiController(
      *     MP, α = system obscuring cap with a compensated mask alpha so the
      *     pinhole 50/50 blend math is preserved. On accessibility, α=1.0
      *     and default mask alpha.
-     *   - Live furigana (pinhole=false, oneShot=false): always non-touchable
-     *     so taps pass through to the game. α=1.0 on both backends — the
-     *     MP BSP visual clamp does *not* engage for furigana because there's
-     *     no per-pixel mask whose blend ratio matters; the clamp just dims
-     *     uniformly, which is acceptable for the outlined-text rendering.
      *   - One-shot (oneShot=true) + MediaProjection: **touchable**, α=1.0.
      *     Touchable layers are exempt from the QTI BSP clamp, and an active-
      *     hold gesture means the user's finger is already committed to a
@@ -191,10 +179,7 @@ class OverlayUiController(
      *   - One-shot + Accessibility: non-touchable, α=1.0 (cap-exempt by
      *     window type — no BSP/AOSP rule applies).
      *
-     * `oneShot` distinguishes a hold-triggered overlay from a continuously-
-     * running live overlay. `pinholeMode` alone is insufficient because both
-     * live furigana and one-shot translation use pinholeMode=false but need
-     * opposite touchability.
+     * `oneShot` distinguishes a hold-triggered overlay from a continuously- running live overlay.
      */
     fun showTranslationOverlay(
         display: Display,
@@ -241,29 +226,20 @@ class OverlayUiController(
         val isMediaProjection = overlayHost.windowType ==
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         val mainTouchable = oneShot && isMediaProjection
-        // Any LIVE mode on MP (pinhole OR furigana) needs α ≤ the system
-        // obscuring cap so touches pass through to the game and so the QTI
-        // BSP visual clamp doesn't engage. Only the (oneShot + MP) cell is
-        // exempt — its window is touchable, which both bypasses the BSP
-        // clamp and consumes touches itself.
+        // Only the (oneShot + MP) cell is exempt — its window is touchable, which both bypasses
+        // the BSP clamp and consumes touches itself.
         val mainWindowAlpha = if (!oneShot && isMediaProjection) {
             systemMaxObscuringOpacityForBackend()
         } else {
             1.0f
         }
-        // Pinhole math only relevant when pinholeMode AND α < 1. Furigana on
-        // MP also gets α < 1 from the rule above but doesn't use the mask
-        // (pinholeMode is false → onSizeChanged skips the allocation).
-        //
-        // If a user/OEM has driven the system obscuring cap below 0.7, the
-        // compensated mask alpha can't satisfy SPLATTER_THRESHOLD anymore
-        // (per [pinholeMaskAlphaForWindowAlpha]'s floor). Rather than crash,
-        // fall back to the default mask alpha; pinhole detection on that
-        // device will be unreliable (potential oscillation on stable text)
-        // but live mode still renders. A future improvement could disable
-        // pinhole-classification entirely below the floor and run with
-        // unconditional re-OCR — for now the soft fall-back avoids a hard
-        // crash path.
+        // Pinhole math only relevant when pinholeMode AND α < 1. If a user/OEM has driven the
+        // system obscuring cap below 0.7, the compensated mask alpha can't satisfy
+        // SPLATTER_THRESHOLD anymore (per [pinholeMaskAlphaForWindowAlpha]'s floor). Rather than
+        // crash, fall back to the default mask alpha; pinhole detection on that device will be
+        // unreliable (potential oscillation on stable text) but live mode still renders. A future
+        // improvement could disable pinhole-classification entirely below the floor and run with
+        // unconditional re-OCR — for now the soft fall-back avoids a hard crash path.
         val mainMaskAlpha = when {
             !pinholeMode || mainWindowAlpha >= 1f -> PinholeCalibration.MASK_ALPHA
             mainWindowAlpha >= 0.7f -> pinholeMaskAlphaForWindowAlpha(mainWindowAlpha)
@@ -311,9 +287,7 @@ class OverlayUiController(
         if (!overlayHost.addOverlayWindow(mainView, wm, mainParams, displayId, OverlayPlacement.CaptureSpace)) return
         translationOverlayHandles[displayId] = mainView
 
-        // Re-raise the floating icon above any touchable overlay so its
-        // tap target stays accessible (one-shot MP cell). Unconditional —
-        // cheap, and matches the previous per-box code's behavior.
+        // Unconditional — cheap, and matches the previous per-box code's behavior.
     }
 
     /** Traductor 0.3.0: redraw every showing translation overlay with the

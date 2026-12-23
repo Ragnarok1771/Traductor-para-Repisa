@@ -31,7 +31,6 @@ object OverlayToolkit {
 
     // ── Constants ─────────────────────────────────────────────────────────
 
-    const val FILL_PADDING = 30
     const val LIVE_DEDUP_TOLERANCE = 3
     const val LIVE_DEDUP_PCT_THRESHOLD = 0.3f
 
@@ -151,22 +150,6 @@ object OverlayToolkit {
             .map { it.backendDisplayName }
             .distinct()
             .singleOrNull()
-
-    /** Does detected text have significant additions over existing? */
-    fun hasSignificantAdditions(existing: String, detected: String): Boolean {
-        val bag = existing.groupingBy { it }.eachCount().toMutableMap()
-        var added = 0
-        for (c in detected) {
-            val count = bag[c] ?: 0
-            if (count > 0) {
-                bag[c] = count - 1
-            } else {
-                added++
-                if (added > 1) return true
-            }
-        }
-        return false
-    }
 
     // ── Color sampling ────────────────────────────────────────────────────
 
@@ -362,19 +345,11 @@ object OverlayToolkit {
      * result for the caller, and are cancelled here whenever no result
      * carries them.
      *
-     * [blackoutRects] (screen coordinates) are filled black in the OCR
-     * input after the crop — this app's own chrome on the display (the
-     * floating icon, the transient pill, the translation-error pills:
-     * [OverlayUiController.ownChromeRects]), resolved by the caller from the
-     * frame's stamped [com.yumikata.app.capture.CapturedFrame.includesOwnOverlays]
-     * fact. Raw frames of contaminated sources contain that chrome: the
-     * icon's compact chevron OCRs as a ‹-class glyph (observed producing
-     * overlay boxes, 2026-07-16), and a pill's message is real words. Frames
-     * that structurally cannot contain it (clean captures, CLEAN task
-     * mirrors) must pass an empty list: filling those rects would eat real
-     * game text under them. Pixel fill rather than result-space exclusion so
-     * the chrome can never merge into an adjacent real text line and take
-     * it down with it.
+     * Raw frames of contaminated sources contain that chrome: the icon's compact chevron OCRs as a
+     * ‹-class glyph (observed producing overlay boxes, 2026-07-16), and a pill's message is real words.
+     * Frames that structurally cannot contain it (clean captures, CLEAN task mirrors) must pass an empty
+     * list: filling those rects would eat real game text under them. Pixel fill rather than result-space
+     * exclusion so the chrome can never merge into an adjacent real text line and take it down with it.
      *
      * [seedWriter], when non-null, is invoked after [FrameReader.read]
      * with the bitmap that was actually fed to OCR and the result (possibly
@@ -445,12 +420,8 @@ object OverlayToolkit {
             var translations = reading.translations
             if (exCropped != null && ocrResult != null) {
                 val kept = dropGroupsIntersecting(ocrResult, exCropped)
-                // Dropping groups re-indexes the rest, so translations keyed by the
-                // reader's group ids no longer line up with them: the caller
-                // translates locally instead. The live startup card is the only
-                // source of excludeRect, so this is a read made through the cloud
-                // while the card was up: a reconciler-tier or pinhole-tier cycle,
-                // or a press-and-hold during a live session.
+                // Dropping groups re-indexes the rest, so translations keyed by the reader's group
+                // ids no longer line up with them: the caller translates locally instead.
                 if (kept !== ocrResult && translations != null) {
                     translations.cancel()
                     translations = null
@@ -491,8 +462,6 @@ object OverlayToolkit {
         }
     }
 
-    /** Opaque fill for the floating icon's window rect in OCR input — a
-     *  solid rect produces no recognizer output, unlike the chevron glyph. */
     private val iconBlackoutPaint = Paint().apply { color = Color.BLACK }
 
     /**

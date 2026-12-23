@@ -28,14 +28,10 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * [TextRecognizer] over Meiki's D-FINE character-detection recognizers (vertical
- * 32×480 / horizontal 960×32, chosen by [DetectedRegion.orientation]). Crops the
- * region's upright box from the frame, recognizes it, and — the payoff over
- * PaddleOCR — **emits per-character boxes** ([CharBox]), mapped from crop-local
- * back to ORIGINAL-bitmap coords, so drag-lookup + furigana place precisely
- * instead of falling back to proportional. Caches the bitmap→BGR Mat across a
- * frame's regions (the composite feeds them sequentially). `threadSafe = false`
- * (shared MNN session, serialized by the composite mutex).
+ * [TextRecognizer] over Meiki's D-FINE character-detection recognizers (vertical 32×480 / horizontal
+ * 960×32, chosen by [DetectedRegion.orientation]). Caches the bitmap→BGR Mat across a frame's regions
+ * (the composite feeds them sequentially). `threadSafe = false` (shared MNN session, serialized by
+ * the composite mutex).
  *
  * ## Slanted text: the confidence-gated deskew retry — DISABLED
  *

@@ -105,9 +105,7 @@ internal object MeikiSkewEstimator {
         for (x in 0 until width) if (mass[x] > massFloor) cols.add(x)
         if (cols.size < MIN_INK_COLUMNS) return 0f
 
-        // Theil–Sen over (column, centroid): median pairwise slope. Robust to
-        // the per-glyph oscillation and to local bumps (furigana, punctuation)
-        // that would drag a least-squares fit.
+        // Theil–Sen over (column, centroid): median pairwise slope.
         val step = if (cols.size <= MAX_FIT_COLUMNS) 1 else cols.size / MAX_FIT_COLUMNS
         val xs = ArrayList<Int>(MAX_FIT_COLUMNS + 1)
         val cys = ArrayList<Float>(MAX_FIT_COLUMNS + 1)

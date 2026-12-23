@@ -63,10 +63,6 @@ object GlyphScale {
     /** Minimum char boxes on a line before its quantiles mean anything. */
     private const val MIN_CHARS = 3
 
-    /** Quantiles sampled, in percent. Kept as a triple so the report columns
-     *  and any future rule read the same bands. */
-    val QUANTILES = intArrayOf(25, 50, 75)
-
     private fun crossExtent(r: Rect, vertical: Boolean): Int =
         if (vertical) r.width() else r.height()
 
@@ -107,54 +103,4 @@ object GlyphScale {
         return false
     }
 
-    /**
-     * Cross-axis char-box extents of [line] at [QUANTILES] (nearest-rank on the
-     * sorted extents), or null when the line has no measured char tier. Height
-     * for horizontal text, width for vertical — the same axis the scale gate
-     * compares.
-     */
-    fun quantiles(line: RecognizedLine): IntArray? {
-        if (!hasMeasuredCharTier(line)) return null
-        val vertical = line.orientation == TextOrientation.VERTICAL
-        val sorted = line.chars
-            .map { crossExtent(it.box.bounds, vertical) }
-            .filter { it > 0 }
-            .sorted()
-        if (sorted.size < MIN_CHARS) return null
-        val n = sorted.size
-        return IntArray(QUANTILES.size) { i -> sorted[(n - 1) * QUANTILES[i] / 100] }
-    }
-
-    /**
-     * Scale difference between two lines on the char tier: `min` over matched
-     * quantiles of `(hi - lo) / lo`, directly comparable to
-     * [LayoutAnalyzer.SIZE_RATIO_CAP_CORROBORATED] and the bare cap. Null when
-     * either line lacks a measured char tier — callers must then fall back to
-     * the line-box comparison rather than treat null as agreement.
-     */
-    fun scaleDelta(a: RecognizedLine, b: RecognizedLine): Double? {
-        val qa = quantiles(a) ?: return null
-        val qb = quantiles(b) ?: return null
-        var best = Double.MAX_VALUE
-        for (i in QUANTILES.indices) {
-            val lo = minOf(qa[i], qb[i])
-            val hi = maxOf(qa[i], qb[i])
-            if (lo <= 0) continue
-            val d = (hi - lo).toDouble() / lo
-            if (d < best) best = d
-        }
-        return if (best == Double.MAX_VALUE) null else best
-    }
-
-    /** The line-box comparison the scale gate uses today, exposed so the report
-     *  can put the two statistics side by side on the same pair. */
-    fun lineBoxDelta(a: RecognizedLine, b: RecognizedLine): Double? {
-        val vertical = a.orientation == TextOrientation.VERTICAL
-        val ea = crossExtent(a.box.bounds, vertical)
-        val eb = crossExtent(b.box.bounds, vertical)
-        val lo = minOf(ea, eb)
-        val hi = maxOf(ea, eb)
-        if (lo <= 0) return null
-        return (hi - lo).toDouble() / lo
-    }
 }

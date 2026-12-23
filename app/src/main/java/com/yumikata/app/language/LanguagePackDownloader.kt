@@ -198,11 +198,8 @@ class LanguagePackDownloader(
             .build()
 
         /**
-         * [Dns] implementation that returns IPv4 addresses before IPv6 for
-         * any hostname, leaning on [Dns.SYSTEM] for the actual resolution.
-         * See [defaultClient] for the rationale. `internal` so other
-         * short-lived clients (e.g. the Yomitan index.json fetch) can reuse the
-         * same v6-broken-CDN workaround rather than duplicating it.
+         * [Dns] implementation that returns IPv4 addresses before IPv6 for any hostname, leaning on
+         * [Dns.SYSTEM] for the actual resolution. See [defaultClient] for the rationale.
          */
         internal val Ipv4PreferredDns: Dns = object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {

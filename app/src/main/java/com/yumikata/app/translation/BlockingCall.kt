@@ -18,19 +18,12 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  * hook could not either: it fires only after the blocked read returns by
  * itself.
  *
- * For a call that may be abandoned while it runs: PlayTranslate Cloud's
- * ([com.yumikata.app.cloud.PtCloudClient]) and an online service's Ask
- * answer ([OpenAiBackend], [GeminiBackend], over [executeToEnd]). The step
- * takes the reading of the body with the `execute()` on purpose. A service
- * may send its headers before the reply is written, which puts the wait in
- * the body's read, so a cancel that watched the call only up to its headers
- * would leave that wait running.
+ * The step takes the reading of the body with the `execute()` on purpose. A service may send its
+ * headers before the reply is written, which puts the wait in the body's read, so a cancel that
+ * watched the call only up to its headers would leave that wait running.
  *
- * [read] runs on the calling thread, which it blocks: call this where
- * blocking is allowed ([kotlinx.coroutines.Dispatchers.IO]). A cancel does
- * not undo what [read] had done before it arrived, and what [read] returns
- * to a cancelled coroutine is dropped, so a step that returns something to
- * close keeps its own hold on it ([com.yumikata.app.cloud.PtCloudClient.postFrame]).
+ * [read] runs on the calling thread, which it blocks: call this where blocking is allowed
+ * ([kotlinx.coroutines.Dispatchers.IO]).
  */
 internal suspend fun <T> blockingOn(call: Call, read: () -> T): T =
     suspendCancellableCoroutine { cont ->

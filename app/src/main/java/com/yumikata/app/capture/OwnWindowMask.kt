@@ -21,29 +21,18 @@ import kotlinx.coroutines.withContext
 /**
  * Keeps this app's own activity windows out of captured frames.
  *
- * Why this exists: in split-screen the capture backends grab the whole
- * display, so without protection the OCR loop reads the translations we
- * just rendered and feeds them back (commit 41aa9a1d). That used to be
- * `FLAG_SECURE` on a handful of activities, which SurfaceFlinger honours in
- * every capture path — but also in the user's own screenshots and screen
- * recordings, in Recents, and in the drag-lookup lens, which OCRs a clean
- * frame and therefore saw black wherever our UI was. FLAG_SECURE was also
- * per-window: a settings sheet or AlertDialog over MainActivity was never
- * covered, and the activities that were never flagged (History, Dictionary
- * lookup, every settings page) leaked all along.
+ * Why this exists: in split-screen the capture backends grab the whole display, so without protection
+ * the OCR loop reads the translations we just rendered and feeds them back (commit 41aa9a1d).
+ * FLAG_SECURE was also per-window: a settings sheet or AlertDialog over MainActivity was never
+ * covered, and the activities that were never flagged (History, Dictionary lookup, every settings
+ * page) leaked all along.
  *
- * Replacement: every frame a capture source serves is painted black over
- * the window bounds of each of our STARTED opaque activities on that
- * display — the same family as [com.yumikata.app.overlay.OverlayHost]'s
- * clean-capture alpha blanking and the floating-icon blackout in
- * [OverlayToolkit.blackoutFloatingIcon]. Painting at the SOURCE (not at the
- * OCR sites) reproduces FLAG_SECURE's pixels for every downstream consumer
- * — pixel diffs, cleanRef baselines, colour sampling, cached screenshots,
- * History thumbnails — so an animating app pane can't trip change detection
- * any more than it could before. Consumers that want the real screen (the
- * lens, the capture-settings display thumbnails, the debug mirror dump) opt
- * out per call via `maskOwnWindows = false` on [CaptureSource.requestClean]
- * / [LiveCaptureSource.requestRaw].
+ * Painting at the SOURCE (not at the OCR sites) reproduces FLAG_SECURE's pixels for every downstream
+ * consumer — pixel diffs, cleanRef baselines, colour sampling, cached screenshots, History thumbnails
+ * — so an animating app pane can't trip change detection any more than it could before. Consumers
+ * that want the real screen (the lens, the capture-settings display thumbnails, the debug mirror
+ * dump) opt out per call via `maskOwnWindows = false` on [CaptureSource.requestClean] /
+ * [LiveCaptureSource.requestRaw].
  *
  * Membership rules:
  *  - STARTED, not RESUMED: a split-screen activity that lost focus is still

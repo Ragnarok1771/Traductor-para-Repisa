@@ -19,13 +19,10 @@ import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
 /**
- * Optional post-layout refinement: re-read the selected engine's [LayoutGroup]s with
- * the manga-ocr specialist and splice its (better) reading back onto the base lines.
- * Invoked by [OcrPipeline] AFTER [com.yumikata.app.ocr.core.LayoutAnalyzer.analyze],
- * so it runs once and every `recognise` result (translation and drag-lookup alike)
- * inherits it. Coordinates stay in engine-input space (same as
- * [LayoutGroup] and the `processed` bitmap), so the caller's existing scaleFactor
- * projection is untouched.
+ * Optional post-layout refinement: re-read the selected engine's [LayoutGroup]s with the manga-ocr
+ * specialist and splice its (better) reading back onto the base lines. Coordinates stay in
+ * engine-input space (same as [LayoutGroup] and the `processed` bitmap), so the caller's existing
+ * scaleFactor projection is untouched.
  *
  * **Block-level, both orientations.** The whole group crop is manga-ocr's native
  * input shape: multi-line blocks read substantially better than the same content fed
@@ -57,14 +54,11 @@ import kotlin.coroutines.coroutineContext
  * through [RecognizedTextNormalizer] before alignment so this opt-in path can't
  * reinject junk (e.g. a ▼ advance-cursor) after the pipeline's one cleanup stage.
  *
- * **Concurrency.** The session, its serializing lock, and its teardown are all owned
- * by [MangaOcrBridge]; this refiner never touches a raw session. It runs each frame
- * inside [MangaOcrBridge.withRecognizer], which holds the bridge lock for the whole
- * scope — so overlapping frames (a live capture vs a drag-lookup) serialize, and an
- * interactive close can't tear the session down mid-decode. The lifecycle race is
- * structural, not discipline: there is no way to obtain the session outside that
- * lock. The eligibility gate runs BEFORE the bridge is touched, so a frame with
- * nothing to refine never triggers the lazy session build (~71MB native).
+ * **Concurrency.** The session, its serializing lock, and its teardown are all owned by
+ * [MangaOcrBridge]; this refiner never touches a raw session. The lifecycle race is structural, not
+ * discipline: there is no way to obtain the session outside that lock. The eligibility gate runs
+ * BEFORE the bridge is touched, so a frame with nothing to refine never triggers the lazy session
+ * build (~71MB native).
  */
 object MangaOcrRefiner {
 
@@ -171,17 +165,6 @@ object MangaOcrRefiner {
             )
         } ?: Refined(groups, 0) // model not loadable — the bridge already logged why (once); base stands
     }
-
-    /** Test seam: drive the transform with an injected [BlockReader]. Production
-     *  [refine] goes through [MangaOcrBridge.withRecognizer], which owns the session
-     *  lock. */
-    internal suspend fun refineWith(
-        reader: BlockReader,
-        groups: List<LayoutGroup>,
-        processed: Bitmap,
-        sourceLang: String,
-        logText: Boolean = false,
-    ): Refined = runRefinement(reader, groups, processed, sourceLang, logText)
 
     /** The transform. Production runs it inside [MangaOcrBridge.withRecognizer]'s lock;
      *  the [refineWith] test seam runs it directly. Best-effort: a decode fault returns

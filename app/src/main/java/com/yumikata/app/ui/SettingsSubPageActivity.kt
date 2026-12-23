@@ -11,10 +11,8 @@ import com.yumikata.app.applyEdgeToEdge
 import com.yumikata.app.applyTheme
 
 /**
- * Base for the Settings sub-page Activities (Appearance / Capture & overlay /
- * Translation services / Hotkeys / Anki). Factors the boilerplate that the
- * existing leaf sub-screens ([DeepLSettingsActivity] / [TtsVoiceActivity] /
- * [LlmBackendSettingsActivity] / [LlmModelPickerActivity]) all repeat:
+ * Factors the boilerplate that the existing leaf sub-screens ([DeepLSettingsActivity] /
+ * [TtsVoiceActivity] / [LlmBackendSettingsActivity] / [LlmModelPickerActivity]) all repeat:
  *
  *  - accent + mode theme applied **before** `super.onCreate`, so the first
  *    inflation resolves `?attr/pt*` against the user's palette;

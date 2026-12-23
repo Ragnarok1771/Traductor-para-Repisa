@@ -30,37 +30,21 @@ import com.yumikata.app.translation.TranslationErrorKey
 import com.yumikata.app.translation.TranslationErrorPresenter
 
 /**
- * The translation-error pills on a game display: a stack at the top centre,
- * one pill per owner (a service, or the connection), each the PlayTranslate
- * mark, the message, a gear for the owner's settings page ([onSettings]:
- * the Translation services page, or PlayTranslate Cloud's own page for its
- * pill), and a × that closes it. [com.yumikata.app.translation.TranslationErrorTracker]
- * decides when an error shows and when its owner's recovery takes it down;
- * this class only draws. A newer error from an owner that already has a
- * pill replaces that pill's text ([show], [update]).
+ * [com.yumikata.app.translation.TranslationErrorTracker] decides when an error shows and when its
+ * owner's recovery takes it down; this class only draws. A newer error from an owner that already has
+ * a pill replaces that pill's text ([show], [update]).
  *
- * Each pill spans most of the display's width (all but [SCREEN_MARGIN_DP]
- * on each side) and wears the floating icon menu card's look: ptBg fill,
- * the 1dp ptDivider hairline, 8dp elevation. One window holds the whole
- * stack plus [SHADOW_ROOM_DP] of padding for the shadow to fall in, since a
- * shadow can't draw outside its window. The window has to be touchable for
- * the buttons, and a touchable window takes every touch inside its bounds, so
- * while a pill is up the game doesn't get touches in that band at the top,
- * shadow room included. It goes through [OverlayHost], so clean captures
- * blank it and its removal is churn-gated like every game-display window.
- * Raw frames (the live pinhole tier) contain it, so [screenRects] joins the
- * floating icon's rect in [com.yumikata.app.OverlayUiController.ownChromeRects],
- * which the OCR blackout, the pinhole change gate and the pinhole sampling
- * all honour.
+ * One window holds the whole stack plus [SHADOW_ROOM_DP] of padding for the shadow to fall in, since
+ * a shadow can't draw outside its window. The window has to be touchable for the buttons, and a
+ * touchable window takes every touch inside its bounds, so while a pill is up the game doesn't get
+ * touches in that band at the top, shadow room included. It goes through [OverlayHost], so clean
+ * captures blank it and its removal is churn-gated like every game-display window.
  *
- * The stack lives on one captured display at a time: a pill for another
- * display joins the stack where it is, and when the stack's display leaves
- * the capture set its pills go ([withdrawFrom]), as they do when its window
- * vanishes under it (a display unplugged). The pills keep priority over the floating icon:
- * each time the icon's window goes up again, the stack's does after it
- * ([raise]). An emptied stack's window is removed, and the next pill gets a
- * fresh one; a removed view is never re-added (the churn gate may still
- * hold it).
+ * The stack lives on one captured display at a time: a pill for another display joins the stack where
+ * it is, and when the stack's display leaves the capture set its pills go ([withdrawFrom]), as they
+ * do when its window vanishes under it (a display unplugged). An emptied stack's window is removed,
+ * and the next pill gets a fresh one; a removed view is never re-added (the churn gate may still hold
+ * it).
  *
  * Main thread only.
  */
@@ -107,11 +91,6 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
      *  ([com.yumikata.app.translation.TranslationErrorTracker.settingsOpened]). */
     var onSettings: ((owner: String, displayId: Int) -> Unit)? = null
 
-    /** The stack window's root: one child per pill, each [logo, message,
-     *  gear, ×]. For tests, which have no other way to reach the window. */
-    @VisibleForTesting
-    internal val stackRoot: LinearLayout? get() = stack?.root
-
     /**
      * Put [error]'s pill up: a new pill at the bottom of the stack, or the
      * text of its owner's pill updated. [displayContext] is a display
@@ -157,48 +136,6 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
     /** Take every pill down (capture ended, backend teardown). */
     fun removeAll() {
         if (stack != null) removeStack()
-    }
-
-    /**
-     * Put the stack back above this app's other windows on [displayId]: a
-     * window added after it sits on top, and the pills keep priority over
-     * the floating icon, whose window goes up again on every install and
-     * re-raise (2026-09-27). A fresh window takes the same pills,
-     * added before the old one is removed so no frame goes without them;
-     * the old one leaves through the churn gate like every removal. Inside a
-     * clean capture the fresh window goes up blanked and comes back with the
-     * capture's restore, as every window added then does ([OverlayHost]).
-     */
-    fun raise(displayId: Int) {
-        val old = stack?.takeIf { it.displayId == displayId } ?: return
-        stack = null
-        raisingOn = displayId
-        val fresh = try {
-            createStack(old.displayContext, displayId, fadeIn = false)
-        } finally {
-            raisingOn = null
-        }
-        if (fresh == null) {
-            stack = old
-            return
-        }
-        for ((owner, row) in old.rows) {
-            old.root.removeView(row.view)
-            fresh.root.addView(row.view)
-            fresh.rows[owner] = row
-        }
-        // The fresh window was laid out before it held the rows.
-        applyPillWidth(fresh)
-        overlayHost.removeOverlayWindow(old.root)
-    }
-
-    /** [displayId] left the capture set: the stack, if it is there, goes;
-     *  see [onWithdrawn]. */
-    fun withdrawFrom(displayId: Int) {
-        val s = stack?.takeIf { it.displayId == displayId } ?: return
-        val owners = s.rows.keys.toList()
-        removeStack()
-        onWithdrawn?.invoke(owners)
     }
 
     /**
@@ -352,11 +289,8 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
             layoutParams = LinearLayout.LayoutParams(
                 s.pillWidth, LinearLayout.LayoutParams.WRAP_CONTENT,
             )
-            // The floating icon menu card's recipe (FloatingIconMenu.menuCard):
-            // ptBg fill, the 1dp ptDivider hairline, 8dp elevation. The
-            // hairline is a 7%-alpha line, which only reads on the dark ptBg
-            // fill, not on a lighter one. The background's rounded outline is
-            // what the shadow follows.
+            // The hairline is a 7%-alpha line, which only reads on the dark ptBg fill, not on a
+            // lighter one. The background's rounded outline is what the shadow follows.
             background = GradientDrawable().apply {
                 setColor(ctx.themeColor(R.attr.ptBg))
                 setStroke(px(1).coerceAtLeast(1), ctx.themeColor(R.attr.ptDivider))
@@ -380,7 +314,7 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
         // Rows never change display: a raise moves them to a stack on the
         // same one.
         val displayId = s.displayId
-        row.addView(button(ctx, R.drawable.ic_settings, R.string.settings_cell_translation_services) {
+        row.addView(button(ctx, R.drawable.ic_settings, R.string.settings_online_services) {
             // "Try again": the controller closes the pill if the user goes
             // on to the settings (see onSettings).
             onSettings?.invoke(owner, displayId)
@@ -436,11 +370,6 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
 
     companion object {
         internal const val ROW_HEIGHT_DP = 48
-        internal const val LOGO_DP = 28
-        /** Around the logo on three sides: the taller pill keeps the logo's
-         *  size and grows this buffer, so the circle stays centred in the
-         *  pill's rounded end. */
-        private const val LOGO_INSET_DP = (ROW_HEIGHT_DP - LOGO_DP) / 2
         private const val TEXT_PAD_START_DP = 10
         private const val TEXT_PAD_END_DP = 2
         /** The gear's and the ×'s square target. */
@@ -448,7 +377,6 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
         /** Between the gear and the × (2026-09-28). */
         internal const val BUTTON_GAP_DP = 8
         private const val GLYPH_DP = 18
-        /** The floating icon menu's screen margin. */
         internal const val SCREEN_MARGIN_DP = 16
         private const val MIN_PILL_WIDTH_DP = 200
         internal const val ELEVATION_DP = 8

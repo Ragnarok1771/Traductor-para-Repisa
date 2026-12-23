@@ -55,13 +55,6 @@ class MnnTranslator private constructor(private val context: Context) {
     // while the pair and model stay unchanged.
     private var lastSystemBlock: String? = null
 
-    /**
-     * Read-only view of the currently loaded model path. Public for callers
-     * that need to gate behavior on which backend is resident (e.g., the
-     * `onTrimMemory` hook in [com.yumikata.app.PlayTranslateApplication]).
-     */
-    val currentlyLoadedModelPath: String? get() = loadedModelPath
-
     /** The two strings one generation is made of: the system block, which
      *  stays in the KV cache between calls ([prefillSystemIfChanged]), and
      *  the user turn that opens the model's reply. Both carry their model's

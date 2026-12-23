@@ -255,12 +255,10 @@ class FlowGraphStrategy(
     /** Inline overlap a row needs to be another row's flow neighbour. */
     private val corridorOverlap: Float = 0.25f,
     /**
-     * em ratio beyond which two rows cannot link at all — the ruby/furigana
-     * gate. It governs TWO sequential tests and both matter: link eligibility
-     * (a half-size annotation must not be chosen as a body line's nearest
-     * neighbour) and [corridorBlocked] (having been rejected as a neighbour it
-     * must also not FENCE that body line off from its real one). Lowering only
-     * one of them changes nothing, which is how the pair was found.
+     * It governs TWO sequential tests and both matter: link eligibility (a half-size annotation must not
+     * be chosen as a body line's nearest neighbour) and [corridorBlocked] (having been rejected as a
+     * neighbour it must also not FENCE that body line off from its real one). Lowering only one of them
+     * changes nothing, which is how the pair was found.
      *
      * SHIPPING VALUE 1.65 — the midpoint of the only window the device supports.
      * Three measured cliffs bound it:
@@ -268,9 +266,7 @@ class FlowGraphStrategy(
      *    ratio as 1.47 and links it; the DEVICE measured it at or above 1.52
      *    and refused, shredding the block. A refused link is not logged, which
      *    is why this took a partition-level diff to find.
-     *  - 1.538 — `rEHbXlAk`'s furigana `いなか`. Excluding it needs a cap below
-     *    the body pair above, so this seed is given up deliberately.
-     *  - 1.77 — `shingekinokyojin`'s furigana `なかーよ`, which must stay refused.
+     * Excluding it needs a cap below the body pair above, so this seed is given up deliberately.
      * 1.60 through 1.75 all score identically (99/126, 14 shredded), so 1.65 is
      * chosen for maximum margin from both cliffs rather than for its score.
      *
@@ -295,14 +291,10 @@ class FlowGraphStrategy(
     /** Clustering tolerance when locating the modal pitch. */
     private val modalTol: Float = 0.12f,
     /**
-     * Whether a VERTICAL chain's modal pitch counts as evidence. The rhythm
-     * mechanism assumes a chain is one column of one block; in vertical manga
-     * that assumption fails — speech balloons are packed side by side and
-     * overlap on the inline axis, so one chain routinely spans several of them
-     * and its modal pitch is the neighbouring balloon's rhythm. Measured on
-     * rEHbXlAk: a chain of six columns across two balloons plus a furigana
-     * column, modal pitch 32.75 from balloon B, cutting a legitimate 46-pitch
-     * pair inside balloon A.
+     * Whether a VERTICAL chain's modal pitch counts as evidence. The rhythm mechanism assumes a chain is
+     * one column of one block; in vertical manga that assumption fails — speech balloons are packed side
+     * by side and overlap on the inline axis, so one chain routinely spans several of them and its modal
+     * pitch is the neighbouring balloon's rhythm.
      *
      * OFF by default, which is the shipping choice: vertical pairs become
      * unconditionally "on rhythm" when the chain has one, withdrawing BOTH the
@@ -597,18 +589,13 @@ class FlowGraphStrategy(
      * two boxes themselves, so nothing a third box does can put two boxes in
      * one row.
      *
-     * Until 2026-11-20 this banded the whole partition first: boxes were
-     * sorted on the cross axis and each joined the first band it overlapped,
-     * the band's span growing to cover it, and only then were bands cut on
-     * inline gaps. A band is frame-wide, so a line from ANOTHER block that
-     * straddled two stacked lines of this one widened the band until it held
-     * both, and stacked lines whose boxes overlap along the text (leading
-     * tighter than the glyph box, which is every comic bubble) came out as one
-     * Row twice a line thick. That Row sits off the block's pitch grid, so the
-     * rhythm cut then split the block on both sides of it. On the 131-seed run
-     * the two forms differ on 7 frames and 12 rows: 8 pairs of stacked lines
-     * (`Items` + `Magic`, `HP…` + `MP…`) and 4 furigana columns that had been
-     * fused to their base column.
+     * Until 2026-11-20 this banded the whole partition first: boxes were sorted on the cross axis and
+     * each joined the first band it overlapped, the band's span growing to cover it, and only then were
+     * bands cut on inline gaps. A band is frame-wide, so a line from ANOTHER block that straddled two
+     * stacked lines of this one widened the band until it held both, and stacked lines whose boxes
+     * overlap along the text (leading tighter than the glyph box, which is every comic bubble) came out
+     * as one Row twice a line thick. That Row sits off the block's pitch grid, so the rhythm cut then
+     * split the block on both sides of it.
      *
      * The order of [part] decides nothing but exact ties: components are sets,
      * members are ordered along the text and rows along the flow.

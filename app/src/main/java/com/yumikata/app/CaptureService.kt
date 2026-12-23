@@ -151,10 +151,8 @@ class CaptureService : Service() {
     internal var gameDisplayIds: Set<Int> = emptySet()
 
     /**
-     * The last display whose floating icon (or touch sentinel) received
-     * user input. Used by [primaryGameDisplayId] to pick the "intent"
-     * display for hotkey one-shots and the in-app panel UI when more
-     * than one display is selected. Null until the user touches anything.
+     * Used by [primaryGameDisplayId] to pick the "intent" display for hotkey one-shots and the in-app
+     * panel UI when more than one display is selected. Null until the user touches anything.
      *
      * Setter refreshes [activeRegionLiveData] so the in-app region label
      * tracks whatever display the user is currently focused on.
@@ -207,16 +205,10 @@ class CaptureService : Service() {
     private var hasCaptureStateConfigured: Boolean = false
 
     /**
-     * Per-display capture-region overrides. A floating-icon menu region
-     * pick or a one-shot drag-defined region writes to this map keyed by
-     * the display the gesture targeted. [activeRegionForDisplay] consults
-     * this map first, then falls back to the persisted per-display
-     * selection (and ultimately to a full-screen region).
+     * Per-display capture-region overrides. [activeRegionForDisplay] consults this map first, then falls
+     * back to the persisted per-display selection (and ultimately to a full-screen region).
      */
     private val overrideRegions: MutableMap<Int, RegionEntry> = mutableMapOf()
-
-    /** True when [displayId] currently has an override region applied. */
-    fun isOverrideForDisplay(displayId: Int): Boolean = displayId in overrideRegions
 
     /**
      * Resolve the active region for [displayId]: override map first, then
@@ -323,16 +315,6 @@ class CaptureService : Service() {
         livePanelRecord.clear()
         panelEmissions.clear()
     }
-    /** Reset the sticky panel stream to [PanelState.Idle] so its replay can't re-show a
-     *  stale result after the activity returns (e.g. from the language picker). Idle is a
-     *  no-op for the panel collector, so this does NOT itself blank the on-screen result —
-     *  the caller clears the VM separately (and can keep the result visible until then). */
-    internal fun clearPanel() {
-        _panelState.value = PanelState.Idle
-        livePanelRecord.clear()
-        panelEmissions.clear()
-    }
-
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
@@ -413,16 +395,6 @@ class CaptureService : Service() {
     fun clearOverride(displayId: Int) {
         overrideRegions.remove(displayId)
         afterRegionChange(setOf(displayId))
-    }
-
-    /** Clear every per-display region override. Used by [configureSaved]
-     *  to reset the runtime to a clean "use the persisted selection"
-     *  state across all displays. */
-    private fun clearAllOverrides() {
-        if (overrideRegions.isEmpty()) return
-        val cleared = overrideRegions.keys.toSet()
-        overrideRegions.clear()
-        afterRegionChange(cleared)
     }
 
     /** Side effects shared by every region-changing entry point: hide
@@ -518,10 +490,6 @@ class CaptureService : Service() {
         overrideRegions.clear()
         hasCaptureStateConfigured = true
         translator.reconcileBackendPreference()
-        // The activity flips the panel to Idle on that signal: it leaves its
-        // Result state, so both delivery records clear (identical text read
-        // after this must deliver again). livePanelRecord was not cleared
-        // here before: a furigana-tier gap of the same shape.
         livePanelRecord.clear()
         panelEmissions.clear()
         // Treat saved-region reconfig as a region change for the running
@@ -640,10 +608,6 @@ class CaptureService : Service() {
      *  on the empty↔non-empty boolean transition. */
     private val _liveModeState = MutableLiveData(false)
 
-    /** Observable live mode state. Observers receive boolean transitions.
-     *  Read-only externally; the only writer is [setLiveDisplays]. */
-    val liveModeState: LiveData<Boolean> get() = _liveModeState
-
     /** True iff any per-display [LiveMode] is currently running.
      *  Ground truth derived from [liveModes]; [liveModeState] mirrors
      *  it for observers. Reading this between [setLiveDisplays]'s map
@@ -651,9 +615,6 @@ class CaptureService : Service() {
      *  happen on the main thread inside the mutator with no
      *  intervening yield points. */
     val isLive: Boolean get() = liveModes.isNotEmpty()
-
-    /** True iff auto-translate is running on [displayId]. */
-    internal fun isLiveOn(displayId: Int): Boolean = liveModes.containsKey(displayId)
 
     /**
      * Per-display live-mode instances. All entries share the same
@@ -947,12 +908,11 @@ class CaptureService : Service() {
      *  like the rest of the live-mode mutators. */
     private var liveFeedback: LiveSessionFeedback? = null
 
-    /** The pre-first-cycle gate, delegated to the session — joins the
-     *  engine warm-up so cycle 1 never pays the lazy model load mid-pass
-     *  ([LiveSessionFeedback.awaitFirstCycleClear]). Called by the modes'
-     *  [LiveCycleEngine.firstCycleGate] and FuriganaMode's gated startLoop;
-     *  runs in the CALLER's scope, so a mode stop cancels it like any
-     *  parked cycle. No session → nothing to wait for. */
+    /**
+     * The pre-first-cycle gate, delegated to the session — joins the engine warm-up so cycle 1 never pays
+     * the lazy model load mid-pass ([LiveSessionFeedback.awaitFirstCycleClear]). No session → nothing to
+     * wait for.
+     */
     internal suspend fun awaitFirstCycleClear() {
         liveFeedback?.awaitFirstCycleClear()
     }
@@ -1379,18 +1339,12 @@ class CaptureService : Service() {
             }
         }
 
-        // 4. Start newly-installed modes AFTER state observers see the populated map.
-        //    Re-entry guard: updateForegroundState (called above) can call
-        //    stopLive() if there's no visible surface, which routes through
-        //    setLiveDisplays(emptySet()) and clears liveModes. In that case our
-        //    newInstances are no longer in the map; don't start them — that
-        //    would leak an untracked, running LiveMode. Identity check is fine
-        //    because LiveMode subclasses don't override equals.
-        // 5. The region flash marks a display starting to capture. While live
-        //    mode is paused (the floating menu, a hold, the rescue alert) the
-        //    modes start without capturing, and a flash would draw over
-        //    whatever paused them: the menu's Overlays row rebuilds under the
-        //    menu, and a swap on one display can rebuild under the other's.
+        // 4. Start newly-installed modes AFTER state observers see the populated map. Re-entry
+        // guard: updateForegroundState (called above) can call stopLive() if there's no visible
+        // surface, which routes through setLiveDisplays(emptySet()) and clears liveModes. In that
+        // case our newInstances are no longer in the map; don't start them — that would leak an
+        // untracked, running LiveMode. Identity check is fine because LiveMode subclasses don't
+        // override equals. 5. The region flash marks a display starting to capture.
         val flash = !livePaused
         for ((id, mode) in newInstances) {
             if (liveModes[id] === mode) {
@@ -1498,14 +1452,10 @@ class CaptureService : Service() {
     }
 
     /**
-     * Called from MainActivity.onMultiWindowModeChanged after the multi-window
-     * companion var has been updated. The viewport-level predicate
-     * [Prefs.isSingleScreen] re-evaluates on every call, so UI routing fixes
-     * itself automatically — but the live-mode class selection is sticky,
-     * computed once at live-start time. A running Pinhole/Furigana session
-     * entering split-screen with `hideGameOverlays` enabled wants
-     * InAppOnlyMode instead; a running InAppOnlyMode exiting to fullscreen
-     * wants an overlay mode.
+     * Called from MainActivity.onMultiWindowModeChanged after the multi-window companion var has been
+     * updated. The viewport-level predicate [Prefs.isSingleScreen] re-evaluates on every call, so UI
+     * routing fixes itself automatically — but the live-mode class selection is sticky, computed once at
+     * live-start time.
      *
      * [setLiveDisplays] handles the mode-class swap automatically via its
      * flavor-mismatch detector (running flavor != [desiredFlavor] → rebuild).
@@ -1652,9 +1602,6 @@ class CaptureService : Service() {
      *  hold-release). With per-display modes, all of them refresh together
      *  since hold pause is global. */
     fun refreshLiveOverlay() {
-        // What a read returns may have changed with no pixel changing (an
-        // OCR engine pick, the furigana filter, the cloud's switch or key):
-        // the reads remembered as empty are asked again.
         liveNoTextMemos.values.forEach { it.forget() }
         if (!isLive) return
         Log.d(TAG, "REFRESH: refreshLiveOverlay called for ${liveModes.size} mode(s)")
@@ -1866,7 +1813,8 @@ class CaptureService : Service() {
         ui.showRegionIndicator(display, activeRegionForDisplay(displayId))
     }
 
-    /** Run the shared OCR pipeline on a frame captured from [displayId], and
+    /**
+     * Run the shared OCR pipeline on a frame captured from [displayId], and
      *  return its result with who read the frame
      *  ([OverlayToolkit.OcrPipelineRead]), which a no-text read still names.
      *  Every per-display parameter (active region, status bar height, icon
@@ -1882,16 +1830,8 @@ class CaptureService : Service() {
      *  in hand keep the default — the full-display assumption, the safe
      *  direction.
      *
-     *  [frameIncludesOwnOverlays]: whether [raw] can contain this app's own
-     *  overlay windows — [com.yumikata.app.capture.CapturedFrame]'s stamped
-     *  fact, forwarded by the caller. True → the floating icon's rect is
-     *  blacked out of the OCR input (the chevron OCRs as a ‹-class glyph);
-     *  false → no fill, because on an icon-free frame the fill would eat
-     *  game text under the dock spot. REQUIRED, no default: neither
-     *  direction is safe to assume, so every caller — present and future —
-     *  must state its frame's provenance (2026-07-16 adversarial-review
-     *  finding: the furigana raw path silently kept feeding icon-bearing
-     *  frames after the blackout moved into one mode).
+     * [frameIncludesOwnOverlays]: whether [raw] can contain this app's own overlay windows —
+     * [com.yumikata.app.capture.CapturedFrame]'s stamped fact, forwarded by the caller.
      *
      *  The read goes through the router ([FrameReaders.readerFor]) stating
      *  no device-only: the live tiers ([runLiveOcrRead]) and the
@@ -1899,14 +1839,8 @@ class CaptureService : Service() {
      *  read of a capture the user's engine pick keeps on the device, runs
      *  through [runFrameCycle], not here.
      *
-     *  The slow-OCR prompt's pass timing ([LiveSessionFeedback.beginOcrPass])
-     *  starts when the device engine is about to run
-     *  ([ReadRequest.beforeDeviceOcr]), whether the device reader read the
-     *  frame outright or as a cloud read's fallback: the prompt rescues a
-     *  session from a slow device engine (it offers a faster one), and the
-     *  time a cloud attempt spent on the network, which no engine switch
-     *  speeds up, never counts. The startup card's first-pass narration ends
-     *  on every reader's completed pass. */
+     * The startup card's first-pass narration ends on every reader's completed pass.
+     */
     internal suspend fun runOcrRead(
         raw: Bitmap,
         displayId: Int,
@@ -1942,13 +1876,9 @@ class CaptureService : Service() {
                 // The startup card may be inside this frame (whole-display
                 // mirrors, a11y screenshots) — never OCR our own chrome.
                 excludeRect = feedback?.ocrExclusionRect(displayId),
-                // Same principle for the floating icon and the pills (the
-                // transient one, the translation-error ones), keyed on the
-                // frame's stamped fact. The rects are where that chrome is
-                // NOW — right for frames OCR'd in-cycle; for a cached frame
-                // re-entering OCR later they are today's positions, which
-                // only drift if the user moved the icon since or a pill came
-                // or went (accepted).
+                // The rects are where that chrome is NOW — right for frames OCR'd in-cycle; for a
+                // cached frame re-entering OCR later they are today's positions, which only drift
+                // if the user moved the icon since or a pill came or went (accepted).
                 blackoutRects = prefs.exclusionZones(displayId).map { it.toRect(raw.width, raw.height) } +
                     if (frameIncludesOwnOverlays) {
                         CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
@@ -1965,29 +1895,20 @@ class CaptureService : Service() {
                 displayId,
                 cardDisplayLive = liveModes.containsKey(Display.DEFAULT_DISPLAY),
             )
-            if (translate) return read
-            // Text alone was asked for: nothing awaits what the reader
-            // handed over (the seam's rule: whoever drops them cancels them).
-            val result = read.result ?: return read
-            result.translations?.cancel()
-            return read.copy(result = result.copy(translations = null))
+            return read
         } finally {
             passToken?.let { feedback?.endOcrPass(it) }
         }
     }
 
-    /** The one read each cycle of a live tier makes (the furigana tier,
-     *  [FuriganaMode], the reconciler tier, [ReconcilerLiveMode], and the
-     *  pinhole tier, [PinholeOverlayMode]): [runOcrRead], never device-only
-     *  (a stopped pod or a refused key is a cooldown the router reads,
-     *  [PtCloudService]), same frame parameters, [translate] included (false
-     *  for the furigana tier). Each tier warms for its first read at its
-     *  start ([FrameReaders.warm]).
+    /**
+     * Each tier warms for its first read at its start ([FrameReaders.warm]).
      *
      *  A live read whose OCR input is the one the display's last read found
      *  nothing in, byte for byte, is that answer again without a read
      *  ([liveNoTextMemos]): a session left on a screen with no text and no
-     *  motion reads it once, where every cycle read it. */
+     *  motion reads it once, where every cycle read it.
+     */
     internal suspend fun runLiveOcrRead(
         raw: Bitmap,
         displayId: Int,
@@ -2000,12 +1921,10 @@ class CaptureService : Service() {
         noTextMemo = liveNoTextMemos.getOrPut(displayId) { NoTextMemo() },
     )
 
-    /** Per display, the live tiers' memory of their last read that found
-     *  nothing ([NoTextMemo]), made at a display's first live read. Forgotten
-     *  by [refreshLiveOverlay], the call every change to what a read returns
-     *  ends in (an OCR engine pick, the furigana filter, the cloud's switch
-     *  or key); dropped with its display's live mode ([stopLiveMode]). Main
-     *  thread, like the reads. */
+    /**
+     * Per display, the live tiers' memory of their last read that found nothing ([NoTextMemo]), made at a
+     * display's first live read. Main thread, like the reads.
+     */
     private val liveNoTextMemos = HashMap<Int, NoTextMemo>()
 
     /** Stops [displayId]'s live mode and drops what belongs to it: the one
@@ -2039,10 +1958,7 @@ class CaptureService : Service() {
         frameIncludesSystemUi: Boolean,
         frameIncludesOwnOverlays: Boolean,
         forceShow: Boolean = false,
-        /** Live steady-state dedup against [livePanelRecord]: the furigana
-         *  loop OFFERS every settled frame and this makes the offers
-         *  idempotent. Deliberate captures (one-shot) never dedup — the
-         *  user asked, the panel refreshes. */
+        /** Deliberate captures (one-shot) never dedup — the user asked, the panel refreshes. */
         liveDedup: Boolean = false,
         perGroup: List<GroupTranslation>? = null,
         attribution: ReaderAttribution? = null,
@@ -2083,11 +1999,6 @@ class CaptureService : Service() {
                 groupTexts         = ocrResult.groups.map { it.text },
             )
         )
-        // COMMIT ON DELIVERY: every caller of THIS function delivers what
-        // the capture display currently shows (live furigana offers,
-        // one-shot holds), so both records keep mirroring the screen — a
-        // hold that delivered other text makes a live tier's next
-        // identical emission new again.
         livePanelRecord.committed(displayId, ocrResult.fullText, livePanelStamp())
         panelEmissions.committed(displayId, ocrResult.fullText, translated, backendDisplayName)
         return groups
@@ -2113,14 +2024,6 @@ class CaptureService : Service() {
         val prefs = Prefs(this)
         return "${prefs.sourceLangId}>${prefs.targetLang}"
     }
-
-    /** Cheap pre-flight for the live furigana loop: would offering [text]
-     *  from [displayId] reach the panel as new content? Lets the mode skip
-     *  the screenshot JPEG on quiet cycles where the offer would be dropped
-     *  anyway. The authoritative checks run again inside
-     *  [translateAndSendToPanel]. */
-    internal fun livePanelWouldAccept(displayId: Int, text: String): Boolean =
-        appPanelVisible() && livePanelRecord.isNew(displayId, text, livePanelStamp())
 
     /** Emit a live tier's displayed state from [displayId] to the in-app
      *  panel — the ONE emission shape shared by the pinhole tier and the
@@ -2154,15 +2057,12 @@ class CaptureService : Service() {
         ))
     }
 
-    /** Called by a per-display LiveMode when its OCR pass finds no source-
-     *  language text on [displayId]: clears that display's overlay pair
-     *  and notifies the in-app panel. The panel emit is intentionally
-     *  global — there's a single panel and a single result/no-text state
-     *  for it. The overlay teardown is per-display so a no-text outcome
-     *  on display B doesn't take display A's still-valid overlay with it.
-     *  [attribution] names who looked, forwarded to [emitLiveNoText]: the
-     *  reconciler or pinhole tier's reading's; null (the furigana tier) is
-     *  the device engine. */
+    /**
+     * Called by a per-display LiveMode when its OCR pass finds no source- language text on [displayId]:
+     * clears that display's overlay pair and notifies the in-app panel. The panel emit is intentionally
+     * global — there's a single panel and a single result/no-text state for it. The overlay teardown is
+     * per-display so a no-text outcome on display B doesn't take display A's still-valid overlay with it.
+     */
     internal fun handleNoTextDetected(displayId: Int, attribution: ReaderAttribution? = null) {
         CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
         emitLiveNoText(displayId, attribution)
@@ -2318,21 +2218,6 @@ class CaptureService : Service() {
 
     }
 
-    fun resetConfiguration() {
-        // Translation backends are owned by TranslationBackendRegistry at
-        // app scope and are not reset here — they survive service teardown
-        // and reconfigure cycles untouched.
-        gameDisplayIds = emptySet()
-        overrideRegions.clear()
-        hasCaptureStateConfigured = false
-        // The activity flips the panel to Idle on that signal: it leaves its
-        // Result state, so both delivery records clear (identical text read
-        // after this must deliver again). livePanelRecord was not cleared
-        // here before: a furigana-tier gap of the same shape.
-        livePanelRecord.clear()
-        panelEmissions.clear()
-    }
-
     /** True iff [configureSaved] has run (display + region set). Explicitly
      *  decoupled from translator availability — translation backends are
      *  always present via [TranslationBackendRegistry], so a
@@ -2342,11 +2227,6 @@ class CaptureService : Service() {
     val isConfigured: Boolean get() = hasCaptureStateConfigured
 
     // ── Capture cycle ─────────────────────────────────────────────────────
-
-    /** Synchronous cache lookup for previously translated text under the
-     *  current pair ([GroupTranslator.cachedTranslation]). */
-    internal fun getCachedTranslation(sourceText: String): GroupTranslation? =
-        translator.cachedTranslation(sourceText)
 
     /** [GroupTranslator.translateGroupsSeparately] on this service's translator. */
     internal suspend fun translateGroupsSeparately(

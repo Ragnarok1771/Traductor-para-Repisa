@@ -34,12 +34,10 @@ object AccessibilityCaptureBackend : CaptureBackend {
     /** `takeScreenshot` never shows a prompt. */
     override val canCaptureWithoutPrompting: Boolean get() = true
 
-    /** `takeScreenshot` can target any connected, non-private display
-     *  ([isReachableDisplay]); a selection naming none resolves to
-     *  [fallbackDisplay]. Until 2026-10-14 this was true for every id, so a
-     *  saved display that no longer existed stayed the target of live start
-     *  and the one-shot fan-out, which then captured nothing, silently,
-     *  while the floating icon fell back to the default display on its own. */
+    /**
+     * `takeScreenshot` can target any connected, non-private display ([isReachableDisplay]); a selection
+     * naming none resolves to [fallbackDisplay].
+     */
     override fun canCapture(context: Context, displayId: Int): Boolean =
         context.getSystemService(DisplayManager::class.java)?.isReachableDisplay(displayId) == true
 

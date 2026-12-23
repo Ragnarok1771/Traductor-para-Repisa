@@ -149,38 +149,9 @@ class BergamotModelManager(private val context: Context) {
         )
     }
 
-    /**
-     * Reclaim the Bergamot model downloaded for a SOURCE language being removed
-     * (its source→English direction, e.g. ja→en). Frees disk and evicts the
-     * cached native model. No-op when nothing is installed for that direction.
-     */
-    suspend fun deleteForSource(source: String) = deleteDirection("${mozilla(source)}-en")
-
-    /**
-     * Reclaim the Bergamot model for a TARGET language being removed (its
-     * English→target direction, e.g. en→es).
-     */
-    suspend fun deleteForTarget(target: String) = deleteDirection("en-${mozilla(target)}")
-
     private suspend fun deleteDirection(direction: String) {
         BergamotModel(direction).delete(context)
         BergamotTranslator.getInstance(context).evictDirection(direction)
-    }
-
-    /**
-     * Direction keys with model files currently on disk under `models/`
-     * (e.g. "ja-en", "en-es"). The [CATALOG_PREFIX] filter is the safety guard
-     * that keeps the orphan sweep away from the MNN model dirs (qwen/gemma/hymt)
-     * that share `models/`; `.partial`/`.tmp` staging siblings are skipped (their
-     * stripped name contains a '.', which a real direction never does).
-     */
-    fun installedDirections(): Set<String> {
-        val entries = File(context.noBackupFilesDir, "models").listFiles() ?: return emptySet()
-        return entries
-            .filter { it.isDirectory && it.name.startsWith(CATALOG_PREFIX) }
-            .map { it.name.removePrefix(CATALOG_PREFIX) }
-            .filterNot { it.contains('.') }
-            .toSet()
     }
 
     /** Reclaim each direction in [dirs] (disk + native eviction). Absent dirs no-op. */

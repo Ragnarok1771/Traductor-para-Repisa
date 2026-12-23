@@ -41,12 +41,10 @@ data class OcrProvenance(
      *  before this field existed deserialize as null, and readers apply
      *  `?: true` (legacy saves were always full-display). */
     val frameIncludesSystemUi: Boolean? = null,
-    /** Whether the saved screenshot can contain this app's own overlay
-     *  windows — true for live raw frames (e.g. furigana's raw-delegated
-     *  first pass caches an icon-bearing frame). Such a frame is never
-     *  re-read ([canReRead]). Same nullable-for-Gson idiom as
-     *  [frameIncludesSystemUi]; readers apply `?: false` (matches pre-field
-     *  behavior). */
+    /**
+     * Such a frame is never re-read ([canReRead]). Same nullable-for-Gson idiom as
+     * [frameIncludesSystemUi]; readers apply `?: false` (matches pre-field behavior).
+     */
     val frameIncludesOwnOverlays: Boolean? = null,
     /** The display's size and rotation when the saved screenshot was asked
      *  for ([com.yumikata.app.capture.CapturedFrame.geometry]), so a re-read of
@@ -54,12 +52,6 @@ data class OcrProvenance(
      *  it. */
     val frameGeometry: com.yumikata.app.DisplayGeometry? = null,
 ) {
-    /** Whether an OCR-tool switch may re-read the saved screenshot. Not one
-     *  that can contain our own overlays: on the pinhole tier that frame
-     *  carries our translation boxes, the floating icon and any error pill,
-     *  which a re-read would take for game text, and where they sat isn't
-     *  recorded. The switch still reads the next capture. */
-    val canReRead: Boolean get() = frameIncludesOwnOverlays != true
 }
 
 /**
@@ -92,9 +84,7 @@ data class PendingTranslation(
     /** Per-OCR-group source texts, index-aligned with the skeleton overlay boxes
      *  and with the null-translation History rows recorded at capture time. */
     val groupTexts: List<String>,
-    // (Serializable so the Anki review flow can carry the pending through its
-    // activity trampoline's intent extras — same transport as the enrichment
-    // map. In-process only; nothing persists it.)
+    // In-process only; nothing persists it.)
     /** Source language pinned when the result was produced — the completion must
      *  translate under the language the OCR ran as, not current Prefs. */
     val sourceLangId: SourceLangId,
@@ -173,15 +163,13 @@ data class TranslationResult(
     /** The source/target/variant this result was translated under, so a surface can
      *  detect staleness after a language change and clear it. See [TranslationLangContext]. */
     val langContext: TranslationLangContext,
-    /** Epoch ms of the moment this result REPRESENTS — the Anki flow passes it
-     *  as the game-audio ring anchor, so the trim view opens at the sentence's
-     *  own moment. Capture pipelines pass the frame's shutter time EXPLICITLY
-     *  (construction there happens after MT, and backend latency must not
-     *  drift the anchor — adversarial-review finding); the constructor default
-     *  covers only paths that construct at the moment they represent.
-     *  Preserved by copy() (an edit/rebind is the same capture moment). 0 ⇒
-     *  unknown (a deserialized legacy value); consumers gate on `> 0`, and
-     *  [timestamp] stays the display string it always was. */
+    /**
+     * Capture pipelines pass the frame's shutter time EXPLICITLY (construction there happens after MT,
+     * and backend latency must not drift the anchor — adversarial-review finding); the constructor
+     * default covers only paths that construct at the moment they represent. Preserved by copy() (an
+     * edit/rebind is the same capture moment). 0 ⇒ unknown (a deserialized legacy value); consumers gate
+     * on `> 0`, and [timestamp] stays the display string it always was.
+     */
     val createdAtMs: Long = System.currentTimeMillis(),
     /** The source texts [translatedText] was made from, in order, where it
      *  was made from more than one: a capture's OCR groups are translated
@@ -203,13 +191,6 @@ data class TranslationResult(
      *  groups: the edited text is not what was cut from that screen. */
     val screenText: String? = null,
 ) {
-    /** The texts this result's translation is made from, one translation
-     *  each: its groups ([groupTexts]), else the whole original. */
-    val translationUnits: List<String>
-        get() = groupTexts?.takeIf { it.isNotEmpty() } ?: listOf(originalText)
-
     companion object {
-        /** What joins the units' translations into [translatedText]. */
-        const val UNIT_SEPARATOR = "\n\n"
     }
 }

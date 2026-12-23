@@ -134,8 +134,6 @@
     <string name="tr_service_status_check_failed">No se pudo comprobar el uso</string>
     <string name="tr_service_status_no_usage_today">Sin uso hoy</string>
     <string name="tr_service_status_usage_today_fmt">Hoy: <xliff:g id="tokens" example="12,345">%1$s</xliff:g> tokens</string>
-    <string name="bergamot_warmup_downloading">Descargando el modelo sin conexión… <xliff:g id="bytes_so_far" example="12 MB">%1$s</xliff:g> / <xliff:g id="bytes_total" example="50 MB">%2$s</xliff:g></string>
-    <string name="bergamot_warmup_downloading_multi">Descargando el modelo sin conexión <xliff:g id="file_index" example="1">%1$d</xliff:g> de <xliff:g id="file_count" example="2">%2$d</xliff:g>… <xliff:g id="bytes_so_far" example="12 MB">%3$s</xliff:g> / <xliff:g id="bytes_total" example="50 MB">%4$s</xliff:g></string>
     <string name="model_refused_ram">Memoria insuficiente (<xliff:g id="device_ram" example="3.8 GB">%1$s</xliff:g> en este dispositivo; necesaria: <xliff:g id="needed_ram" example="4.0 GB">%2$s</xliff:g>)</string>
     <string name="model_refused_storage">Espacio libre insuficiente (necesario: <xliff:g id="needed" example="1.2 GB">%1$s</xliff:g>; disponible: <xliff:g id="available" example="400 MB">%2$s</xliff:g>)</string>
     <string name="qwen35_2b_mnn_display_name" translatable="false">Qwen 3.5 2B</string>
@@ -153,9 +151,6 @@
     <string name="llm_hardware_unsupported_arm64">No compatible con este dispositivo (requiere una CPU arm64)</string>
     <string name="llm_hardware_unsupported_ram">No compatible con este dispositivo (requiere al menos <xliff:g id="min_ram_gb" example="4">%1$d</xliff:g> GB de RAM)</string>
     <string name="llm_status_low_memory_badge">Memoria insuficiente: traduciendo con una alternativa</string>
-    <string name="degraded_warning_cooldown">Servicio no disponible hasta <xliff:g id="retry_time" example="3:42 PM">%1$s</xliff:g>. Calidad menor</string>
-    <string name="degraded_warning_quota">Cuota agotada hasta <xliff:g id="retry_time" example="3:42 PM">%1$s</xliff:g>. Calidad menor</string>
-    <string name="degraded_warning_account">Problema con la cuenta del servicio. Calidad menor</string>
     <string name="translation_error_connection">Error de conexión</string>
     <string name="translation_error_auth"><xliff:g id="service" example="Gemini">%1$s</xliff:g>: clave de API no válida</string>
     <string name="translation_error_billing"><xliff:g id="service" example="Claude">%1$s</xliff:g>: sin créditos</string>
@@ -168,11 +163,6 @@
     <string name="translation_error_bad_response"><xliff:g id="service" example="Gemini">%1$s</xliff:g>: respuesta inesperada</string>
     <string name="translation_error_timeout"><xliff:g id="service" example="DeepSeek">%1$s</xliff:g>: no responde</string>
     <string name="translation_error_unreachable"><xliff:g id="service" example="Lingva">%1$s</xliff:g>: no se puede conectar</string>
-    <string name="translation_error_not_running"><xliff:g id="service" example="Traductor Cloud">%1$s</xliff:g>: detenido</string>
-    <string name="translation_error_trial_ended"><xliff:g id="service" example="Traductor Cloud">%1$s</xliff:g>: prueba gratuita finalizada</string>
-    <string name="translation_error_membership_inactive"><xliff:g id="service" example="Traductor Cloud">%1$s</xliff:g>: membresía inactiva</string>
-    <string name="translation_error_terms_required"><xliff:g id="service" example="Traductor Cloud">%1$s</xliff:g>: términos no aceptados</string>
-    <string name="translation_error_closed"><xliff:g id="service" example="Traductor Cloud">%1$s</xliff:g>: servicio cerrado</string>
     <string name="hold_translation_failed">No se pudo traducir</string>
     <string name="btn_save">Guardar</string>
     <string name="btn_cancel">Cancelar</string>
@@ -187,14 +177,11 @@
     <string name="dialog_hotkey_setup_typing_key">Esta tecla escribe caracteres. También se activará mientras escribes. Añade Ctrl o usa una tecla de función.</string>
     <string name="cd_close">Cerrar</string>
     <string name="cd_drag_to_reorder">Arrastra para reordenar</string>
-    <string name="lang_setup_downloading_ocr_model">Descargando el modelo de OCR… <xliff:g id="bytes_so_far" example="12 MB">%1$s</xliff:g> de <xliff:g id="bytes_total" example="47 MB">%2$s</xliff:g></string>
     <string name="settings_header_online_translations">Traducciones en línea</string>
     <string name="settings_header_ocr">Reconocimiento de texto (OCR)</string>
     <string name="ocr_label_paddle_accurate">PaddleOCR (Preciso)</string>
     <string name="ocr_label_paddle_fast">PaddleOCR (Rápido)</string>
     <string name="settings_cell_capture_overlay">Captura y superposición</string>
-    <string name="settings_cell_translation_services">Servicios de traducción</string>
-    <string name="yomitan_downloading_message"><xliff:g id="received" example="3.2 MB">%1$s</xliff:g> / <xliff:g id="total" example="11 MB">%2$s</xliff:g></string>
     <string name="backend_status_unavailable_default">No disponible</string>
     <string name="backend_cooldown_retry_at">Reintentar a las</string>
     <string name="backend_cooldown_retry_on">Reintentar el</string>

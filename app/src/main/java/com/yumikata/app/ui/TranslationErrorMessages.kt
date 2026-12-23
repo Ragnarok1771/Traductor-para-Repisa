@@ -48,18 +48,6 @@ object TranslationErrorMessages {
                     context.getString(R.string.translation_error_timeout, name)
                 BackendFailureKind.UNREACHABLE ->
                     context.getString(R.string.translation_error_unreachable, name)
-                BackendFailureKind.NOT_RUNNING ->
-                    context.getString(R.string.translation_error_not_running, name)
-                // PlayTranslate Cloud's account and closed states, in their own
-                // words: other backends' BILLING keeps "Out of credits".
-                BackendFailureKind.TRIAL_ENDED ->
-                    context.getString(R.string.translation_error_trial_ended, name)
-                BackendFailureKind.MEMBERSHIP_INACTIVE ->
-                    context.getString(R.string.translation_error_membership_inactive, name)
-                BackendFailureKind.TERMS_REQUIRED ->
-                    context.getString(R.string.translation_error_terms_required, name)
-                BackendFailureKind.CLOSED ->
-                    context.getString(R.string.translation_error_closed, name)
             }
         }
     }

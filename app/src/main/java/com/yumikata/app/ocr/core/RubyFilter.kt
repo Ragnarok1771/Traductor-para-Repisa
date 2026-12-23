@@ -5,19 +5,12 @@ import com.yumikata.app.language.TextOrientation
 import kotlin.math.abs
 
 /**
- * Furigana (ruby) demotion: drops the small kana readings printed beside kanji
- * from the region list BEFORE grouping, so they never become their own group,
- * never reach the translator, and never get an overlay.
- *
- * A user setting, on by default (`Prefs.filterFurigana`, Japanese source
- * only, gated by the caller). Off, the pipeline is byte-identical to before.
+ * Off, the pipeline is byte-identical to before.
  *
  * ## The rule, from the typesetting facts
  *
- * Furigana is a kana reading, set at half the base size, attached to the
- * kanji it reads: above a horizontal line, to the right of a vertical column,
- * with no leading between them. Each clause is one term, and the constants
- * are nominal values with slack rather than fitted numbers:
+ * Each clause is one term, and the constants are nominal values with slack rather than fitted
+ * numbers:
  *
  *  1. **Reading** ([isRubyText]): at least one syllabic kana, and at most
  *     [MAX_HAN_IN_READING] Han, outnumbered by the kana. A reading never

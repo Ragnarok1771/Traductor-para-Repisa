@@ -78,8 +78,6 @@ class PlayTranslateApplication : Application() {
                     com.yumikata.app.ocr.core.OcrBox.ANGLE_LEGACY_GATE_DEG
             }
         }
-        // Furigana filter: a user setting, mirrored into the OCR gate like the
-        // debug toggles above (ocr.core can't read Prefs itself).
         OcrManager.instance.filterFuriganaEnabled = Prefs(this).filterFurigana
         // Push the "Use MangaOCR" toggle + installed-pack state into the OCR gate
         // (same Context-free reason as above — the refiner can't resolve the pack itself).
@@ -138,19 +136,12 @@ class PlayTranslateApplication : Application() {
         // wherever a report is missing, about another model or a day old.
         ReportedThinkingRefresher.init(appScope)
         ReportedThinkingRefresher.refreshAllIfNeeded()
-        // The frame readers and their router, for every consumer of the
-        // FrameReader seam (the service, the drag lookup, the camera and
-        // import tools); after the cloud service, whose cooldown the router
-        // reads.
         com.yumikata.app.ocr.FrameReaders.init(this, appScope)
-        // A regained network (airplane mode off, wifi back) drops every
-        // "Connection failed" cooldown: those were recorded against the
-        // device being offline, not against the provider, and the user
-        // expects online services to work the moment connectivity is back.
-        // After the registry init on purpose: registration replays the
-        // current network at once, and the replay must find the backends.
-        // The fan-out reaches PlayTranslate Cloud's one cooldown, which its
-        // frame reader shares, through the cloud's registry backend.
+        // A regained network (airplane mode off, wifi back) drops every "Connection failed"
+        // cooldown: those were recorded against the device being offline, not against the
+        // provider, and the user expects online services to work the moment connectivity is back.
+        // After the registry init on purpose: registration replays the current network at once,
+        // and the replay must find the backends.
         com.yumikata.app.net.NetworkConnectivity.install(this) {
             TranslationBackendRegistry.onConnectivityRestored()
         }
@@ -228,17 +219,12 @@ class PlayTranslateApplication : Application() {
     companion object {
         private const val TAG = "PlayTranslateApp"
 
-        /** Single-slot tracker for the currently-resumed PlayTranslate
-         *  activity. Treats "PlayTranslate is on display X" as a 1-element
-         *  set, which is correct for our usage: MainActivity launches
-         *  TranslationResultActivity / WordAnkiReviewActivity / etc. with
-         *  FLAG_ACTIVITY_NEW_TASK — they replace the foreground rather
-         *  than running alongside, so at most one of our activities is in
-         *  RESUMED state at a time. Multi-resume (Android 10+ split-screen
-         *  with two of OUR activities resumed on different displays) is
-         *  not enabled by our manifest and not exercised by any code path
-         *  here. If that ever changes, switch to a Set<Activity> keyed by
-         *  identity and have foregroundDisplayId return Set<Int>. */
+        /**
+         * Single-slot tracker for the currently-resumed PlayTranslate activity. Multi-resume (Android 10+
+         * split-screen with two of OUR activities resumed on different displays) is not enabled by our
+         * manifest and not exercised by any code path here. If that ever changes, switch to a Set<Activity>
+         * keyed by identity and have foregroundDisplayId return Set<Int>.
+         */
         @Volatile
         private var resumedActivity: WeakReference<Activity>? = null
 
@@ -250,26 +236,6 @@ class PlayTranslateApplication : Application() {
             val act = resumedActivity?.get() ?: return null
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) act.display?.displayId
             else @Suppress("DEPRECATION") OwnWindows.managerOf(act).defaultDisplay.displayId
-        }
-
-        /** Simple class name of the currently-resumed PlayTranslate activity,
-         *  or null when none is. The game-audio recorder matches this against
-         *  its card-flow pause set. */
-        fun resumedActivitySimpleName(): String? =
-            resumedActivity?.get()?.javaClass?.simpleName
-
-        /** Pre-populate the resumed-activity registry from inside an
-         *  activity's own onResume, *before* anything in that resume path
-         *  triggers a reconcile that reads [foregroundDisplayId]. The
-         *  framework's [ActivityLifecycleCallbacks.onActivityResumed]
-         *  doesn't fire until after [Activity.onResume] returns, so
-         *  [MainActivity.isInForeground]'s setter (which fires
-         *  reconcileLiveModes from inside onResume) would otherwise see a
-         *  null display id and let live mode capture the app's own
-         *  display for one cycle. The Application-level callback still
-         *  runs idempotently afterwards. */
-        fun markResumed(activity: Activity) {
-            resumedActivity = WeakReference(activity)
         }
 
         /** Ops queued by [runWithForegroundActivity] when no PlayTranslate

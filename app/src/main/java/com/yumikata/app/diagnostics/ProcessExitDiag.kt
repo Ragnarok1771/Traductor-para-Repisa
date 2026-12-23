@@ -45,53 +45,6 @@ object ProcessExitDiag {
         appContext = context.applicationContext
     }
 
-    /** One line per recorded death of the app's main process, oldest
-     *  first; renderer processes are left out. Empty when the platform
-     *  holds no record at all. Blocking (one Binder call): call off the
-     *  main thread. */
-    fun recentExits(): List<String> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
-        val all = allRecords() ?: return emptyList()
-        if (all.isEmpty()) return emptyList()
-        val main = all.filter { it.processName == mainProcessName() }
-        if (main.isEmpty()) {
-            return listOf(
-                "no main-process record retained (${all.size} on record, all from other processes)"
-            )
-        }
-        return main.asReversed().map(::format)
-    }
-
-    /** The newest recorded death of the main process, or null when there
-     *  is none: below API 30, before init, or evicted by renderer records. */
-    fun lastMainExit(): ApplicationExitInfo? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        return allRecords()?.firstOrNull { it.processName == mainProcessName() }
-    }
-
-    /** The recorded death of the main process that had [pid], or null when
-     *  there is none: below API 30, before init, evicted by renderer records,
-     *  or a pid the platform has no record for. The platform keeps about 16
-     *  records per package and reuses pids only after wrapping, so within
-     *  one boot a match is that process. */
-    fun exitOfPid(pid: Int): ApplicationExitInfo? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || pid <= 0) return null
-        return allRecords()?.firstOrNull { it.pid == pid && it.processName == mainProcessName() }
-    }
-
-    /** The app runs in one process, so "this process's name" is the main
-     *  process; everything else on record is a renderer. */
-    private fun mainProcessName(): String? = Application.getProcessName()
-
-    /** Every record for the package, newest first (pid 0 = every process,
-     *  maxNum 0 = all on record); null before init. */
-    @RequiresApi(Build.VERSION_CODES.R)
-    private fun allRecords(): List<ApplicationExitInfo>? {
-        val ctx = appContext ?: return null
-        val am = ctx.getSystemService(ActivityManager::class.java) ?: return null
-        return am.getHistoricalProcessExitReasons(ctx.packageName, 0, 0)
-    }
-
     @RequiresApi(Build.VERSION_CODES.R)
     private fun format(info: ApplicationExitInfo): String = buildString {
         append(timestampFormat().format(Date(info.timestamp)))

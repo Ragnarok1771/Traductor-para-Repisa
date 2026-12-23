@@ -15,9 +15,7 @@ import java.io.FileOutputStream
  * [Prefs.debugSaveOcrSeed] is on.
  *
  * Each seed is two files written to `<externalFilesDir>/ocr_seeds/`:
- *  - `<timestamp>.png` — the bitmap that was actually fed to OCR (post-blackout
- *    of the floating icon, pre-preprocessing). This is what the test will
- *    re-OCR through different recipes.
+ * This is what the test will re-OCR through different recipes.
  *  - `<timestamp>.txt` — the ML Kit transcription, one line per
  *    [OcrManager.LineBox]. Acts as a starting draft the user edits to produce
  *    ground-truth `<basename>.txt` files in the golden-set directory.

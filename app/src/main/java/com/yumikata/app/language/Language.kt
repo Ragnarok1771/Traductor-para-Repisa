@@ -57,22 +57,6 @@ enum class SourceLangId(val code: String) {
     PL("pl"),
     ;
 
-    /** The lang ID used for pack directory/catalog lookup. Variants that share
-     *  a pack (e.g. ZH_HANT shares ZH's pack) override this. */
-    val packId: SourceLangId get() = when (this) {
-        ZH_HANT -> ZH
-        else -> this
-    }
-
-    /** The bare primary subtag this language consumes Yomitan data under
-     *  (ZH_HANT's "zh-Hant" → "zh"), case-folded with [java.util.Locale.ROOT]
-     *  since codes are ASCII. Used as the per-language Yomitan capability-cache
-     *  key and as [com.yumikata.app.yomitan.matchesSourceLanguage]'s argument,
-     *  so ZH and ZH_HANT share one "zh" cache and consume the same dictionaries
-     *  (they already share the pack via [packId]). */
-    fun yomitanConsumingLang(): String =
-        code.split('-', '_').first().lowercase(java.util.Locale.ROOT)
-
     /** The [java.util.Locale] for this language. Drives locale-sensitive
      *  string operations — most importantly Turkish case mapping, where
      *  `"IŞIK".lowercase()` yields `"işik"` under the default locale but
@@ -253,19 +237,6 @@ sealed interface OcrBackend {
 }
 
 /**
- * Kind of hint text rendered above source text (furigana for Japanese, pinyin
- * for Chinese, harakat for Arabic). Only [FURIGANA] is implemented in v2;
- * [PINYIN] and [HARAKAT] are reserved so the architecture stays forward-
- * compatible without locking in a boolean we would have to widen later.
- */
-enum class HintTextKind {
-    NONE,
-    FURIGANA,
-    PINYIN,
-    HARAKAT,
-}
-
-/**
  * The script-level facts the OCR pipeline keys on by translation code ("ja",
  * "zh"): how text runs, whether words are space-separated, which characters
  * belong to the script. Deliberately NOT the profile: a translation code
@@ -294,7 +265,6 @@ data class SourceLanguageProfile(
      *  OCR is a downloadable MNN recognizer (see
      *  [com.yumikata.app.ocr.registry.OcrModelManager.hasMlKitFloor]). */
     val mlKitFloor: OcrBackend?,
-    val hintTextKind: HintTextKind,
     override val wordsSeparatedByWhitespace: Boolean,
     override val isScriptChar: (Char) -> Boolean,
     val translationCode: String,
@@ -362,7 +332,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.CJK_JAPANESE,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitJapanese,
-            hintTextKind = HintTextKind.FURIGANA,
             wordsSeparatedByWhitespace = false,
             isScriptChar = { c ->
                 c in '\u3040'..'\u309F'     // Hiragana
@@ -378,7 +347,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.LATIN,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitLatin,
-            hintTextKind = HintTextKind.NONE,
             wordsSeparatedByWhitespace = true,
             isScriptChar = { c ->
                 c in '\u0041'..'\u005A'     // A-Z
@@ -392,7 +360,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.CJK_CHINESE,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitChinese,
-            hintTextKind = HintTextKind.PINYIN,
             wordsSeparatedByWhitespace = false,
             isScriptChar = CJK_CHAR_CHECK,
             translationCode = TranslateLanguage.CHINESE,
@@ -402,7 +369,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.CJK_CHINESE,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitChinese,
-            hintTextKind = HintTextKind.PINYIN,
             wordsSeparatedByWhitespace = false,
             isScriptChar = CJK_CHAR_CHECK,
             translationCode = TranslateLanguage.CHINESE,
@@ -413,7 +379,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.LATIN,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitLatin,
-            hintTextKind = HintTextKind.NONE,
             wordsSeparatedByWhitespace = true,
             isScriptChar = { c ->
                 c in '\u0041'..'\u005A'     // A-Z
@@ -427,7 +392,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.LATIN,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitLatin,
-            hintTextKind = HintTextKind.NONE,
             wordsSeparatedByWhitespace = true,
             isScriptChar = { c ->
                 c in 'A'..'Z'     // A-Z
@@ -453,7 +417,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.LATIN,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitLatin,
-            hintTextKind = HintTextKind.NONE,
             wordsSeparatedByWhitespace = true,
             isScriptChar = { c ->
                 c in 'A'..'Z'     // A-Z
@@ -470,7 +433,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.LATIN,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitLatin,
-            hintTextKind = HintTextKind.NONE,
             wordsSeparatedByWhitespace = true,
             isScriptChar = { c ->
                 c in 'A'..'Z'     // A-Z
@@ -486,7 +448,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.LATIN,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitLatin,
-            hintTextKind = HintTextKind.NONE,
             wordsSeparatedByWhitespace = true,
             isScriptChar = { c ->
                 c in 'A'..'Z'     // A-Z
@@ -504,7 +465,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.LATIN,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitLatin,
-            hintTextKind = HintTextKind.NONE,
             wordsSeparatedByWhitespace = true,
             isScriptChar = { c ->
                 c in 'A'..'Z'     // A-Z
@@ -524,7 +484,6 @@ object SourceLanguageProfiles {
             // Modern Korean game text is Hangul-only; no character-level
             // reading annotations needed. Hanja (rare in games) would use
             // ReadingAttribute from Nori, out of scope for V1.
-            hintTextKind = HintTextKind.NONE,
             // Korean DOES use whitespace between eojeol (unlike JA/ZH),
             // even though morpheme splitting happens sub-eojeol. This flag
             // only drives OCR line-grouping cosmetics (OcrManager:122,615),
@@ -548,7 +507,6 @@ object SourceLanguageProfiles {
             // paddle-rec-cyrillic pack, so there is no always-present floor. A
             // missing/incompatible pack means no OCR (see OcrModelManager.hasMlKitFloor).
             mlKitFloor = null,
-            hintTextKind = HintTextKind.NONE,
             // Korean DOES use whitespace; Russian likewise (drives OCR line-grouping
             // cosmetics only — LatinEngine tokenizes via ICU BreakIterator + Snowball).
             wordsSeparatedByWhitespace = true,
@@ -569,7 +527,6 @@ object SourceLanguageProfiles {
             // paddle-rec-arabic pack, so there is no always-present floor (like RU).
             mlKitFloor = null,
             // HARAKAT (vowel-diacritic hint) is deferred — needs a diacritizer.
-            hintTextKind = HintTextKind.NONE,
             // Arabic separates words with whitespace (drives OCR line-grouping
             // cosmetics + LineAssembler; LatinEngine tokenizes via ICU
             // BreakIterator + Snowball ArabicStemmer).
@@ -594,7 +551,6 @@ object SourceLanguageProfiles {
             // No ML Kit Thai recognizer — Thai's only OCR is the arm64-only
             // paddle-rec-thai pack, so there is no always-present floor (like RU/AR).
             mlKitFloor = null,
-            hintTextKind = HintTextKind.NONE,
             // Thai is written WITHOUT inter-word spaces (like CJK). false drops the
             // OCR line-join separator (LayoutAnalyzer) and skips LineAssembler;
             // ThaiEngine segments via the dictionary maximal-matcher, not whitespace.
@@ -612,7 +568,6 @@ object SourceLanguageProfiles {
             // floor (unlike RU/AR/TH). paddle-rec-devanagari stays dormant — no
             // evidence it beats ML Kit; wired later only if it demonstrably wins.
             mlKitFloor = OcrBackend.MLKitDevanagari,
-            hintTextKind = HintTextKind.NONE,
             // Hindi uses inter-word whitespace → LatinEngine tokenizes via ICU
             // BreakIterator (no segmenter). Surface + Wiktionary form_of aliases;
             // null stemmer in v1 (Lucene HindiStemmer deferred until measured).
@@ -627,7 +582,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.LATIN,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitLatin,
-            hintTextKind = HintTextKind.NONE,
             wordsSeparatedByWhitespace = true,
             // latinProfile's range covers only ó of Polish's nine diacritic
             // letters, so PL declares its own. Verified: these five Extended-A
@@ -659,7 +613,6 @@ object SourceLanguageProfiles {
             scriptFamily = ScriptFamily.LATIN,
             textDirection = TextDirection.LTR,
             mlKitFloor = OcrBackend.MLKitLatin,
-            hintTextKind = HintTextKind.NONE,
             wordsSeparatedByWhitespace = true,
             isScriptChar = { c ->
                 c in 'A'..'Z'     // A-Z

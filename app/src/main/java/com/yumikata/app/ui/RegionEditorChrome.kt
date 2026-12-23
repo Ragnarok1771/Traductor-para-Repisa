@@ -4,11 +4,8 @@ import android.view.Gravity
 import com.yumikata.app.overlay.Sides
 
 /**
- * Where the region editors put their chrome: the instruction pill and the
- * ✕/🗑/✓ bar, stacked on one edge with the pill outermost. Shared by the
- * floating-icon editor ([com.yumikata.app.RegionOverlayController.showRegionEditor])
- * and the camera / Import file crop editor
- * ([com.yumikata.app.camera.CameraRegionUi.showEditor]).
+ * Where the region editors put their chrome: the instruction pill and the ✕/🗑/✓ bar, stacked on one
+ * edge with the pill outermost.
  */
 object RegionEditorChrome {
 
@@ -51,20 +48,15 @@ object RegionEditorChrome {
         return if (underTop && !underBottom) Edge.BOTTOM else Edge.TOP
     }
 
-    /** Where the floating-icon editor's two chrome windows go. [gravity] is
-     *  their shared TOP or BOTTOM | CENTER_HORIZONTAL, [x] the gravity's
-     *  horizontal offset, [barY] and [pillY] each window's distance from that
-     *  edge. */
+    /**
+     * [gravity] is their shared TOP or BOTTOM | CENTER_HORIZONTAL, [x] the gravity's horizontal offset,
+     * [barY] and [pillY] each window's distance from that edge.
+     */
     data class Placement(val gravity: Int, val x: Int, val barY: Int, val pillY: Int)
 
     /**
-     * The floating-icon editor's chrome on a [screenW]x[screenH] display,
-     * kept clear of [covered] on each side (its windows are laid out in
-     * display pixels): the stack sits inside the covered edge,
-     * centred in the width the sides leave clear, on the edge [edgeFor]
-     * picks for [region]. The region is in fractions of the whole display
-     * (the drag view covers all of it), so the chrome's reach is measured in
-     * the same space: from the display's edge, through the covered inset.
+     * The region is in fractions of the whole display (the drag view covers all of it), so the chrome's
+     * reach is measured in the same space: from the display's edge, through the covered inset.
      */
     fun place(
         screenW: Int,

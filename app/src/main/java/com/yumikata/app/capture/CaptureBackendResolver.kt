@@ -37,12 +37,6 @@ object CaptureBackendResolver {
     val activeOverlayUi: OverlayUiController?
         get() = active().overlayUi
 
-    /** Convenience: the active backend's [LiveCaptureSource], or null when the
-     *  backend can't drive live mode / isn't ready. Live-mode drivers route
-     *  capture through this. */
-    val activeLiveCaptureSource: LiveCaptureSource?
-        get() = active().liveCaptureSource
-
     /**
      * The capture source live TRANSLATION mode should pull pixels from for
      * [displayId]: the MediaProjection mirrored stream when it can serve this

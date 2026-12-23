@@ -604,27 +604,6 @@ class OnDeviceLlmDownloader(
         return null
     }
 
-    /**
-     * Delete any partial file *and* any orphan extract directory. Use on
-     * explicit user cancel (not on transient failure). File-mode helpers
-     * only have a `.partial`; directory-mode helpers also have a `.tmp/`
-     * staging directory that a mid-extract kill may have left behind.
-     */
-    fun deletePartial() {
-        val f = modelHelper.partialFile(context)
-        if (f.exists()) {
-            val ok = f.delete()
-            Log.i(TAG, "Deleted partial file: ${f.absolutePath} ok=$ok")
-        }
-        if (modelHelper.isDirectoryMode()) {
-            val tmp = tmpDirFor(modelHelper.file(context))
-            if (tmp.exists()) {
-                val ok = tmp.deleteRecursively()
-                Log.i(TAG, "Deleted partial tmp dir: ${tmp.absolutePath} ok=$ok")
-            }
-        }
-    }
-
     // -- Pre-flight helpers --------------------------------------------------------
 
     private fun preflightRam(): RefusalReason? {
@@ -665,25 +644,6 @@ class OnDeviceLlmDownloader(
         }
         return null
     }
-
-    /**
-     * Returns true if the active default network is metered (cellular,
-     * tethered hotspot, or a Wi-Fi the user / OEM / carrier has marked
-     * metered in Android Settings).
-     *
-     * Logs the active transports and the four capabilities that tend to
-     * matter for the "why is this prompting me on Wi-Fi?" support
-     * question. The classifier is the system's — there is no in-app fix
-     * for a misclassified network — so the log line exists to let an
-     * exported log answer the diagnosis question without the user having
-     * to dig through Network usage settings. Read the line as:
-     *
-     *   transports=[WIFI] NOT_METERED=false → Wi-Fi marked metered
-     *     (Settings → Network usage, hotspot, or carrier flag).
-     *   transports=[CELLULAR] → actually on cellular.
-     *   transports=[VPN, …] → a VPN is masking the underlying transport.
-     */
-    fun isCurrentNetworkMetered(): Boolean = isMetered(context)
 
     companion object {
         private const val TAG = "OnDeviceLlmDownloader"

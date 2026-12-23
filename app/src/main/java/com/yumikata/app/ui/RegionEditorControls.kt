@@ -14,19 +14,12 @@ import com.yumikata.app.R
 import com.yumikata.app.themeColor
 
 /**
- * The region editors' chrome, built once: the instruction pill and the
- * ✕/🗑/✓ bar. Three editors show them: the floating icon's
- * ([com.yumikata.app.RegionOverlayController.showRegionEditor], where each
- * is its own overlay window) and the view-tree editors [RegionEditor] hosts
- * (the camera / Import crop and the Anki screenshot crop). Where they go is
+ * The region editors' chrome, built once: the instruction pill and the ✕/🗑/✓ bar. Where they go is
  * the host's business ([RegionEditorChrome]).
  *
- * [viewCtx] constructs the views: the floating-icon editor passes its raw
- * display context, a view-tree host its own. [themed] resolves the pt*
- * tokens and inflates the vector: a raw display context binds no theme
- * attrs (see [RegionDragView]), so the overlay passes
- * [com.yumikata.app.overlayThemedContext] of its display context; a
- * themed host passes itself twice.
+ * [themed] resolves the pt* tokens and inflates the vector: a raw display context binds no theme
+ * attrs (see [RegionDragView]), so the overlay passes [com.yumikata.app.overlayThemedContext] of its
+ * display context; a themed host passes itself twice.
  */
 internal object RegionEditorControls {
 

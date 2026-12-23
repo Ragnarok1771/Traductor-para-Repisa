@@ -276,12 +276,9 @@ class ScreenshotManager(private val a11y: PlayTranslateAccessibilityService) : L
      * [displayId]. Returns the file path. Uses JPEG for speed (~10-30 ms vs
      * PNG's 50-200 ms).
      *
-     * The cache stays bounded to one file per (display × writer): this
-     * manager writes `capture-d{displayId}.jpg` per display, and the
-     * accessibility-service `precapture.jpg` / drag-flow `drag.jpg` paths
-     * each own their own filenames. Per-display files prevent a concurrent
-     * capture on display B from clobbering display A's screenshot before
-     * the user opens its detail view or saves to Anki.
+     * The cache stays bounded to one file per (display × writer): this manager writes
+     * `capture-d{displayId}.jpg` per display, and the accessibility-service `precapture.jpg` / drag-flow
+     * `drag.jpg` paths each own their own filenames.
      *
      * Callers MUST use the returned path; there's no global "last clean
      * path" accessor anymore — it would inherently lose the per-display

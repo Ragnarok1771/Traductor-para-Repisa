@@ -39,8 +39,7 @@ object HistoryImageStore {
         /** A JPEG our capture pipeline already wrote (screen paths). */
         data class FromPath(val path: String) : Source
 
-        /** A live bitmap the caller owns and keeps unrecycled (camera's
-         *  frozen keyframe). Never recycled here. */
+        /** Never recycled here. */
         data class FromBitmap(val bitmap: Bitmap) : Source
     }
 

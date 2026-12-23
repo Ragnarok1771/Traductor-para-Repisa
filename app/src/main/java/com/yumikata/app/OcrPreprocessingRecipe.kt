@@ -53,27 +53,6 @@ sealed interface OcrPreprocessingRecipe {
     }
 
     /**
-     * Scale + grayscale + linear contrast (`out = in * factor + translate` with
-     * hard clamp to 0..255) + optional invert. Was the production recipe at
-     * `factor=2.0` until sigmoid k=7 measured better on the golden set;
-     * retained for benchmarking and as a fallback.
-     */
-    data class LinearContrast(
-        val factor: Float,
-        val invert: InvertMode = InvertMode.AUTO
-    ) : OcrPreprocessingRecipe {
-        override fun apply(bitmap: Bitmap, isDarkBackground: Boolean): Bitmap {
-            val (scale, w, h) = upscaleParams(bitmap)
-            val matrix = ColorMatrix().apply {
-                setSaturation(0f)
-                postConcat(buildLinearContrastMatrix(factor))
-                if (shouldInvert(invert, isDarkBackground)) postConcat(INVERT_MATRIX)
-            }
-            return renderWithMatrix(bitmap, scale, w, h, matrix)
-        }
-    }
-
-    /**
      * Scale + grayscale + sigmoid contrast (logistic curve, no hard clamp at
      * 0/255) + optional invert. Higher [k] → more aggressive midtone separation
      * (k≈10 is nearly binary but with smooth transition through 0.5).
@@ -108,13 +87,6 @@ internal const val OCR_TARGET_MIN_DIM = 1200
 
 /** Total output size cap. Prevents OOM on narrow crops. */
 private const val OCR_MAX_DIM = 3000
-
-private val INVERT_MATRIX = ColorMatrix(floatArrayOf(
-    -1f, 0f, 0f, 0f, 255f,
-    0f, -1f, 0f, 0f, 255f,
-    0f, 0f, -1f, 0f, 255f,
-    0f, 0f, 0f, 1f, 0f
-))
 
 internal fun shouldInvert(mode: InvertMode, isDarkBackground: Boolean): Boolean =
     when (mode) {
@@ -152,16 +124,6 @@ internal fun renderWithMatrix(
     if (scale != 1f) canvas.scale(scale, scale)
     canvas.drawBitmap(bitmap, 0f, 0f, paint)
     return out
-}
-
-internal fun buildLinearContrastMatrix(factor: Float): ColorMatrix {
-    val translate = (1f - factor) / 2f * 255f
-    return ColorMatrix(floatArrayOf(
-        factor, 0f, 0f, 0f, translate,
-        0f, factor, 0f, 0f, translate,
-        0f, 0f, factor, 0f, translate,
-        0f, 0f, 0f, 1f, 0f
-    ))
 }
 
 /** Builds a 256-entry LUT for a normalized sigmoid contrast curve with steepness [k].

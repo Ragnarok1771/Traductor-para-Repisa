@@ -82,87 +82,7 @@ class PaddleOcrSession private constructor(
 
     // ── Config 2/3: full PaddleOCR pipeline ──────────────────────────────────
 
-    fun detectAndRecognize(bitmap: Bitmap): Result {
-        val dp = detPreprocess(bitmap)
-        val detStart = System.nanoTime()
-        val detOut = det.run(dp.data, intArrayOf(1, 3, dp.resizedH, dp.resizedW))
-        val detMs = (System.nanoTime() - detStart) / 1_000_000
-
-        val (probH, probW) = probMapHW(detOut.shape, dp.resizedH, dp.resizedW)
-        val boxes = DbNet.boxesFromProbMap(
-            prob = detOut.data, h = probH, w = probW,
-            scaleX = dp.resizedW.toFloat() / bitmap.width,
-            scaleY = dp.resizedH.toFloat() / bitmap.height,
-            origW = bitmap.width, origH = bitmap.height,
-        )
-
-        val srcMat = Mat().also { Utils.bitmapToMat(bitmap, it) }  // RGBA
-        val recStart = System.nanoTime()
-        val regions = ArrayList<Region>(boxes.size)
-        try {
-            for ((idx, b) in boxes.withIndex()) {
-                val crop = DbNet.warpCrop(srcMat, b.points, Cfg.REC_HEIGHT) ?: continue
-                try {
-                    val r = recognizeMat(crop)
-                    if (r.text.isNotBlank()) regions += Region(b.aabb, r.text, r.confidence)
-                    // Debug crop-dump: write the EXACT pre-recognition crop the
-                    // model saw, tagged with what it read + the region's aspect
-                    // (V = warpCrop rotated it as vertical, H = horizontal). Lets
-                    // us eyeball whether our rotate/resample mangled small kana
-                    // (our bug, fixable) vs the crop is legible but the model
-                    // blanked it (recognition limit). No-op unless dumpDir set.
-                    dumpDir?.let { dir -> dumpCrop(dir, crop, idx, r.text, b.aabb) }
-                } finally {
-                    crop.release()
-                }
-            }
-        } finally {
-            srcMat.release()
-        }
-        val recMs = (System.nanoTime() - recStart) / 1_000_000
-
-        val ordered = orderForReading(regions)
-        return Result(ordered, ordered.joinToString(" ") { it.text }, detMs, recMs)
-    }
-
     // ── Config 4/5: recognizer only, over caller (ML Kit) boxes ──────────────
-
-    /** Recognize each rect by cropping the bitmap and running only the
-     *  recognizer. Returns one CropResult per input box, index-aligned, so the
-     *  caller can pair PP text back onto the ML Kit line it came from. */
-    fun recognizeCrops(bitmap: Bitmap, boxes: List<Rect>): List<CropResult> {
-        val srcMat = Mat().also { Utils.bitmapToMat(bitmap, it) }
-        val out = ArrayList<CropResult>(boxes.size)
-        try {
-            for (rect in boxes) {
-                val clamped = Rect(
-                    rect.left.coerceIn(0, bitmap.width - 1),
-                    rect.top.coerceIn(0, bitmap.height - 1),
-                    rect.right.coerceIn(1, bitmap.width),
-                    rect.bottom.coerceIn(1, bitmap.height),
-                )
-                if (clamped.width() < 2 || clamped.height() < 2) {
-                    out += CropResult("", 0f); continue
-                }
-                val sub = srcMat.submat(clamped.top, clamped.bottom, clamped.left, clamped.right)
-                val resized = Mat()
-                try {
-                    val w = max(1, (Cfg.REC_HEIGHT * clamped.width().toDouble() / clamped.height()).roundToInt())
-                    // Direction-aware interpolation (see DbNet.warpCrop): INTER_AREA
-                    // when shrinking preserves fine dakuten/handakuten detail that
-                    // default INTER_LINEAR aliases away; INTER_CUBIC when enlarging.
-                    val interp = if (clamped.height() > Cfg.REC_HEIGHT) Imgproc.INTER_AREA else Imgproc.INTER_CUBIC
-                    Imgproc.resize(sub, resized, Size(w.toDouble(), Cfg.REC_HEIGHT.toDouble()), 0.0, 0.0, interp)
-                    out += recognizeMat(resized)
-                } finally {
-                    sub.release(); resized.release()
-                }
-            }
-        } finally {
-            srcMat.release()
-        }
-        return out
-    }
 
     // ── Detect / recognize halves (composable for DetectThenRecognize) ───────
 
@@ -328,32 +248,6 @@ class PaddleOcrSession private constructor(
 
     // ── Reading order ────────────────────────────────────────────────────────
 
-    /** Order regions into reading order. Horizontal (default): top-to-bottom,
-     *  then left-to-right within a row band. Vertical/tategaki: columns read
-     *  right-to-left (rightmost column first), top-to-bottom within a column —
-     *  so we band by column X (rightmost first) then sort by top.
-     *
-     *  A capture is treated as vertical when most regions are tall-and-narrow
-     *  (same box test the crop rotation uses), which is the tategaki case. */
-    private fun orderForReading(regions: List<Region>): List<Region> {
-        if (regions.isEmpty()) return regions
-        val verticalCount = regions.count { it.box.height() > it.box.width() * 1.5 }
-        val verticalDominant = verticalCount * 2 > regions.size
-
-        if (verticalDominant) {
-            // Band by column using average region width; rightmost band first.
-            val avgW = regions.map { it.box.width() }.average().toFloat().coerceAtLeast(1f)
-            return regions.sortedWith(
-                // Negate the column band so larger X (rightmost) sorts first;
-                // within a column, top-to-bottom.
-                compareBy({ -((it.box.left + it.box.right) / 2 / (avgW * 0.7f)).toInt() }, { it.box.top })
-            )
-        }
-
-        val avgH = regions.map { it.box.height() }.average().toFloat().coerceAtLeast(1f)
-        return regions.sortedWith(compareBy({ (it.box.top / (avgH * 0.7f)).toInt() }, { it.box.left }))
-    }
-
     override fun close() {
         det.close(); rec.close()
     }
@@ -433,8 +327,6 @@ class PaddleOcrSession private constructor(
                 }
                 if (best != 0 && best != prev) {
                     val label = labels[best]
-                    // charOffset BEFORE append = UTF-16 start index (high surrogate for
-                    // a non-BMP glyph) — matches the line.text indexing furigana/drag use.
                     chars += DecodedChar(text = label, charOffset = sb.length, firingFraction = (ti + 0.5f) / t)
                     sb.append(label)
                     probSum += bestV; probCount++
@@ -444,11 +336,6 @@ class PaddleOcrSession private constructor(
             val conf = if (probCount > 0) probSum / probCount else 0f
             return CropResult(sb.toString(), conf, chars)
         }
-
-        /** Debug crop-dump target. When non-null, every pre-recognition crop is
-         *  written here as a PNG (see [dumpCrop]). Null in production → no-op.
-         *  Set by PaddleOcrBridge from the debug toggle. */
-        @Volatile var dumpDir: File? = null
 
         @Volatile private var cvLoaded = false
         private fun ensureOpenCv() {

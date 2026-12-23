@@ -17,16 +17,12 @@ import java.util.concurrent.TimeUnit
  * request. Only DeepSeek, OpenRouter and Claude publish one
  * ([ThinkingCatalog.forPreset]).
  *
- * One rule decides whether to ask ([needsReport]): the instance is on, its
- * provider publishes a catalog, and its report is missing, about another
- * model, or a day old. It runs at launch for every instance
- * ([refreshAllIfNeeded]) and after every [OnlineServiceMutations] recipe that
- * changes an instance ([refreshIfNeeded]), so a model picked, a service
- * turned on or a page saved each ask when the answer can be missing, and a
- * new path that changes an instance asks by going through those recipes.
- * Never while translating; the launch check is the Yomitan auto-updater's
- * cadence (at launch, debounced, never polled). A failed ask keeps the
- * report the instance had.
+ * One rule decides whether to ask ([needsReport]): the instance is on, its provider publishes a
+ * catalog, and its report is missing, about another model, or a day old. It runs at launch for every
+ * instance ([refreshAllIfNeeded]) and after every [OnlineServiceMutations] recipe that changes an
+ * instance ([refreshIfNeeded]), so a model picked, a service turned on or a page saved each ask when
+ * the answer can be missing, and a new path that changes an instance asks by going through those
+ * recipes. A failed ask keeps the report the instance had.
  */
 object ReportedThinkingRefresher {
 

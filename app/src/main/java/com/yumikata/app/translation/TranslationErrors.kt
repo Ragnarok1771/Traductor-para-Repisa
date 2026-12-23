@@ -82,13 +82,10 @@ interface TranslationErrorPresenter {
  *    re-arms it. A different kind from the same service is a different
  *    error and shows. A pill still up says its owner's newest failure, even
  *    one already seen this outage.
- *  - **Per capture session.** When capture ends (Turn Off, MediaProjection
- *    not turned on, the capture backend switching or torn down), everything
- *    here is forgotten, as at an app restart ([reset]): an error still in
- *    effect shows once in the next session. Without this, a service that
- *    never works again (out of credits, a bad key) would stay silent for the
- *    rest of the process. Hide for Now is not an end: capture carries on
- *    without the floating icons, and so do the pills.
+ * - **Per capture session.** When capture ends (Turn Off, MediaProjection not turned on, the capture
+ * backend switching or torn down), everything here is forgotten, as at an app restart ([reset]): an
+ * error still in effect shows once in the next session. Without this, a service that never works
+ * again (out of credits, a bad key) would stay silent for the rest of the process.
  *  - **Hidden on recovery.** A pill comes down the moment its owner works
  *    again: the service's own success, or for the connection's, any server
  *    answering at all, even with an error (a 429 proves the network works).
@@ -146,13 +143,12 @@ class TranslationErrorTracker(
      *  date a [forget], a [reset] or a [settingsOpened]. */
     private val now: () -> Long,
     private val internet: () -> InternetState,
-    /** Whether a service still exists and is switched on, read as its
-     *  report arrives. A request that went out just after the user deleted
-     *  or switched off its service, from a pass that had already picked its
-     *  services, reports afterwards; that service won't be asked again, so
-     *  no success of it could ever take the pill down. PlayTranslate Cloud
-     *  is active while a key is stored, whatever its switches say
-     *  ([TranslationErrors.install]). */
+    /**
+     * Whether a service still exists and is switched on, read as its report arrives. A request that went
+     * out just after the user deleted or switched off its service, from a pass that had already picked
+     * its services, reports afterwards; that service won't be asked again, so no success of it could ever
+     * take the pill down.
+     */
     private val isActive: (BackendId) -> Boolean = { true },
 ) {
     var presenter: TranslationErrorPresenter? = null
@@ -286,24 +282,6 @@ class TranslationErrorTracker(
         if (count > 0) Log.i(TAG, "pills withdrawn with their display: $count error(s) may show again")
     }
 
-    /** The user tapped the gear on [ownerId]'s pill, which took the pill
-     *  down and opened the Translation services page (2026-09-28):
-     *  its errors no longer count as shown, so its next failure shows
-     *  again, even the same one. Only a failure sent from now on can put
-     *  the pill back up; one already out when the user tapped (the last
-     *  pass of the auto-translate the gear stopped, say) is not the next
-     *  try. Everything else known about the owner is still true, so it
-     *  stays: when it last worked and failed, which orders its later
-     *  reports and, for the connection, decides whose a transport failure
-     *  is ([attribute]). */
-    fun settingsOpened(ownerId: String) {
-        val o = owner(ownerId)
-        Log.i(TAG, "settings opened from $ownerId's pill: its next failure shows")
-        o.shown.clear()
-        o.recoveredAt = null
-        o.settingsOpenedAt = now()
-    }
-
     /** [error], sent at [sentAt], is its owner's newest news: put its pill
      *  up, or reword the one that is up. */
     private fun surface(error: TranslationError, sentAt: Long) {
@@ -400,20 +378,7 @@ object TranslationErrors {
             // The registry stamps sentAtMs on this clock.
             now = SystemClock::elapsedRealtime,
             internet = { NetworkConnectivity.internetState(app) },
-            // Read on the main thread, where OnlineServiceMutations deletes
-            // and toggles. Every online backend is built from a store
-            // instance; PlayTranslate Cloud, which reports without being one,
-            // is active while a usable key is stored, read through the
-            // service's own settings: its frame route and its translate route
-            // report under the one id, and outside debug builds both switches
-            // read off, so nothing of it reports. The key, not the switches
-            // (2026-10-29): a user's switch-off still drops the reports of
-            // requests sent before it, since every gesture on the service
-            // forgets it first (PtCloudService.resetForUserGesture calls
-            // forget), while the service's own switch-off at an ended
-            // entitlement forgets nothing, and the attempt that found the
-            // ending, whose report can arrive after that switch-off, is the
-            // one pill the user gets.
+            // Read on the main thread, where OnlineServiceMutations deletes and toggles.
             isActive = {
                 OnlineServiceStore.byId(it)?.enabled == true ||
                     false
@@ -439,8 +404,7 @@ object TranslationErrors {
         tracker?.forget(serviceId)
     }
 
-    /** Capture ended (the floating icons went away, or the capture backend
-     *  switched): see [TranslationErrorTracker.reset]. Main thread. */
+    /** Main thread. */
     fun onCaptureSessionEnded() {
         tracker?.reset()
     }
@@ -449,12 +413,6 @@ object TranslationErrors {
      *  [TranslationErrorTracker.withdrawn]. Main thread. */
     fun onPillsWithdrawn(owners: List<String>) {
         tracker?.withdrawn(owners)
-    }
-
-    /** The user tapped the gear on [owner]'s pill: see
-     *  [TranslationErrorTracker.settingsOpened]. Main thread. */
-    fun onPillSettingsOpened(owner: String) {
-        tracker?.settingsOpened(owner)
     }
 
     /** Test hook: undo [install]. */

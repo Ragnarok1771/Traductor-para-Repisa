@@ -174,15 +174,6 @@ object PinholeCalibration {
      *  1–2 nearest actual holes. */
     const val GLYPH_PROBE_RADIUS_PX = 4
 
-    /** (Telemetry reference only — the anchor rule is DISARMED as of
-     *  2026-07-08.) Distinct anchors with changed samples that WOULD mark a
-     *  box suspect regardless of area percentage. Anchors are placed
-     *  geometrically, not on detected ink, so on translucent boxes they can
-     *  sit over background animation; the per-outcome glyphAnchors= count
-     *  is being collected to size the idea before it is ever allowed to
-     *  drive removals. */
-    const val GLYPH_PROBE_MIN_ANCHORS = 2
-
     /** Inset from the rendered rect (which includes ~14px of box padding)
      *  before laying anchor rows, biasing anchors toward actual ink. */
     const val GLYPH_ANCHOR_INSET_PX = 8

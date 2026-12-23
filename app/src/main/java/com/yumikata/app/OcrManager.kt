@@ -44,15 +44,11 @@ class OcrManager private constructor() {
      *  already-exercised code. */
     @Volatile var debugAngleGateDeg: Float? = null
 
-    /** Drop furigana regions before grouping
-     *  ([com.yumikata.app.ocr.core.RubyFilter]); mirrors [Prefs.filterFurigana].
-     *  Pushed from [PlayTranslateApplication] on start and from the Capture
-     *  and overlay screen's toggle; read per recognise() call, so a toggle
-     *  takes effect on the next OCR pass. Applied only to Japanese sources at
-     *  the call sites — the filter's script test is kana-based.
-     *  PlayTranslate Cloud's reader also sends it with each frame
-     *  ([com.yumikata.app.cloud.PtCloudFrameReader]), and the server applies
-     *  its copy of the rule under the same Japanese-only gate. */
+    /**
+     * Pushed from [PlayTranslateApplication] on start and from the Capture and overlay screen's toggle;
+     * read per recognise() call, so a toggle takes effect on the next OCR pass. Applied only to Japanese
+     * sources at the call sites — the filter's script test is kana-based.
+     */
     @Volatile var filterFuriganaEnabled: Boolean = true
 
     /** Mirrors [debugLogGroupingEnabled]'s wiring (boot + settings toggle).
@@ -150,8 +146,6 @@ class OcrManager private constructor() {
         val groupBoxes: List<DebugBox>,
         /** Scale factor applied during OCR; divide box coords by this to get original coords. */
         val scaleFactor: Float,
-        /** Regions the furigana filter demoted before grouping (magenta in
-         *  the overlay). Empty unless [filterFuriganaEnabled]. */
         val rubyBoxes: List<DebugBox> = emptyList(),
     )
 
@@ -220,10 +214,10 @@ class OcrManager private constructor() {
          *  [angleDeg] == 0. Ride with the angle — not re-derivable downstream. */
         val orientedWidth: Float = 0f,
         val orientedHeight: Float = 0f,
-        /** Rect the overlay chip is DRAWN at (original-bitmap coords). Equal to
-         *  [bounds] unless the furigana filter folded a demoted reading into
-         *  this group ([com.yumikata.app.ocr.core.RubyFilter.extendBases]).
-         *  Never used to match groups between live cycles — [bounds] is. */
+        /**
+         * Rect the overlay chip is DRAWN at (original-bitmap coords). Never used to match groups between live
+         * cycles — [bounds] is.
+         */
         val drawBounds: Rect = bounds,
     )
 
@@ -250,11 +244,10 @@ class OcrManager private constructor() {
         /** Text the context filter left untranslated; no box may cover it. */
         val keptBounds: List<Rect> = emptyList(),
     ) {
-        /** Every group's lines as [OcrLine]s, in reading order: the one
-         *  projection drag-to-lookup hit-tests against, for a device result
-         *  and a cloud result alike. A line's [OcrLine.groupIndex] is its
-         *  group's position in [groups] (not [LineBox.groupIndex]) and its
-         *  [OcrLine.groupText] that group's text. */
+        /**
+         * A line's [OcrLine.groupIndex] is its group's position in [groups] (not [LineBox.groupIndex]) and
+         * its [OcrLine.groupText] that group's text.
+         */
         fun lines(): List<OcrLine> = groups.flatMapIndexed { gi, group ->
             group.lines.map { line ->
                 OcrLine(
@@ -283,8 +276,6 @@ class OcrManager private constructor() {
         screenshotWidth: Int = 0,
         recipe: OcrPreprocessingRecipe = selectOcrRecipe(SourceLanguageProfiles[source].translationCode),
         regionPreFilter: com.yumikata.app.ocr.core.RegionPreFilter? = null,
-        /** Whose OCR selection to run: the global one, or a tool's own (the
-         *  camera's, the import tool's), inheriting global until set. */
         /** Document layout bias: grouping may borrow the page's dominant line
          *  rhythm as bootstrap evidence in the ambiguous gap band (airy
          *  document leading otherwise starves there — see
@@ -306,9 +297,6 @@ class OcrManager private constructor() {
             documentLayoutBias = documentLayoutBias,
             angleNoiseGateDeg = debugAngleGateDeg
                 ?: com.yumikata.app.ocr.core.OcrBox.ANGLE_NOISE_GATE_DEG,
-            // A drag lookup reads through here too: over furigana pixels it
-            // then resolves to nothing (or the base line if inside its box)
-            // rather than to the kana reading.
             filterRuby = filterFuriganaEnabled && source == SourceLangId.JA,
         ) ?: return null
 
@@ -319,11 +307,6 @@ class OcrManager private constructor() {
         if (result.fullText.isBlank()) return null
 
         android.util.Log.d("DetectionLog", "OCR raw: ${result.groups.size} groups")
-        // Recognized TEXT is user content — game screens, and now arbitrary
-        // camera frames (documents, mail). Release logs must carry only
-        // counts/backend/timing: logcat rides along in exported diagnostics,
-        // and the DEBUG gate here is what makes the camera path's own
-        // DEBUG-gated content logging actually hold.
         if (BuildConfig.DEBUG) {
             for ((i, g) in result.groups.withIndex()) {
                 android.util.Log.d("DetectionLog", "  group[$i]: \"${g.text.take(50)}\"")
@@ -413,12 +396,9 @@ class OcrManager private constructor() {
     }
 
     /**
-     * Debug overlay boxes, projected from the grouped result. Boxes are in
-     * engine-input (pre-scale) coordinates with [OcrDebugBoxes.scaleFactor] set,
-     * matching the prior contract (consumers divide). The block tier is empty —
-     * the vendor-neutral model carries line/element/group levels only. The
-     * ruby tier is what the furigana filter removed before grouping, so the
-     * overlay shows the deletion rather than hiding it.
+     * Debug overlay boxes, projected from the grouped result. Boxes are in engine-input (pre-scale)
+     * coordinates with [OcrDebugBoxes.scaleFactor] set, matching the prior contract (consumers divide).
+     * The block tier is empty — the vendor-neutral model carries line/element/group levels only.
      */
     private fun buildDebugBoxes(
         groups: List<LayoutGroup>,
@@ -496,10 +476,7 @@ class OcrManager private constructor() {
         /** Pre-built combined text of the entire group this line belongs to. */
         val groupText: String = text,
         /**
-         * Per-character bounding boxes, aligned 1:1 with [text]. Empty if the
-         * engine didn't emit symbols. When populated, drag-lookup uses these for
-         * precise (non-monospaced) hit testing; empty triggers the legacy
-         * charWidth fallback.
+         * Per-character bounding boxes, aligned 1:1 with [text]. Empty if the engine didn't emit symbols.
          */
         val symbols: List<SymbolBox> = emptyList(),
         /** Text orientation detected from ML Kit angle / bounding box geometry. */

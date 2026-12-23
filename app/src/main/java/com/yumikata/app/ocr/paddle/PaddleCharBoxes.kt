@@ -7,11 +7,6 @@ import com.yumikata.app.ocr.core.DeskewGeometry
 import com.yumikata.app.ocr.core.OcrBox
 
 /**
- * Turn a recognized region's CTC firing fractions ([PaddleOcrSession.DecodedChar])
- * into per-character [CharBox]es, so PaddleOCR feeds the precise furigana/drag tier
- * (`line.symbols`) instead of the proportional fallback — the same payoff
- * [com.yumikata.app.ocr.meiki.MeikiRecognizer] gets from a dedicated char model.
- *
  * **Geometry:** upright regions distribute the fractions across the AABB —
  * bit-identical to the pre-angle tier. A rotated region walks them along its
  * BASELINE (`u ∈ [−ow/2, +ow/2]` rotated about the AABB center) and emits

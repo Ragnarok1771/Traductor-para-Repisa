@@ -85,13 +85,6 @@ object TranslationDiag {
         prefs.edit { putString(KEY_RING, trimmed.joinToString("\n")) }
     }
 
-    /** The recorded failures, oldest first. Empty before init or when
-     *  nothing has failed. */
-    fun recentFailures(): List<String> {
-        val prefs = sp ?: return emptyList()
-        return readRing(prefs)
-    }
-
     /**
      * One short token describing the active network: transport plus the
      * VALIDATED capability — the bit that separates "wifi associating

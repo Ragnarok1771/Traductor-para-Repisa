@@ -15,12 +15,6 @@ import kotlinx.coroutines.withContext
  * deletable per row, cleared explicitly; survives sessions (unlike the
  * [ContextRing]).
  *
- * Storage follows the house pattern ([com.yumikata.app.yomitan.YomitanDataStore.openDb]):
- * `openOrCreateDatabase` under [Context.noBackupFilesDir] (app-managed
- * data stays out of Google Backup — LanguagePackStore convention),
- * `PRAGMA user_version` schema stamp. Unlike Yomitan's derived data this
- * is PRIMARY data, so a version bump must MIGRATE, never drop.
- *
  * Threading: every operation is a suspend fun confined to one
  * single-thread dispatcher — ordered writes, consistent reads, no locks.
  * Callers may invoke from any dispatcher.
@@ -60,9 +54,6 @@ object TranslationHistoryStore {
     /** Provenance values — stored as TEXT, stable once shipped. */
     const val PROVENANCE_AUTO = "auto"
     const val PROVENANCE_ONE_SHOT = "one_shot"
-    const val PROVENANCE_LOOKUP = "lookup"
-    const val PROVENANCE_CAMERA = "camera"
-
     /** Session ids minted per capture episode carry this prefix so the
      *  History UI can card-group them; legacy one_shot rows (which share
      *  construction-era session ids across unrelated captures) lack it and
@@ -206,13 +197,12 @@ object TranslationHistoryStore {
         }
     }
 
-    /** Supersession (typewriter growth / punctuation completion): the
-     *  fuller read overwrites the prior row in place. Deliberately does NOT
-     *  touch at_ms — every Replace shape is a fuller read of the SAME
-     *  sentence, so the row keeps its first-appearance stamp instead of
-     *  sliding forward with each growth read. The Anki flow anchors the
-     *  game-audio trim seed on at_ms, and first-appearance is the closest
-     *  stamp to the voice line. */
+    /**
+     * Supersession (typewriter growth / punctuation completion): the fuller read overwrites the prior row
+     * in place. Deliberately does NOT touch at_ms — every Replace shape is a fuller read of the SAME
+     * sentence, so the row keeps its first-appearance stamp instead of sliding forward with each growth
+     * read.
+     */
     suspend fun update(
         ctx: Context,
         rowId: Long,
@@ -385,39 +375,6 @@ object TranslationHistoryStore {
         // caller that might forget.
         HistoryImageStore.clearAll(ctx)
         _revision.value++
-    }
-
-    /** Session ids the user collapsed in the History UI. Read-side prunes
-     *  ids whose rows are gone (delete/FIFO/clear) so the set stays
-     *  bounded by live sessions. No revision bump on either side: this is
-     *  presentation state, not content. */
-    suspend fun collapsedSessions(ctx: Context): Set<String> = withContext(dispatcher) {
-        val db = openDb(ctx)
-        db.execSQL(
-            "DELETE FROM collapsed_sessions WHERE session_id NOT IN " +
-                "(SELECT DISTINCT session_id FROM entries)"
-        )
-        val out = HashSet<String>()
-        db.rawQuery("SELECT session_id FROM collapsed_sessions", null).use { c ->
-            while (c.moveToNext()) out.add(c.getString(0))
-        }
-        out
-    }
-
-    suspend fun setSessionCollapsed(
-        ctx: Context,
-        sessionId: String,
-        collapsed: Boolean,
-    ): Unit = withContext(dispatcher) {
-        val db = openDb(ctx)
-        if (collapsed) {
-            db.execSQL(
-                "INSERT OR IGNORE INTO collapsed_sessions (session_id) VALUES (?)",
-                arrayOf(sessionId),
-            )
-        } else {
-            db.delete("collapsed_sessions", "session_id = ?", arrayOf(sessionId))
-        }
     }
 
     suspend fun count(ctx: Context): Long = withContext(dispatcher) {

@@ -32,15 +32,13 @@ import kotlinx.coroutines.withContext
  */
 object OcrPipeline {
 
-    /** Grouped paragraphs in the engine's input-coordinate space, plus the
-     *  factor to divide box coordinates by to reach original-bitmap space and the
-     *  [backend] that actually ran (null = the no-OCR empty engine), so the caller
-     *  can attribute the result to a specific OCR tool. [mangaOcrUsed] is true when
-     *  the manga-ocr refiner decoded at least one block of this result — the caller
-     *  extends the attribution to "… + MangaOCR". [rubyDemoted] is what the
-     *  furigana filter removed before grouping (empty unless [run]'s
-     *  `filterRuby` was on) — carried for the debug-box overlay only; nothing
-     *  downstream of the debug tier reads it. */
+    /**
+     * Grouped paragraphs in the engine's input-coordinate space, plus the factor to divide box
+     * coordinates by to reach original-bitmap space and the [backend] that actually ran (null = the
+     * no-OCR empty engine), so the caller can attribute the result to a specific OCR tool. [mangaOcrUsed]
+     * is true when the manga-ocr refiner decoded at least one block of this result — the caller extends
+     * the attribution to "… + MangaOCR".
+     */
     data class Output(
         val groups: List<LayoutGroup>,
         val scaleFactor: Float,
@@ -118,9 +116,10 @@ object OcrPipeline {
         regionPreFilter: com.yumikata.app.ocr.core.RegionPreFilter? = null,
         documentLayoutBias: Boolean = false,
         angleNoiseGateDeg: Float = com.yumikata.app.ocr.core.OcrBox.ANGLE_NOISE_GATE_DEG,
-        /** Drop furigana regions ([RubyFilter]) between normalization and
-         *  layout. Debug-flag only; the caller also gates it on a Japanese
-         *  source, since the filter's script test is kana-based. */
+        /**
+         * Debug-flag only; the caller also gates it on a Japanese source, since the filter's script test is
+         * kana-based.
+         */
         filterRuby: Boolean = false,
     ): Output? =
         // The whole pass runs OFF the main thread (withRecognition dispatches
@@ -135,12 +134,9 @@ object OcrPipeline {
             darkBackgroundProvider, regionPreFilter, angleNoiseGateDeg,
         ) { rec ->
             if (rec.regions.isEmpty()) return@withRecognition null
-            // Furigana demotion sits here, AFTER text normalization (the
-            // script test reads cleaned text) and BEFORE layout (a demoted
-            // reading must never seed a group). Every demotion is logged
-            // under its own tag so the census that set the constants stays
-            // re-checkable on device; DEBUG-gated because the text is user
-            // content, the same gate as the OcrConf trace.
+            // Every demotion is logged under its own tag so the census that set the constants
+            // stays re-checkable on device; DEBUG-gated because the text is user content, the same
+            // gate as the OcrConf trace.
             val ruby = if (filterRuby) RubyFilter.apply(rec.regions) else null
             if (ruby != null && BuildConfig.DEBUG) {
                 for (d in ruby.demoted) {

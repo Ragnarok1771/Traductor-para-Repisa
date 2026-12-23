@@ -86,16 +86,11 @@ object MlKitTextMapper {
         return out
     }
 
-    /** ML Kit populates line confidence only when the GMS-delivered
-     *  recognizer is new enough (Play services 22.30+, mid-2022); the
-     *  DOCUMENTED unavailable sentinel is 0, and platform version is not
-     *  the axis (an Android 10 device with current GMS computes real
-     *  confidences — the old SDK>=31 gate needlessly disabled the camera's
-     *  quality gate exactly on the low-end devices with the blurriest
-     *  frames). Map exactly-0 to the pipeline's own unknown sentinel: an
-     *  ancient-GMS device degrades to gate-skipped instead of every line
-     *  reading as confidence-0 and being dropped, and a genuine 0.0 read
-     *  is practically nonexistent (garbage reads land ~0.1-0.4). */
+    /**
+     * Map exactly-0 to the pipeline's own unknown sentinel: an ancient-GMS device degrades to
+     * gate-skipped instead of every line reading as confidence-0 and being dropped, and a genuine 0.0
+     * read is practically nonexistent (garbage reads land ~0.1-0.4).
+     */
     private fun lineConfidence(line: Text.Line): Float =
         line.confidence.takeIf { it > 0f } ?: -1f
 
@@ -106,12 +101,8 @@ object MlKitTextMapper {
     )
 
     /**
-     * Walk a line's elements: insert word spaces for whitespace-separated scripts and
-     * collect per-element boxes (drives `segments`) + per-character symbols (drives
-     * drag-lookup + furigana). Text cleaning is no longer done here — the assembled
-     * line is cleaned by the shared
-     * [com.yumikata.app.ocr.core.RecognizedTextNormalizer]. Coordinates are kept in
-     * input-bitmap space.
+     * Text cleaning is no longer done here — the assembled line is cleaned by the shared
+     * [com.yumikata.app.ocr.core.RecognizedTextNormalizer]. Coordinates are kept in input-bitmap space.
      */
     private fun walkLine(line: Text.Line, addWordSpaces: Boolean): Walked {
         val lineBuilder = StringBuilder()

@@ -21,16 +21,6 @@ enum class ChineseScriptVariant(val code: String) {
     TRADITIONAL_HK("zh-Hant-HK"),
     ;
 
-    /**
-     * Localized picker / settings label, e.g. "Chinese (Simplified)",
-     * "Chinese (Traditional, Taiwan)": the locale's whole name (script and
-     * region), where `getDisplayLanguage` would flatten all four to bare
-     * "Chinese". Composed by [localeDisplayName], exactly as
-     * [SourceLangId.displayName] is for the two Chinese sources.
-     */
-    fun displayLabel(locale: Locale = Locale.getDefault()): String =
-        localeDisplayName(code, locale)
-
     companion object {
         /** The single backend / pack / cache code every variant collapses to.
          *  ML Kit, Bergamot, the `target-zh` gloss pack, the translation cache,
@@ -67,33 +57,6 @@ enum class ChineseScriptVariant(val code: String) {
             }
         }
 
-        /** Human label for a target language: the script-qualified Chinese
-         *  [variant] label (e.g. "Chinese (Traditional, Taiwan)") when [targetLang]
-         *  is Chinese, else the plain language name. [variant] is ignored for
-         *  non-Chinese targets. Used by Settings / onboarding / menu rows
-         *  where bare `getDisplayLanguage` would flatten all four to "Chinese". */
-        fun targetDisplayName(
-            targetLang: String,
-            variant: ChineseScriptVariant,
-            locale: Locale = Locale.getDefault(),
-        ): String =
-            if (isChineseTarget(targetLang)) variant.displayLabel(locale)
-            else targetLanguageName(targetLang, locale)
-
-        /** A target language's name alone, with no script or region: "Chinese"
-         *  whichever variant is chosen. The target's twin of
-         *  [SourceLangId.languageName], for the same narrow places. */
-        fun targetLanguageName(targetLang: String, locale: Locale = Locale.getDefault()): String =
-            Locale.forLanguageTag(targetLang).getDisplayLanguage(locale)
-                .replaceFirstChar { it.uppercase(locale) }
     }
 }
 
-/** A target language pick: the backend code plus, for Chinese, the script. The
- *  two are persisted together ([com.yumikata.app.Prefs.setTarget]) and computed
- *  together (`WelcomeDefaults.computeDefaultTarget`), so no writer can set one
- *  without the other. */
-data class TargetSelection(
-    val code: String,
-    val chineseVariant: ChineseScriptVariant = ChineseScriptVariant.SIMPLIFIED,
-)

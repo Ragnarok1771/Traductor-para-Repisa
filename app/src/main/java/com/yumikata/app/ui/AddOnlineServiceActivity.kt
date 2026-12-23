@@ -223,16 +223,12 @@ class AddOnlineServiceActivity : AppCompatActivity() {
                     .map { CatalogEntry.Preset(it) } +
                 listOf(ServiceType.DEEPL, ServiceType.LINGVA).map { CatalogEntry.Service(it) }
 
-        /** The [CATALOG] rows a list holding [instances] can still take, in
-         *  catalog order. Every row but Lingva's adds a service with
-         *  something of its own to set (a key, a model, an endpoint), so a
-         *  second instance can differ from the first. A Lingva instance has
-         *  nothing to set: a second one would be the first over again, so
-         *  once [instances] hold a Lingva, on or off, its row drops out, as
-         *  a Recommended dictionary leaves its list once installed
-         *  ([com.yumikata.app.yomitan.RecommendedYomitanDictionaries.offered]).
-         *  The picker draws these rows and checks a Lingva tap against them;
-         *  the services page's Add row names them. */
+        /**
+         * The [CATALOG] rows a list holding [instances] can still take, in catalog order. Every row but
+         * Lingva's adds a service with something of its own to set (a key, a model, an endpoint), so a second
+         * instance can differ from the first. The picker draws these rows and checks a Lingva tap against
+         * them; the services page's Add row names them.
+         */
         fun offered(instances: List<OnlineServiceInstance>): List<CatalogEntry> {
             val holdsLingva = instances.any { it.type == ServiceType.LINGVA }
             return CATALOG.filterNot { holdsLingva && it.type == ServiceType.LINGVA }

@@ -63,18 +63,11 @@ import kotlin.math.min
  * contract and enforced by [checkStrokeContract] in debug builds, rather
  * than assumed from call-site inspection.
  *
- * The clip is load-bearing containment, not cosmetics: the overlay container
- * sets `clipChildren = false`, and when a translation is taller than its box
- * even at the autosize floor, StaticLayout draws every overflow line —
- * TextView's clip is the only thing truncating them. Unclipped stroke ink
- * outside the child rect would be unmasked from OCR and outside pinhole
- * tracking (phantom re-reads, add/remove churn). Two of its details matter:
- * the bottom keeps the full view height when the layout exactly fills the
- * inner box — that is the ordinary case for every WRAP_CONTENT child (the
- * furigana path), where measurement makes `layout.height == vspace` and a
- * padding-edge clip would shave descender strokes — and the shadow-layer
- * expansion must be mirrored because the furigana path's transparent
- * `setShadowLayer` exists solely to widen this clip by the stroke width.
+ * The clip is load-bearing containment, not cosmetics: the overlay container sets `clipChildren =
+ * false`, and when a translation is taller than its box even at the autosize floor, StaticLayout
+ * draws every overflow line — TextView's clip is the only thing truncating them. Unclipped stroke ink
+ * outside the child rect would be unmasked from OCR and outside pinhole tracking (phantom re-reads,
+ * add/remove churn).
  *
  * Extends platform [TextView], deliberately not AppCompatTextView: these
  * views are constructed from service/overlay contexts that carry no

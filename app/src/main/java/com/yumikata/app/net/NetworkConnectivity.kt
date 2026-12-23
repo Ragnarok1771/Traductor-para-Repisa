@@ -22,11 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
  *    "Connection failed" was punished for the device being offline, and
  *    the user coming back from airplane mode expects online services to
  *    work at once, not after the cooldown a dead network had climbed to;
- *  - [state], the default network's [InternetState] as that same callback
- *    last heard it, with a count of its restores, for a reader that follows
- *    connectivity both ways while it shows something (the floating menu's
- *    PlayTranslate Cloud header).
- *
  * What counts as a gain, and why both:
  *  - `onAvailable` — a default network appeared (airplane mode off, wifi
  *    associated, a wifi→cellular switch). Fired on its own because some

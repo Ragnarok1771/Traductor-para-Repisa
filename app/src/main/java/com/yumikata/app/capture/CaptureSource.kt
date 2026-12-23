@@ -28,14 +28,12 @@ class CapturedFrame(
      *  to keep the clock/battery glyphs out of OCR, would instead eat game
      *  content on such frames. Stamped by the source at serve time. */
     val includesSystemUi: Boolean,
-    /** Whether the frame can contain THIS app's own overlay windows (the
-     *  floating icon above all — its chevron OCRs as a ‹-class glyph).
-     *  False for clean captures (windows blanked pre-grab) and for CLEAN
-     *  task mirrors (our windows never composite in); true for raw grabs of
-     *  contaminated sources. OCR consumers black the icon rect out of the
-     *  OCR input when true — keyed on THIS stamp, never on the backend or
-     *  stream kind, because the bitmap outlives both (screenshot cache →
-     *  re-OCR). Stamped by the source at serve time. */
+    /**
+     * False for clean captures (windows blanked pre-grab) and for CLEAN task mirrors (our windows never
+     * composite in); true for raw grabs of contaminated sources. OCR consumers black the icon rect out of
+     * the OCR input when true — keyed on THIS stamp, never on the backend or stream kind, because the
+     * bitmap outlives both (screenshot cache → re-OCR). Stamped by the source at serve time.
+     */
     val includesOwnOverlays: Boolean,
     /** Uptime when the source served the frame — the anchor time-based
      *  consumers (e.g. [com.yumikata.app.TypewriterGate]'s caps) should use
@@ -53,17 +51,6 @@ class CapturedFrame(
      *  nothing recorded it. */
     val geometry: DisplayGeometry? = null,
 ) {
-    /** Same facts, different pixels — for pipeline stages that OCR a mutated
-     *  COPY of the frame (overlay-region fills, clean-ref patches). The
-     *  derived frame owns [newBitmap]; the parent's bitmap is untouched. */
-    fun derive(newBitmap: Bitmap) =
-        CapturedFrame(newBitmap, includesSystemUi, includesOwnOverlays, capturedAtMs, geometry)
-
-    /** The same frame, its pixels and facts, taken in [geometry]. The
-     *  returned frame owns the bitmap from here; this one is dropped. */
-    fun withGeometry(geometry: DisplayGeometry?) =
-        CapturedFrame(bitmap, includesSystemUi, includesOwnOverlays, capturedAtMs, geometry)
-
     fun recycle() {
         if (!bitmap.isRecycled) bitmap.recycle()
     }
@@ -91,16 +78,14 @@ interface CaptureSource {
      *  a frame's capture and its use (stream-kind resets/demotions). */
     val framesIncludeSystemUi: Boolean get() = true
 
-    /** Capture a clean frame of [displayId] with the app's own overlays
+    /**
+     * Capture a clean frame of [displayId] with the app's own overlays
      *  hidden. The caller owns the returned frame and must recycle it.
      *  Returns null if the capture could not be taken.
      *
-     *  [maskOwnWindows] (default true): paint our own started activity
-     *  windows on [displayId] black before serving ([OwnWindowMask]), so a
-     *  split-screen pane of our UI never reaches OCR. Pass false ONLY when
-     *  the consumer wants the real screen, our UI included: the drag-lookup
-     *  lens (looking up words inside our own app is the feature), the
-     *  capture-settings display thumbnails, the debug mirror dump. */
+     * [maskOwnWindows] (default true): paint our own started activity windows on [displayId] black before
+     * serving ([OwnWindowMask]), so a split-screen pane of our UI never reaches OCR.
+     */
     suspend fun requestClean(displayId: Int, maskOwnWindows: Boolean = true): CapturedFrame?
 
     /** Persist [bitmap] to the screenshot cache, keyed per display. Returns

@@ -16,12 +16,8 @@ import kotlin.coroutines.resume
 /**
  * SurfaceFlinger's own report that a window of ours has stopped showing.
  *
- * A clean capture hides our windows and then has to know the hide reached
- * the compositor before it shoots. Counting our own frames does not say so:
- * a frame callback runs before the traversal that sends the change, a
- * window-alpha update travels one-way through the window manager, and
- * SurfaceFlinger latches on its own schedule (the floating menu in the first
- * "Capture Screen" shot, 2026-11-28: gone with ten frames, there with two).
+ * A clean capture hides our windows and then has to know the hide reached the compositor before it
+ * shoots.
  *
  * The report: [hide] makes the window's root draw nothing
  * ([View.setTransitionAlpha], which multiplies with the root's own alpha

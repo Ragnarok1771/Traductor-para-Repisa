@@ -16,9 +16,6 @@ import kotlinx.serialization.json.Json
  *    into that default; [explicitNulls] = false omits null fields on write,
  *    matching Gson's default so persisted files stay clean and round-trip
  *    with the ones Gson previously wrote.
- *  - [pretty] — [lenient] plus indentation, for the human-readable on-disk
- *    files (Yomitan `registry.json`, pack `manifest.json`) that Gson wrote
- *    with `setPrettyPrinting()`.
  */
 object PtJson {
     val lenient: Json = Json {
@@ -28,7 +25,4 @@ object PtJson {
         explicitNulls = false
     }
 
-    val pretty: Json = Json(lenient) {
-        prettyPrint = true
-    }
 }

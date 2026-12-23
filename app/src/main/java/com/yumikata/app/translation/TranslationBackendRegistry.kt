@@ -79,12 +79,7 @@ object TranslationBackendRegistry {
      */
     @Volatile var onlineAttemptListener: ((List<OnlineAttempt>) -> Unit)? = null
 
-    /** Hands [attempts] to [onlineAttemptListener]. Every waterfall pass
-     *  reports through here, the cloud backend's calls among them, and so
-     *  does PlayTranslate Cloud's frame reader
-     *  ([com.yumikata.app.cloud.PtCloudService.report]), whose frames never
-     *  pass through the waterfall but whose failures show on the same pill,
-     *  judged by the same tracker. */
+    /** Hands [attempts] to [onlineAttemptListener]. */
     fun reportOnlineAttempts(attempts: List<OnlineAttempt>) {
         if (attempts.isEmpty()) return
         onlineAttemptListener?.invoke(attempts.toList())
@@ -320,12 +315,6 @@ object TranslationBackendRegistry {
             if (!chosen) reportOnlineAttempts(attempts)
         }
     }
-
-    /** The backends that could translate the pair if asked now, whatever
-     *  their switches and cooldowns say ([TranslationBackend.isSetUpFor]),
-     *  in the waterfall's order: what the user picks one service from. */
-    fun setUpFor(source: String, target: String): List<TranslationBackend> =
-        orderedBackends().filter { it.isSetUpFor(source, target) }
 
     /**
      * Translate [texts] with the one service [id], which the user picked
@@ -769,13 +758,10 @@ object TranslationBackendRegistry {
      * Logs under the forensics tag only when a cooldown was actually
      * cleared, so a healthy network flap stays quiet.
      *
-     * The shared translation cache's routing identity is not reconciled
-     * here, for the same thread reason: it reconciles at the next waterfall
-     * call ([com.yumikata.app.translation.GroupTranslator]), the rule a
-     * cooldown's natural expiry relies on too, so a frame the cache answers
-     * in full can show the entries made while offline until some text
-     * misses. A user gesture and the cloud page's health check reconcile at
-     * once ([com.yumikata.app.cloud.PtCloudService]).
+     * The shared translation cache's routing identity is not reconciled here, for the same thread reason:
+     * it reconciles at the next waterfall call ([com.yumikata.app.translation.GroupTranslator]), the rule
+     * a cooldown's natural expiry relies on too, so a frame the cache answers in full can show the
+     * entries made while offline until some text misses.
      */
     fun onConnectivityRestored() {
         val cleared = backends.filter { (it as? Cooldownable)?.onConnectivityRestored() == true }
@@ -798,31 +784,6 @@ object TranslationBackendRegistry {
      */
     fun resetCooldown(id: BackendId) {
         (byId(id) as? Cooldownable)?.resetCooldown()
-    }
-
-    /**
-     * Backends currently sidelined by a cooldown, one line each — for
-     * the log-export header, which stays EMPTY when nothing is wrong
-     * (the export is shared by every support flow; translation gets
-     * header space only when it has evidence to show). Content-free by
-     * construction: display names and durations only — never API keys
-     * or base URLs (a custom base URL can itself embed a token). See
-     * [com.yumikata.app.diagnostics.TranslationDiag].
-     */
-    fun activeCooldowns(): List<String> {
-        val now = System.currentTimeMillis()
-        return orderedBackends().mapNotNull { backend ->
-            val cooldownable = backend as? Cooldownable ?: return@mapNotNull null
-            val cool = cooldownable.unavailableUntil() ?: return@mapNotNull null
-            if (cool <= now) return@mapNotNull null
-            buildString {
-                append(backend.displayName)
-                append(": cooldown ").append((cool - now) / 1000).append("s remaining")
-                cooldownable.unavailableDescription()?.let {
-                    append(" (").append(it).append(')')
-                }
-            }
-        }
     }
 
     fun close() {

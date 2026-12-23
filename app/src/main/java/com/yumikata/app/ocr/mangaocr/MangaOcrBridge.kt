@@ -11,11 +11,9 @@ import java.io.File
  * teardown. [modelDir] is pushed by [MangaOcrProvisioning]; missing model files →
  * the session never builds → callers fall back to the base engine (never crashes).
  *
- * **The session reference never escapes the lock.** Use is ONLY via [withRecognizer],
- * which holds [lock] for the whole scope, so a close can't interleave between acquiring
- * the session and decoding on it — the lifecycle race is structurally impossible rather
- * than coordinated by caller discipline. [MangaOcrSession] is non-thread-safe, so the
- * same lock also serializes overlapping frames (a live capture vs a drag-lookup).
+ * **The session reference never escapes the lock.** Use is ONLY via [withRecognizer], which holds
+ * [lock] for the whole scope, so a close can't interleave between acquiring the session and decoding
+ * on it — the lifecycle race is structurally impossible rather than coordinated by caller discipline.
  *
  * Model files: `encoder.mnn`, `decoder.mnn`, `vocab.txt` under [modelDir].
  */

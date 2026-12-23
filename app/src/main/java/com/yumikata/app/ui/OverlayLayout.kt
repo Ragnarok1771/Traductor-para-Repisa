@@ -77,7 +77,6 @@ data class ResolvedBox(
  */
 internal object OverlayLayout {
 
-    /** Padding (dp) added around a non-furigana box for visual breathing room. */
     private const val BOX_PADDING_DP = 6f
 
     /** A [RenderMode.GROW_HORIZONTAL] box that can't reach this fraction of its legible target
@@ -100,18 +99,10 @@ internal object OverlayLayout {
     )
 
     /**
-     * Resolve every box's final on-screen rect + [RenderMode]: map OCR bounds → screen, pad
-     * non-furigana boxes, resolve overlaps in two passes keyed by the box's source
-     * **orientation** (not its render footprint) — horizontal-source boxes are stacked rows →
-     * vertical-overlap shrink; vertical-source boxes are side-by-side columns → horizontal-
-     * overlap shrink — then pick each box's render mode from its **post-shrink** rect, grow
-     * GROW boxes into the freed width, and (only when [minText] is given) grow any box whose
-     * text can't reach the minimum size into free space. Resolving by orientation is
-     * essential: a wide vertical
-     * column rendered HORIZONTAL_IN_PLACE is still a column and must de-overlap with its sibling
-     * columns, not get siloed away from them. Choosing the mode *after* the shrink matters too:
-     * a column carved below its min width must reclassify (e.g. to GROW), not render too-narrow
-     * horizontal text.
+     * Resolving by orientation is essential: a wide vertical column rendered HORIZONTAL_IN_PLACE is still
+     * a column and must de-overlap with its sibling columns, not get siloed away from them. Choosing the
+     * mode *after* the shrink matters too: a column carved below its min width must reclassify (e.g. to
+     * GROW), not render too-narrow horizontal text.
      *
      * @param targetIsVerticalScript the target is written vertically (CJK) — its vertical
      *   boxes always stack (tategaki) and keep the shrink geometry. Required (one production
@@ -143,9 +134,6 @@ internal object OverlayLayout {
         val dW = displayW.toFloat()
         val dH = displayH.toFloat()
 
-        // Map the DRAWN rects to screen coordinates; pad non-furigana boxes.
-        // drawBounds, not bounds: a base line whose furigana was filtered
-        // draws over the reading's pixels too (TextBox.drawBounds).
         val finalRects = boxes.map { box ->
             val r = mapRect(box.drawBounds, cropLeft, cropTop, scaleX, scaleY)
             RectF(
@@ -188,22 +176,15 @@ internal object OverlayLayout {
         }
         for (i in boxes.indices) chips[i]?.let { finalRects[i].set(chipAabb(it)) }
 
-        // Pass 1 — horizontal-source boxes: resolve overlaps without ever
-        // carving inside a box's unpadded source rect. Three geometries:
-        //  - Stacked rows (sources y-disjoint): split at the y-midline, which
-        //    lands in the inter-row padding band; the source clamp is a no-op
-        //    safety there (long-standing behaviour, unchanged).
-        //  - Side-by-side (sources x-disjoint, y-overlapping): the overlap is
-        //    purely the two padding bands — split at the x-midline of the
-        //    source gap so both boxes keep full coverage and stay disjoint.
-        //  - Sources overlapping on both axes (upstream OCR jitter/dup): no
-        //    clean split exists; clamp the y-split to the source edges and
-        //    accept the residual rendered overlap (z-order resolves it) —
-        //    covering source text outranks disjoint rendering.
-        // Slanted boxes sit out both carve passes (mirroring the furigana
-        // exclusion): a carve moves the registered AABB but the drawn chip —
-        // oriented dims rotated about the bounds center — would not follow,
-        // so the carve would be both wrong (uncovered source) and invisible.
+        // Pass 1 — horizontal-source boxes: resolve overlaps without ever carving inside a box's
+        // unpadded source rect. Three geometries: - Stacked rows (sources y-disjoint): split at
+        // the y-midline, which lands in the inter-row padding band; the source clamp is a no-op
+        // safety there (long-standing behaviour, unchanged). - Side-by-side (sources x-disjoint,
+        // y-overlapping): the overlap is purely the two padding bands — split at the x-midline of
+        // the source gap so both boxes keep full coverage and stay disjoint. - Sources overlapping
+        // on both axes (upstream OCR jitter/dup): no clean split exists; clamp the y-split to the
+        // source edges and accept the residual rendered overlap (z-order resolves it) — covering
+        // source text outranks disjoint rendering.
         val hBoxIndices = boxes.indices.filter {
             boxes[it].angleDeg == 0f &&
                 boxes[it].orientation != TextOrientation.VERTICAL
@@ -422,8 +403,7 @@ internal object OverlayLayout {
         }
     }
 
-    /** Render mode for a single padded box rect. Horizontal/furigana boxes and CJK targets
-     *  keep today's behaviour; non-CJK vertical boxes route by width and translation. */
+    /** Render mode for a single padded box rect. */
     private fun renderModeFor(
         box: TextBox,
         rect: RectF,
@@ -475,13 +455,10 @@ internal object OverlayLayout {
     }
 
     /**
-     * Grow each [RenderMode.GROW_HORIZONTAL] box's width toward `min(minWidthPx, ½·displayW)`,
-     * extending outward into the free space on either side and clamping at the nearest
-     * non-furigana neighbour that vertically overlaps it. Pass 2 has already de-overlapped the
-     * sibling columns, so the clamps keep backgrounds **disjoint**; growth only expands, so each
-     * box keeps covering its source. Mutates [rects] in place; processed right-to-left so
-     * contention is deterministic (an earlier box's grown rect is a fixed obstacle for later
-     * ones).
+     * Pass 2 has already de-overlapped the sibling columns, so the clamps keep backgrounds **disjoint**;
+     * growth only expands, so each box keeps covering its source. Mutates [rects] in place; processed
+     * right-to-left so contention is deterministic (an earlier box's grown rect is a fixed obstacle for
+     * later ones).
      *
      * A box too wedged to reach [ROTATE_FALLBACK_MIN_WIDTH_FRAC] of its target width is flipped to
      * [RenderMode.ROTATE] in [modes] and left at its narrow footprint instead of being grown.
@@ -501,7 +478,6 @@ internal object OverlayLayout {
             val extra = targetW - r.width()
             if (extra <= 0f) continue
 
-            // Nearest blocking edges among other non-furigana boxes that vertically overlap r.
             var leftLimit = 0f
             var rightLimit = displayW
             for (j in boxes.indices) {
@@ -573,10 +549,7 @@ internal object OverlayLayout {
                     bb.bounds, bb.angleDeg, bb.orientedWidth, bb.orientedHeight,
                 ) > tolerance
             ) return false
-            // The MATCHED rect, which is the one that jitters per re-OCR. A
-            // change in the DRAWN extension beyond it (a furigana band joining
-            // or leaving the chip) is not jitter and is caught separately by
-            // TranslationOverlayView.setBoxes, which rebuilds on it.
+            // The MATCHED rect, which is the one that jitters per re-OCR.
             val ra = ba.bounds; val rb = bb.bounds
             if (Math.abs(ra.left - rb.left) > tolerance ||
                 Math.abs(ra.top - rb.top) > tolerance ||

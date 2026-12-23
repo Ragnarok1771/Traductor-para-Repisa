@@ -29,10 +29,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Owns every overlay window the app paints on a game display — the registry,
- * add/remove, and the clean-capture blanking that hides those windows from
- * screenshots.
- *
  * Extracted from PlayTranslateAccessibilityService so the same machinery backs
  * either capture backend. [windowType] is the only thing that differs: it is
  * `TYPE_ACCESSIBILITY_OVERLAY` when the accessibility service hosts the
@@ -47,10 +43,7 @@ class OverlayHost(
     val windowType: Int,
 ) {
 
-    /** Registered overlay window. The stored handle keeps the wm + params so
-     *  blanking can flip [WindowManager.LayoutParams.alpha] and call
-     *  [WindowManager.updateViewLayout] without each call site managing its
-     *  own state. Compared by identity. */
+    /** Registered overlay window. Compared by identity. */
     class OverlayHandle(
         val view: View,
         val wm: WindowManager,
@@ -249,9 +242,8 @@ class OverlayHost(
     }
 
     /**
-     * Add a window via [WindowManager.addView] AND register it for
-     * clean-capture blanking. The window's type is forced to [windowType], so
-     * the caller's params need not pick a backend. Returns true on success.
+     * The window's type is forced to [windowType], so the caller's params need not pick a backend.
+     * Returns true on success.
      *
      * Honors whatever [WindowManager.LayoutParams.alpha] is on [params] —
      * never forces alpha=1. Historically load-bearing for the icon
@@ -678,44 +670,31 @@ class OverlayHost(
         }
     }
 
-    /** A display-scoped Context derived from THIS host's context — the only
-     *  context that can add windows of this host's [windowType]
-     *  (TYPE_ACCESSIBILITY_OVERLAY is tied to the accessibility service's
-     *  context). For probe-class windows that are deliberately NOT registered
-     *  through [addOverlayWindow]: an unregistered window is invisible to
-     *  [prepareForCleanCapture]'s blanking, which is exactly what a capture
-     *  probe needs — a concurrent clean capture must not be able to blank the
-     *  probe mid-measurement. Callers own the addView/removeView lifecycle. */
+    /**
+     * A display-scoped Context derived from THIS host's context — the only context that can add windows
+     * of this host's [windowType] (TYPE_ACCESSIBILITY_OVERLAY is tied to the accessibility service's
+     * context). Callers own the addView/removeView lifecycle.
+     */
     fun displayContextFor(displayId: Int): Context? {
         val display = context.getSystemService(DisplayManager::class.java)
             ?.getDisplay(displayId) ?: return null
         return context.createDisplayContext(display)
     }
 
-    /** Unregister and remove. Returns true if the view was registered (and
+    /**
+     * Unregister and remove. Returns true if the view was registered (and
      *  thus removed). Returns false if the view was never registered — callers
      *  that fall back to a direct removeView for windows added before a host
      *  existed rely on this.
      *
-     *  Removal is routed through [WindowChurnGate]: the window is defused
-     *  synchronously (window alpha 0 — invisible to eyes AND captures by the
-     *  same SurfaceFlinger mechanism clean-capture blanking trusts —
-     *  untouchable, unfocusable) and its surface destroyed in the next
-     *  add-quiet gap, keeping our surface releases away from our surface
-     *  creations (the Thor firmware crash — see the gate's docs).
-     *
-     *  [immediate] used to mean [WindowManager.removeViewImmediate] so a
-     *  clean capture started right after couldn't race the leftover visible
-     *  surface (the floating menu's dim/hint in live mode's first frame).
-     *  That guarantee now comes from the removal itself: the defused window
-     *  draws one empty frame and SurfaceFlinger reports it
-     *  ([CompositorAck], API 33+; two frames stand in below). Until then
-     *  the ghost counts in [WindowChurnGate.hasUncompositedGhostOn] and a
-     *  clean capture waits on it ([OverlayState.awaitHidden]) instead of
-     *  relying on synchronous teardown. Until 2026-11-28 "composited" was
-     *  two frames counted on every API level, and only the MediaProjection
-     *  path read it: the menu was in the first "Capture Screen" shot.
-     *  Both variants defuse identically; the flag is vestigial. */
+     * That guarantee now comes from the removal itself: the defused window draws one empty frame and
+     * SurfaceFlinger reports it ([CompositorAck], API 33+; two frames stand in below). Until then the
+     * ghost counts in [WindowChurnGate.hasUncompositedGhostOn] and a clean capture waits on it
+     * ([OverlayState.awaitHidden]) instead of relying on synchronous teardown. Until 2026-11-28
+     * "composited" was two frames counted on every API level, and only the MediaProjection path read it:
+     * the menu was in the first "Capture Screen" shot. Both variants defuse identically; the flag is
+     * vestigial.
+     */
     fun removeOverlayWindow(view: View, immediate: Boolean = false): Boolean {
         val handle = overlayWindows.firstOrNull { it.view === view } ?: return false
         overlayWindows -= handle
@@ -726,78 +705,6 @@ class OverlayHost(
         WindowChurnGate.removeWindow(view, handle.wm, handle.params, handle.displayId)
         return true
     }
-
-    /**
-     * Take the registered window of [view] off the screen without removing
-     * it, or put it back: for a surface that steps aside for another and
-     * comes back as it was (the capture sheet under a page of the floating
-     * workspace). Hidden, it is what a removed window is until the gate
-     * destroys it ([makeInert]): nothing composited, no touches, no keys,
-     * no outside-touch callbacks, and its surface kept. The surface is the
-     * point. Hiding the root view instead would release it, here beside the
-     * other surface's being created, which is what [WindowChurnGate] keeps
-     * apart; and a window left at its alpha, only untouchable, blocks the
-     * touches meant for another app's window under it on Android 12 and up
-     * (a permission prompt).
-     *
-     * Shown again, the window gets the alpha it had. Its flags are the
-     * caller's, which sets its own on the params before this call (the
-     * hide set three and cannot know what they were for).
-     *
-     * This is a third writer of a window's alpha beside a clean capture's
-     * blanking and the gate, so its place among them is settled here:
-     *  - a capture that starts while the window is hidden leaves it alone
-     *    ([prepareForCleanCapture] skips a window at alpha 0);
-     *  - a capture that blanked the window before it was hidden leaves it
-     *    hidden when it restores ([restoreAfterCapture]), and the alpha the
-     *    window comes back to is the one that capture found, not its blank;
-     *  - a window shown again while a capture of its display is in flight
-     *    stays blanked and comes back with that capture, as a window added
-     *    meanwhile does ([addOverlayWindow]);
-     *  - a window removed while hidden goes through the gate as one that
-     *    composited nothing.
-     * A view that is not registered, or already as asked: nothing.
-     */
-    fun setWindowHidden(view: View, hidden: Boolean) {
-        val handle = overlayWindows.firstOrNull { it.view === view } ?: return
-        if (handle.hidden == hidden) return
-        val params = handle.params
-        val inFlight = capturesInFlight[handle.displayId].orEmpty()
-        val blankedBy = inFlight.firstOrNull { capture -> capture.saved.any { it.handle === handle } }
-        if (hidden) {
-            handle.hiddenAlpha =
-                blankedBy?.saved?.first { it.handle === handle }?.originalAlpha ?: params.alpha
-            params.makeInert()
-        } else {
-            val back = checkNotNull(handle.hiddenAlpha)
-            handle.hiddenAlpha = null
-            val joins = blankedBy ?: inFlight.lastOrNull()
-            if (joins == null) {
-                params.alpha = back
-            } else if (blankedBy == null) {
-                joins.saved.add(SavedHandle(handle, back))
-            }
-        }
-        try {
-            handle.wm.updateViewLayout(view, params)
-        } catch (_: Exception) {
-        }
-    }
-
-    /**
-     * A window placed as [OverlayPlacement.Content] is up on [displayId]:
-     * one of the surfaces the user works in over the game (a popover, the
-     * word lens, the floating workspace, an alert, the capture sheet). Each
-     * covers the display with a card, a scrim or a page of text somewhere
-     * in it, and every add states its placement, so a surface added later
-     * is counted here without a list of them to keep. An auto-translate
-     * that reads frames of the whole screen and shows its results in the
-     * detached window's page waits while one is up
-     * ([com.yumikata.app.OverlayUiController.windowBusy]): its text would
-     * be read as the game's.
-     */
-    fun hasContentWindowOn(displayId: Int): Boolean =
-        overlayWindows.any { it.displayId == displayId && it.placement == OverlayPlacement.Content }
 
     /**
      * Add a 1×1 transparent watcher window on [displayId]. With
@@ -845,20 +752,12 @@ class OverlayHost(
     }
 
     /**
-     * Hide every registered overlay on [displayId] so it doesn't appear in a
-     * screenshot of that display. Overlays on other displays are left alone —
-     * blanking them would flicker every cycle when N displays are captured in
-     * turn.
+     * Hide every registered overlay on [displayId] so it doesn't appear in a screenshot of that display.
      *
-     * Two hides per window. [WindowManager.LayoutParams.alpha], as always:
-     * window-level, and what the rest of the app reads as "blanked". It
-     * reaches SurfaceFlinger through the window manager with nothing to say
-     * when, so it had only the capture path's two-frame count behind it,
-     * and that count lost (the floating menu in the first "Capture Screen"
-     * shot, 2026-11-28). And an empty frame drawn by the window itself
-     * ([CompositorAck.hide]), which SurfaceFlinger reports on: the returned
-     * state's [OverlayState.awaitHidden] is what a capture waits on before
-     * it shoots.
+     * Two hides per window. [WindowManager.LayoutParams.alpha], as always: window-level, and what the
+     * rest of the app reads as "blanked". And an empty frame drawn by the window itself
+     * ([CompositorAck.hide]), which SurfaceFlinger reports on: the returned state's
+     * [OverlayState.awaitHidden] is what a capture waits on before it shoots.
      *
      * Skips handles already at alpha=0 — they belong to a concurrent in-flight
      * capture that hasn't restored yet, or are hidden without being removed
@@ -867,9 +766,7 @@ class OverlayHost(
      * hidden.
      */
     fun prepareForCleanCapture(displayId: Int): OverlayState {
-        // First what the blanking cannot reach: windows a registered view put
-        // up of its own (a text field's bar). Every window of the display,
-        // one already blanked by another capture included.
+        // Every window of the display, one already blanked by another capture included.
         for (handle in overlayWindows.toList()) {
             if (handle.displayId == displayId) (handle.view as? CleanCaptureAware)?.beforeCleanCapture()
         }
@@ -1010,24 +907,6 @@ class OverlayHost(
          *  that never settles, logged. */
         private const val MAX_LAYOUT_PASSES = 4
 
-        /** Per-type mask of the system bars currently hidden, read from
-         *  [view]'s last-received window insets. Private on purpose: valid
-         *  ONLY for a window that sits BELOW the system bars in Z order — an
-         *  Activity's decor, via [hiddenSystemBarsOfActivity] — because from
-         *  Android 12 a window's insets carry only the sources of the windows
-         *  above it (see [hiddenSystemBarsOnDisplay]); read from one of our
-         *  overlays it answers "both hidden" whatever the game does. [view]
-         *  must be attached AND have traversed once: between addView and the
-         *  first traversal a root has no attach info and reports null insets
-         *  (there is no parent fallback, unlike
-         *  [View.getWindowInsetsController]). Null pre-R; see
-         *  [hiddenSystemBarsOnDisplay] for why pre-R stays null. */
-        private fun hiddenSystemBars(view: View): Int? {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-            val insets = view.rootWindowInsets ?: return null
-            return hiddenBarsMask(insets)
-        }
-
         /** [insets] → [WindowInsets.Type] mask of the bar types that are not
          *  visible. A type with no source in [insets] reads as not visible
          *  ([WindowInsets.isVisible] is false for an absent type): right for
@@ -1043,29 +922,6 @@ class OverlayHost(
                 hidden = hidden or WindowInsets.Type.navigationBars()
             }
             return hidden
-        }
-
-        /** The bars the Activity hosting [ctx] keeps hidden — the mirror
-         *  source for a window attached to an activity token (the in-app
-         *  lens and dictionary popup), read from the activity's decor, which
-         *  has been attached far longer than any window we add. [ctx] is
-         *  resolved through the ContextWrapper chain, not a bare cast: the
-         *  activity-hosted capture sheet hands its lens a themed wrapper
-         *  (CaptureResultOverlay wraps its context in overlayThemedContext),
-         *  and `as? Activity` on that is null — read as "no activity, arm
-         *  nothing" (a Codex find). Null when no Activity hosts [ctx], or
-         *  pre-R. */
-        fun hiddenSystemBarsOfActivity(ctx: Context): Int? =
-            hostingActivity(ctx)?.window?.decorView?.let { hiddenSystemBars(it) }
-
-        /** The Activity beneath [ctx]'s wrapper chain, if any. */
-        fun hostingActivity(ctx: Context): Activity? {
-            var c: Context? = ctx
-            while (c != null) {
-                if (c is Activity) return c
-                c = (c as? ContextWrapper)?.baseContext
-            }
-            return null
         }
 
         /**

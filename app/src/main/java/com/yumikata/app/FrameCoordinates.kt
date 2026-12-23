@@ -72,10 +72,6 @@ import android.util.Log
  * a mechanical refactor, and it's explicitly out of scope for the work
  * this class was introduced as part of.
  *
- * **FuriganaMode** is scale-agnostic — its raw-frame patching is a bulk
- * region copy, not a per-pixel blend — so it keeps running at non-identity
- * scale. See `FuriganaMode.handleRawFrame` for the asymmetry note.
- *
  * ## For future maintainers
  *
  * - If you see `FrameCoordinates: Non-identity scale detected` in logcat on
@@ -135,10 +131,8 @@ class FrameCoordinates(
      * input [Rect] by reference — no allocation. Callers can compare result
      * and input with `===` to detect the short-circuit.
      *
-     * Rounding: uses `.toInt()` truncation at non-identity scale, which
-     * can clip one pixel row/column at the right/bottom edge. Acceptable
-     * for pinhole / furigana detection where a 1 px difference doesn't
-     * affect classification.
+     * Rounding: uses `.toInt()` truncation at non-identity scale, which can clip one pixel row/column at
+     * the right/bottom edge.
      */
     fun viewToBitmap(rect: Rect): Rect =
         if (isIdentityScale) rect

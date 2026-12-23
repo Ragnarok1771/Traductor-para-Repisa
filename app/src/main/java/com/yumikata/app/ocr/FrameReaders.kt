@@ -9,11 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 
 private const val TAG = "FrameReaders"
 
-/**
- * Traductor 0.3.0: all OCR reads stay on the device. The legacy cloud reader
- * and its routing were removed; this object keeps the on-device reader and
- * the test seam used by the capture pipeline.
- */
+/** Traductor 0.3.0: all OCR reads stay on the device. */
 object FrameReaders {
 
     private lateinit var appContext: Context

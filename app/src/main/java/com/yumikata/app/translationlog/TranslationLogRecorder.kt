@@ -154,21 +154,8 @@ class TranslationLogRecorder(
             size > ROW_ID_CAP
     }
 
-    /** The pair code rows are matched and the gate is keyed by. ZH and ZH_HANT
-     *  share it, so every entry point takes the EXACT language and derives the
-     *  code here: the id rides along into the row for what must not collapse
-     *  (History's Add to Anki), the code does the pair work. */
+    /** The pair code rows are matched and the gate is keyed by. */
     private fun SourceLangId.recordCode(): String = SourceLanguageProfiles[this].translationCode
-
-    /** True while a pair a translation was produced under is still the active
-     *  one. The LLM context ring is session state: a pair switch clears it
-     *  ([ensureGate]), and a translation that completes AFTER the switch (a
-     *  deferred capture, a lookup still in flight) must not refill it with the
-     *  previous pair. The ring's own entries carry only the pair code, which
-     *  ZH and ZH_HANT share, so the exact language is checked here, against
-     *  the live selection (Codex adversarial, 2026-10-06). */
-    private fun pairIsActive(sourceLangId: SourceLangId, targetLang: String): Boolean =
-        sourceLangId == prefs.sourceLangId && targetLang == prefs.targetLang
 
     /** AUTO-provenance stream (live modes): full gate policy. Main only. */
     fun onShown(
@@ -190,31 +177,6 @@ class TranslationLogRecorder(
             gate.offer(source, bounds, now, cycle = 0),
             source, translation, bounds, sourceLangId, sourceLang, targetLang,
             TranslationHistoryStore.PROVENANCE_AUTO, backendDisplayName, historyOn, contextOn, now,
-        )
-    }
-
-    /** Deliberate-action stream (one-shot, dual-screen drag lookup):
-     *  exact-dedupe only. Main only. */
-    fun onShownDeliberate(
-        source: String,
-        translation: String?,
-        bounds: Rect?,
-        sourceLangId: SourceLangId,
-        targetLang: String,
-        provenance: String,
-        backendDisplayName: String? = null,
-    ) = guarded {
-        if (source.isBlank()) return@guarded
-        val historyOn = prefs.translationHistoryEnabled
-        val contextOn = prefs.llmContextEnabled
-        if (!historyOn && !contextOn) return@guarded
-        val sourceLang = sourceLangId.recordCode()
-        val gate = ensureGate(sourceLangId, targetLang)
-        val now = System.currentTimeMillis()
-        apply(
-            gate.offerDeliberate(source, now, cycle = 0),
-            source, translation, bounds, sourceLangId, sourceLang, targetLang,
-            provenance, backendDisplayName, historyOn, contextOn, now,
         )
     }
 
@@ -291,65 +253,6 @@ class TranslationLogRecorder(
         }
     }
 
-    /**
-     * A translation arrived for a capture episode recorded earlier with
-     * null translations (the DEFERRED path: the translation section was
-     * hidden at capture time; the user has now revealed it or another
-     * consumer needed it).
-     *
-     * ELIGIBILITY IS CAPTURE-TIME, not reveal-time: deferral splits the
-     * previously-atomic translate+record into two moments, and the user's
-     * opt-in must be read at the first one. [sessionId] non-null means
-     * History rows were actually written at capture (the pref was on);
-     * [contextEligible] is the context pref at capture. Each write here
-     * additionally requires the corresponding pref to STILL be on — a
-     * feature disabled by reveal time writes nothing, and a feature enabled
-     * after an opted-out capture must not receive that capture.
-     *
-     * History is ATTACH-ONLY via the store's idempotent session-scoped
-     * [TranslationHistoryStore.attachCaptureTranslation]: fills the
-     * episode's own translation-less rows, no-ops on a repeat completion
-     * (second surface, stash-reshow rebind, retry — per-surface dedupe
-     * cannot see across UI instances, so the durable boundary owns this),
-     * and never inserts. Deliberately NEVER consults [rowIds]: a tracked
-     * deliberate row (a drag lookup of the same text) must not have its
-     * slot stolen by a capture's late translation. The ring push skips
-     * ALREADY so a repeat completion can't double-feed the LLM context.
-     * Main only.
-     */
-    fun onCaptureTranslated(
-        sessionId: String?,
-        source: String,
-        translation: String,
-        sourceLangId: SourceLangId,
-        targetLang: String,
-        contextEligible: Boolean,
-        backendDisplayName: String? = null,
-    ) = guarded {
-        if (source.isBlank() || translation.isBlank()) return@guarded
-        val historyOn = prefs.translationHistoryEnabled && sessionId != null
-        val contextOn = prefs.llmContextEnabled && contextEligible && pairIsActive(sourceLangId, targetLang)
-        if (!historyOn && !contextOn) return@guarded
-        val sourceLang = sourceLangId.recordCode()
-        val key = LogWriteGate.normalizedKey(source, sourceLang)
-        if (key.isEmpty()) return@guarded
-        val now = System.currentTimeMillis()
-        if (historyOn && sessionId != null) {
-            scope.launch {
-                runCatching {
-                    val outcome = sink.attachCaptureTranslation(
-                        sessionId, key, translation, sourceLang, targetLang, backendDisplayName,
-                    )
-                    if (contextOn && outcome != TranslationHistoryStore.CaptureAttachOutcome.ALREADY) {
-                        ring.push(ContextRing.ContextPair(source, translation, now, key, sourceLang, targetLang))
-                    }
-                }.onFailure { Log.w(TAG, "capture translation attach failed: ${it.message}") }
-            }
-        } else if (contextOn) {
-            ring.push(ContextRing.ContextPair(source, translation, now, key, sourceLang, targetLang))
-        }
-    }
-
     /** The recent-lines block for [LlmPromptTemplates.contextProvider].
      *  Called from translation-backend threads — thread-safe. [screenText]
      *  is the screen text the same call carries, or null: a recent line it
@@ -422,136 +325,6 @@ class TranslationLogRecorder(
     fun onEntryDeleted(normKey: String) = guarded {
         gate?.forget(normKey)
         rowIds.remove(normKey)
-    }
-
-    /** A History row the user tapped got its translation on the results
-     *  page: attach to EXACTLY that row (twin rows can share a normKey
-     *  across sessions — key matching must never pick for the user). The
-     *  caller guarantees the language pair matches the row's stored pair;
-     *  cross-pair translations are display-only and never attach.
-     *
-     *  [contextEligible] — LOOKUP-time context opt-in for DEFERRED
-     *  completions (see [onDeliberateTranslation]); the row attach itself
-     *  needs no such override: the tapped row already exists in History, so
-     *  its recording consent predates the lookup. */
-    fun onHistoryEntryTranslated(
-        rowId: Long,
-        source: String,
-        translation: String,
-        sourceLangId: SourceLangId,
-        targetLang: String,
-        backendDisplayName: String? = null,
-        contextEligible: Boolean = true,
-    ) = guarded {
-        if (translation.isBlank()) return@guarded
-        val sourceLang = sourceLangId.recordCode()
-        val historyOn = prefs.translationHistoryEnabled
-        val contextOn = prefs.llmContextEnabled && contextEligible && pairIsActive(sourceLangId, targetLang)
-        if (historyOn) {
-            scope.launch {
-                runCatching { sink.attachById(rowId, translation, backendDisplayName) }
-                    .onFailure { Log.w(TAG, "attach-by-id failed: ${it.message}") }
-            }
-        }
-        if (contextOn) {
-            val key = LogWriteGate.normalizedKey(source, sourceLang)
-            ring.push(
-                ContextRing.ContextPair(
-                    source, translation, System.currentTimeMillis(), key, sourceLang, targetLang,
-                )
-            )
-        }
-    }
-
-    /** A translation arrived for a deliberate entry recorded earlier
-     *  translation-less (drag lookups record at the lookup; the dual-screen
-     *  flow translates later and only when MainActivity is foreground).
-     *  Attaches in place when the entry's row is still tracked — going
-     *  through the gate instead would exact-dedupe the pair against its
-     *  own source-only entry. Falls back to a normal deliberate offer when
-     *  the row is unknown (recorder recreated, map evicted).
-     *
-     *  [historyEligible] / [contextEligible] are the LOOKUP-time opt-ins:
-     *  each feature writes only when its pref was on when the text was
-     *  looked up AND is still on now — a hidden-section lookup revealed
-     *  after enabling a feature, or a visible lookup whose online
-     *  translation outlives a toggle, must not retroactively record into
-     *  it. The sentence flow passes its lookup-time snapshot on every path
-     *  ([com.yumikata.app.ui.SentenceTranslationFlow]); the defaults are
-     *  for callers whose lookup and translation are one moment. Main only. */
-    fun onDeliberateTranslation(
-        source: String,
-        translation: String,
-        sourceLangId: SourceLangId,
-        targetLang: String,
-        provenance: String,
-        backendDisplayName: String? = null,
-        historyEligible: Boolean = true,
-        contextEligible: Boolean = true,
-    ) = guarded {
-        if (source.isBlank() || translation.isBlank()) return@guarded
-        val historyOn = prefs.translationHistoryEnabled && historyEligible
-        val contextOn = prefs.llmContextEnabled && contextEligible && pairIsActive(sourceLangId, targetLang)
-        if (!historyOn && !contextOn) return@guarded
-        val sourceLang = sourceLangId.recordCode()
-        val key = LogWriteGate.normalizedKey(source, sourceLang)
-        val now = System.currentTimeMillis()
-        // Pair equality is part of row identity: a tracked row recorded
-        // under a different pair (target switched mid-flight) must NOT
-        // receive this translation — fall through to the pair-constrained
-        // store attach, which then records fresh under the new pair.
-        val tracked = rowIds[key]?.takeIf {
-            it.sourceLangId == sourceLangId && it.targetLang == targetLang
-        }
-        if (tracked != null) {
-            if (historyOn) {
-                scope.launch {
-                    runCatching {
-                        // Attach-style update, NOT the supersession update:
-                        // this row's capture moment didn't change and the
-                        // backend that produced the translation must stick.
-                        sink.attachById(tracked.id.await(), translation, backendDisplayName)
-                    }.onFailure { Log.w(TAG, "translation attach failed: ${it.message}") }
-                }
-            }
-            if (contextOn) {
-                ring.push(ContextRing.ContextPair(source, translation, now, key, sourceLang, targetLang))
-            }
-            return@guarded
-        }
-        // Row not in the tracked window (older entry tapped from History,
-        // recorder recreated since the lookup, or a pair mismatch above):
-        // attach by key AND pair at the store — fills the newest matching
-        // translation-less row — and only record fresh when none exists.
-        // The ring push rides the same outcome so the fallback's own push
-        // can't double-add the pair.
-        if (historyOn) {
-            val session = sessionId
-            scope.launch {
-                runCatching {
-                    val affected = sink.attachByKey(
-                        key, translation, sourceLang, sourceLangId, targetLang, backendDisplayName,
-                    )
-                    if (affected == 0) {
-                        // Fresh record under THIS pair, inserted directly:
-                        // the gate's seen map is pair-blind and would
-                        // suppress a text already logged under another
-                        // pair, but a new-pair record is semantically a
-                        // new entry — and its dedupe already happened
-                        // pair-correctly in attachByKey.
-                        sink.insert(
-                            now, source, translation, sourceLang, sourceLangId, targetLang,
-                            provenance, session, key, null, backendDisplayName,
-                        )
-                    }
-                    if (contextOn) {
-                        ring.push(ContextRing.ContextPair(source, translation, now, key, sourceLang, targetLang))
-                    }
-                }.onFailure { Log.w(TAG, "translation attach-by-key failed: ${it.message}") }
-            }
-        } else if (contextOn) {
-            ring.push(ContextRing.ContextPair(source, translation, now, key, sourceLang, targetLang))
-        }
     }
 
     private fun apply(

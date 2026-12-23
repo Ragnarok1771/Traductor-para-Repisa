@@ -70,7 +70,6 @@ interface TranslationBackend {
      *  fallback (the priority-30 floor); default false for every other backend.
      *  The selection policy itself lives in
      *  [com.yumikata.app.language.OfflineFallbackTranslators]. */
-    val usableAsOfflineFallback: Boolean get() = false
 
     /** True for online LLM backends whose prompts carry the recent-dialogue
      *  context ring ([com.yumikata.app.translation.llm.LlmPromptTemplates]'s

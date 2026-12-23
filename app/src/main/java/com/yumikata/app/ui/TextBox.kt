@@ -6,8 +6,6 @@ import com.yumikata.app.language.TextAlignment
 import com.yumikata.app.language.TextOrientation
 
 /**
- * A single translated (or furigana) text box positioned over the game screen.
- *
  * Extracted from `TranslationOverlayView` to a top-level type so the live-mode
  * classes, classification, and the overlay window registry can reference it
  * without depending on a particular overlay View implementation.
@@ -26,10 +24,10 @@ data class TextBox(
     val dirty: Boolean = false,
     /** Original OCR source text this overlay translates. Used for content-based matching. */
     val sourceText: String = "",
-    /** Display name of the translation backend that produced [translatedText]
-     *  (cache hits carry the cached producer). Null for placeholders, furigana,
-     *  and the same-language OCR bypass. Feeds the panel's "Translated by …"
-     *  attribution and the history rows' backend column. */
+    /**
+     * Display name of the translation backend that produced [translatedText] (cache hits carry the cached
+     * producer). Feeds the panel's "Translated by …" attribution and the history rows' backend column.
+     */
     val backendDisplayName: String? = null,
     /** Text orientation — vertical boxes render with 90° CW rotated text. */
     val orientation: TextOrientation = TextOrientation.HORIZONTAL,
@@ -82,14 +80,11 @@ data class TextBox(
     /** Mean over the same best read's lines, −1 when unknown — the min's
      *  tie-break (one suspect line beats two). */
     var sourceConfMean: Float = -1f,
-    /** Rect the chip is DRAWN at, same space as [bounds]. Equal to [bounds]
-     *  except for a Japanese base line whose furigana was filtered: the
-     *  reading's pixels are folded in so the chip covers them (a later capture
-     *  would otherwise read the uncovered reading as new text, its base hidden
-     *  under this very chip) and the translation gets the ruby band's room.
-     *  Never used for matching between cycles — [bounds] is, and ruby
-     *  detection flickers; in place, a box's drawn rect only ever grows
-     *  (see the content-match branch of classifyOcrResults). */
+    /**
+     * Rect the chip is DRAWN at, same space as [bounds]. Never used for matching between cycles —
+     * [bounds] is, and ruby detection flickers; in place, a box's drawn rect only ever grows (see the
+     * content-match branch of classifyOcrResults).
+     */
     val drawBounds: Rect = bounds,
 ) {
 
@@ -110,17 +105,11 @@ data class TextBox(
 }
 
 /**
- * The drawn rect for a box that is being re-placed on a fresh matched rect
- * ([newBounds]) after living at [oldBounds] with [oldDraw]: carries the old
- * drawn EXTENSION (how far the drawn rect reached past the matched one on each
- * edge, the furigana band) onto the new position, then takes the union with
- * the fresh read's own drawn rect ([newDraw]). Never unions the two absolute
- * rects: text that drifts a few pixels per cycle stays "in place" on every
- * cycle, and an absolute union would keep every position the text has ever
- * had, growing the chip without bound (Codex adversarial review, 2026-09-10).
- * The band never shrinks while the text stays in place, and it travels with
- * the text. Extensions are clamped at zero: a drawn rect is a superset of its
- * matched rect by construction, but a hand-built box need not be.
+ * Never unions the two absolute rects: text that drifts a few pixels per cycle stays "in place" on
+ * every cycle, and an absolute union would keep every position the text has ever had, growing the
+ * chip without bound (Codex adversarial review, 2026-09-10). The band never shrinks while the text
+ * stays in place, and it travels with the text. Extensions are clamped at zero: a drawn rect is a
+ * superset of its matched rect by construction, but a hand-built box need not be.
  */
 fun carriedDrawBounds(oldBounds: Rect, oldDraw: Rect, newBounds: Rect, newDraw: Rect): Rect {
     val r = Rect(

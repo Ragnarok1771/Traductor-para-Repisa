@@ -40,12 +40,6 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 
 /**
- * Owns the Online card on the Translation services page: the fixed
- * "Add Online Translation Service" row, PlayTranslate Cloud's fixed row
- * ([bindCloudRow]), the RecyclerView of [OnlineServiceInstance] cells
- * (list order = waterfall priority), and the toolbar-driven edit mode
- * (drag-to-reorder + delete).
- *
  * Cell behavior:
  *  - switch tap → enable/disable the instance directly (no config page)
  *  - row tap → open the instance's config page (no-op for Lingva)
@@ -55,7 +49,7 @@ import androidx.core.view.isVisible
  * Status/cooldown rendering carried over from the legacy
  * TranslationServicesBinder verbatim, now bound per instance via
  * [TranslationBackendRegistry.byId]. The host activity calls [rebind],
- * then [bindCloudRow], on resume (persist-to-prefs + onResume-refresh
+ * on resume (persist-to-prefs + onResume-refresh
  * navigation idiom).
  */
 class OnlineServicesController(
@@ -66,13 +60,6 @@ class OnlineServicesController(
     private val rowAdd: View = root.findViewById(R.id.rowAddOnlineService)
     private val dividerAdd: View = root.findViewById(R.id.dividerAddOnlineService)
     private val recycler: RecyclerView = root.findViewById(R.id.rvOnlineServices)
-
-    /** PlayTranslate Cloud's row ([bindCloudRow]), null outside debug
-     *  builds, where it is hidden once and never bound: the service's switch
-     *  reads false there ([com.yumikata.app.Prefs.ptCloudTranslateEnabled]) and its
-     *  page, like the Settings cell that opens it, exists only in debug
-     *  builds. */
-    private val cloudRow: View? = null
 
     private val working = mutableListOf<OnlineServiceInstance>()
     private val adapter = OnlineServiceAdapter()
@@ -91,36 +78,6 @@ class OnlineServicesController(
         rowAdd.setOnClickListener {
             activity.startActivity(Intent(activity, AddOnlineServiceActivity::class.java))
         }
-    }
-
-    /**
-     * Renders PlayTranslate Cloud's row, the first in the card as the cloud
-     * is first in the waterfall
-     * ([com.yumikata.app.translation.OnlineServiceMutations.applyOnlineOrder]).
-     * It is no store instance: its id is fixed, its settings live on its own
-     * page, and nothing about it can be dragged or deleted, so edit mode
-     * leaves it as it is. The host calls this on every resume, after
-     * [rebind] and while editing too, where [rebind] returns early to keep
-     * the drag order: a return from the cloud page during an edit shows what
-     * changed there.
-     *
-     * Through the store rows' own renderers: the key's tail from the
-     * service's settings ([PtCloudService.config]), or in its place the
-     * account record's email when it has one ([PtCloudService.account]: a
-     * member who signed in never saw a key); the status line ("Account
-     * required" with no key) and the cooldown line and tint from the
-     * registry's backend, whose cooldown is the service's at the moment of
-     * the read. The switch is the service's TRANSLATION switch, as every
-     * row's switch on this page means "translate with this" (its OCR switch
-     * lives with the OCR engines, on the Capture & overlay page), and writes
-     * through its one mutation, [PtCloudService.setTranslateEnabled], while
-     * the account is admitted ([com.yumikata.app.cloud.PtCloudConfig.admitted]);
-     * otherwise it shows off and a tap on it opens the cloud page. The mutation announces
-     * itself ([PtCloudService.changes]) and the host repaints the row from
-     * that, so nothing here repaints after it.
-     */
-    fun bindCloudRow() {
-        // Yumikata Cloud was removed in Traductor 0.3.0.
     }
 
     /** Reload the instance list from the store and re-render. Skipped in
@@ -248,7 +205,6 @@ class OnlineServicesController(
                     adapter.notifyItemRemoved(pos)
                     adapter.notifyItemRangeChanged(0, adapter.itemCount)
                     // The cloud row may have become the card's last row.
-                    bindCloudRow()
                 }
             }
             .addCancelButton()
@@ -384,9 +340,10 @@ class OnlineServicesController(
 
     // ── Status + cooldown rendering (moved from TranslationServicesBinder) ──
 
-    /** The masked key tail beside the title ("Key ••••4f2a"), the last four
-     *  characters of [key]; hidden for a blank key. One rule for the store
-     *  rows and the cloud's row. */
+    /**
+     * The masked key tail beside the title ("Key ••••4f2a"), the last four characters of [key]; hidden
+     * for a blank key.
+     */
     private fun bindKeyTail(tv: TextView, key: String) {
         if (key.isBlank()) {
             tv.isGone = true

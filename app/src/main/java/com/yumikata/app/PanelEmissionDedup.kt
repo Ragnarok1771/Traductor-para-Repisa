@@ -55,8 +55,6 @@ internal class PanelEmissionDedup {
         return true
     }
 
-    /** A screen-derived result from [displayId] was delivered by another
-     *  path (a furigana offer, a hold): record it unconditionally. */
     fun committed(displayId: Int, originalText: String, translatedText: String, backendLabel: String?) {
         byDisplay[displayId] = Key(originalText, translatedText, backendLabel)
     }

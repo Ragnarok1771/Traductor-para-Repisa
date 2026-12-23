@@ -33,13 +33,14 @@ import com.yumikata.app.overlay.OverlayPlacement
 import com.yumikata.app.overlayThemedContext
 import com.yumikata.app.themeColor
 
+/** Por qué se cerró un aviso sin elegir nada: el usuario lo cerró, o se cerró solo. */
+enum class DismissReason { USER, LIFECYCLE_PAUSE }
+
 /**
- * A reusable alert dialog that can be attached either to a capture-overlay
- * window (via the (context, overlayHost, wm, displayId) [Builder] constructor
- * + [Builder.showAsOverlay]) or above whichever PlayTranslate surface is on
- * top — a showing dialog's own window, else the foregrounded activity (via
- * [Builder.show]). Matches the visual style of the floating icon hide
- * confirmation dialog.
+ * A reusable alert dialog that can be attached either to a capture-overlay window (via the (context,
+ * overlayHost, wm, displayId) [Builder] constructor + [Builder.showAsOverlay]) or above whichever
+ * PlayTranslate surface is on top — a showing dialog's own window, else the foregrounded activity
+ * (via [Builder.show]).
  *
  * The foreground-attached path detaches itself when its host activity pauses
  * (sub-Activity nav, app backgrounded, etc.) so the alert dies cleanly
@@ -142,55 +143,6 @@ class OverlayAlert private constructor(
                 label, color, textColor, leadingIconRes,
                 iconWithLabel = iconWithLabel, onClick = onClick,
             )))
-        }
-
-        /** Adds a full-size button drawn as an outline, with no fill: an
-         *  action that is of the alert's weight and is not one of its
-         *  choices (the translation service picker's way to the Translation
-         *  services page, beside the services it lists as filled buttons).
-         *  The outline is the muted text colour, the app's secondary action
-         *  button's, at a weight that holds its own beside a filled button:
-         *  the hairline border colour left it the faintest thing on the
-         *  card. Its icon stands beside its label, as one. */
-        fun addOutlinedButton(label: String, leadingIconRes: Int? = null, onClick: () -> Unit) = apply {
-            items.add(Item.Button(ButtonConfig(
-                label,
-                Color.TRANSPARENT,
-                context.themeColor(R.attr.ptText),
-                leadingIconRes,
-                outlineColor = context.themeColor(R.attr.ptTextMuted),
-                iconWithLabel = true,
-                onClick = onClick,
-            )))
-        }
-
-        /**
-         * The buttons added from here on are the alert's footer: its
-         * actions that are not among its choices (a picker's way to a
-         * settings page, its Cancel), set off from what is above them by a
-         * rule across the card, so none of them is read as one more of the
-         * last list.
-         *
-         * With a footer, or with two or more headed groups
-         * ([addSectionLabel]), the alert also has an arrangement for a wide
-         * window (a phone on its side, a tablet), where a column of buttons
-         * is taller than the screen and most of its width goes unused: the
-         * card widens, the headed groups stand side by side, and the
-         * footer's buttons share one row that stays on screen under the
-         * rule while what is above it scrolls. In a narrow window the
-         * footer's buttons are stacked at the end of the one column and
-         * scroll with it, as every alert's buttons do.
-         */
-        fun beginFooter() = apply {
-            footerStart = items.size
-        }
-
-        /** Adds a small header over the buttons added after it, in the
-         *  settings pages' group-header look, for a picker whose choices
-         *  fall into kinds (the translation service picker's online and
-         *  offline services). Not tappable. */
-        fun addSectionLabel(text: String) = apply {
-            items.add(Item.Label(text))
         }
 
         /** Adds a styled cancel button (divider background, ptText label).
@@ -715,14 +667,10 @@ class OverlayAlert private constructor(
     }
 
     /**
-     * Attach above whatever PlayTranslate surface is currently on top of
-     * [activity] — a showing DialogFragment's own window if one is up (the
-     * full-screen Settings sheet, its nested pickers, the Anki sheet…),
-     * otherwise the activity's decorView. Attaching to the activity decor
-     * while a dialog window sits above it z-orders the alert behind the dialog
-     * and leaves it invisible; resolving the top dialog here ([topmostDialogWindow])
-     * is what lets a single [Builder.show] cover both cases without callers
-     * choosing between [Builder.show] and [Builder.showInDialog].
+     * Attaching to the activity decor while a dialog window sits above it z-orders the alert behind the
+     * dialog and leaves it invisible; resolving the top dialog here ([topmostDialogWindow]) is what lets
+     * a single [Builder.show] cover both cases without callers choosing between [Builder.show] and
+     * [Builder.showInDialog].
      */
     private fun attachToForeground(activity: Activity) {
         val topDialog = topmostDialogWindow(activity)

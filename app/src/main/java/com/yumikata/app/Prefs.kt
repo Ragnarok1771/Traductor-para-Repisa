@@ -132,8 +132,6 @@ class Prefs internal constructor(
             ?.toCollection(LinkedHashSet())?.ifEmpty { null } ?: linkedSetOf(0)
         set(v) = sp.edit { putString(KEY_DISPLAY_IDS, v.joinToString(",")) }
 
-    val hasDisplaySelection: Boolean get() = sp.contains(KEY_DISPLAY_IDS)
-
     private var captureIntervalStored by Pref(
         "capture_interval_sec",
         { getFloat(it, DEFAULT_CAPTURE_INTERVAL_SEC).coerceAtLeast(MIN_CAPTURE_INTERVAL_SEC) },

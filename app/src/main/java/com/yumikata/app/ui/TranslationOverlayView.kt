@@ -67,10 +67,6 @@ internal fun lineBreakRuns(text: String): List<String> {
  * are shown with a pulsing animation until text arrives via a subsequent
  * [setBoxes] call.
  *
- * Handles both translation boxes (with bg fill + auto-sized text) and
- * furigana (outlined text with no fill); the branch is per-box via
- * [TextBox.isFurigana].
- *
  * @param pinholeMode Fixed at construction. When true, [dispatchDraw] punches
  *   pinhole holes through all children and [rebuildChildren] forces translation-
  *   box child backgrounds to full opacity so [PinholeOverlayMode]'s change-
@@ -146,25 +142,18 @@ class TranslationOverlayView(
     init {
         clipChildren = false
         clipToPadding = false
-        // Every child of this view is placed in CAPTURE-BITMAP pixels mapped to
-        // the display — a physical coordinate space that must never mirror. Left
-        // to inherit, it would: ViewRootImpl stamps the window configuration's
-        // layout direction onto any root whose own direction is INHERIT
-        // (performTraversals), so an Arabic system locale silently turns this
-        // FrameLayout RTL. FrameLayout's DEFAULT_CHILD_GRAVITY is TOP|START,
-        // which resolves to RIGHT there and computes childLeft as
-        // `parentRight - width` — DISCARDING leftMargin, while topMargin (no
-        // relative bit) still applies. Result: every chip collapses onto the
-        // right screen edge at its correct height, and the translationX-placed
-        // children (furigana, ROTATE, and the slanted SOURCE_ANGLE chips) are
-        // pushed off-screen past it.
-        //
-        // Pinning the container is deliberate over per-site absolute gravity:
-        // this is a pure geometry surface with no localized chrome, so one pin
-        // covers every render mode, including ones added later. Text direction
-        // is NOT affected — it resolves independently from content
-        // (TEXT_DIRECTION_FIRST_STRONG), so an Arabic translation still lays out
-        // as an RTL paragraph and stays right-aligned inside its chip.
+        // Every child of this view is placed in CAPTURE-BITMAP pixels mapped to the display — a
+        // physical coordinate space that must never mirror. Left to inherit, it would:
+        // ViewRootImpl stamps the window configuration's layout direction onto any root whose own
+        // direction is INHERIT (performTraversals), so an Arabic system locale silently turns this
+        // FrameLayout RTL. FrameLayout's DEFAULT_CHILD_GRAVITY is TOP|START, which resolves to
+        // RIGHT there and computes childLeft as `parentRight - width` — DISCARDING leftMargin,
+        // while topMargin (no relative bit) still applies. Pinning the container is deliberate
+        // over per-site absolute gravity: this is a pure geometry surface with no localized
+        // chrome, so one pin covers every render mode, including ones added later. Text direction
+        // is NOT affected — it resolves independently from content (TEXT_DIRECTION_FIRST_STRONG),
+        // so an Arabic translation still lays out as an RTL paragraph and stays right-aligned
+        // inside its chip.
         layoutDirection = LAYOUT_DIRECTION_LTR
     }
 
@@ -288,31 +277,16 @@ class TranslationOverlayView(
         val cropSame = cropOffsetX == cropLeft && cropOffsetY == cropTop
             && this.screenshotW == screenshotW && this.screenshotH == screenshotH
 
-        // Fuzzy-match fast path: text/source/orientation/bounds all match
-        // within tolerance, so the rendered children are still valid in
-        // place. But metadata that boxesMatchFuzzy intentionally ignores —
-        // [TextBox.bgColor], [TextBox.textColor], [TextBox.lineCount] — may
-        // have changed. Update the stored boxes list either way (so external
-        // queries see current metadata), and rebuild only when a visual
-        // field actually shifted. The old `dirty`-staleness motivation is
-        // gone since dirty boxes live on a separate companion view; this
-        // path's boxes list contains only clean boxes.
-        // The fuzzy fast path exists for callers whose bounds JITTER per
-        // re-OCR (pinhole, one-shot) — without it boxes shiver. A caller
-        // with authoritative bounds (the reconciler tier: 5px hysteresis
-        // already applied upstream, stable baseline) must NOT take it:
-        // fuzzy-matching here while updating the stored list lets rendered
-        // children lag an unbounded distance behind a slow drift, because
-        // each cycle's delta is compared against the already-advanced list
-        // (field bug 2026-07-10: furigana annotations frozen during small
-        // pans, jumping only on large ones).
-        // One more field defeats the fast path: the DRAWN extension beyond the
-        // matched rect ([TextBox.drawBounds] minus [TextBox.bounds], per edge).
-        // Jitter moves both rects together, so the extension is stable under
-        // it; it steps only when a furigana band joins or leaves the chip, and
-        // a chip that kept its old geometry would leave the reading's pixels
-        // uncovered for the next capture — the case the band exists for
-        // (Codex adversarial review, 2026-09-10).
+        // Fuzzy-match fast path: text/source/orientation/bounds all match within tolerance, so the
+        // rendered children are still valid in place. But metadata that boxesMatchFuzzy
+        // intentionally ignores — [TextBox.bgColor], [TextBox.textColor], [TextBox.lineCount] —
+        // may have changed. Update the stored boxes list either way (so external queries see
+        // current metadata), and rebuild only when a visual field actually shifted. The old
+        // `dirty`-staleness motivation is gone since dirty boxes live on a separate companion
+        // view; this path's boxes list contains only clean boxes. The fuzzy fast path exists for
+        // callers whose bounds JITTER per re-OCR (pinhole, one-shot) — without it boxes shiver.
+        // One more field defeats the fast path: the DRAWN extension beyond the matched rect
+        // ([TextBox.drawBounds] minus [TextBox.bounds], per edge).
         if (!authoritativeBounds && cropSame && OverlayLayout.boxesMatchFuzzy(this.boxes, boxes)) {
             val visualChanged = this.boxes.size == boxes.size &&
                 this.boxes.zip(boxes).any { (a, b) ->
@@ -338,9 +312,9 @@ class TranslationOverlayView(
         }
     }
 
-    /** How far the drawn rect extends past the matched one on each edge
-     *  (left, top, right, bottom). Zero everywhere unless a furigana band
-     *  was folded into the chip. */
+    /**
+     * How far the drawn rect extends past the matched one on each edge (left, top, right, bottom).
+     */
     private fun drawExtension(b: TextBox): IntArray = intArrayOf(
         b.bounds.left - b.drawBounds.left,
         b.bounds.top - b.drawBounds.top,
@@ -363,10 +337,8 @@ class TranslationOverlayView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        // Only the pinhole-detector path consumes this bitmap; in furigana
-        // and one-shot mode dispatchDraw early-returns before touching it.
-        // Avoid the full-screen ARGB allocation (display W × H × 4 bytes —
-        // tens of MB on phones, per overlay) for those modes.
+        // Avoid the full-screen ARGB allocation (display W × H × 4 bytes — tens of MB on phones,
+        // per overlay) for those modes.
         pinholeMaskBitmap?.recycle()
         pinholeMaskBitmap = if (pinholeMode && w > 0 && h > 0) createPinholeMask(w, h) else null
         post { rebuildChildren() }
@@ -430,10 +402,6 @@ class TranslationOverlayView(
             child.translationY = cy - h / 2f
         }
 
-        // OCR-bitmap → screen scale, hoisted ABOVE the furigana branch: a
-        // bare `scaleX` there would silently resolve to the View's own
-        // scaleX property (1f) and size slanted ruby in bitmap pixels on
-        // scaled displays (Codex review finding).
         val scaleX = width.toFloat() / screenshotW
         val scaleY = height.toFloat() / screenshotH
 
@@ -798,20 +766,6 @@ class TranslationOverlayView(
         }
         return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
     }
-
-    /**
-     * Screen rects of the text-box children. Uses `getLocationOnScreen` for
-     * pixel-perfect positioning — no computed approximations. For rotated
-     * children (vertical text overlays), uses the visual bounds from the
-     * transformation matrix rather than the layout width/height. Call after
-     * layout completes (doOnLayout).
-     *
-     * No clean/dirty filter is needed here: this view only ever holds clean
-     * boxes (the dirty companion is a separate window owned by the
-     * controller). [PinholeOverlayMode] indexes the returned list against
-     * its own clean-only `cachedBoxes` directly.
-     */
-    fun getChildScreenRects(): List<Rect> = getChildFootprints().map { it.rect }
 
     /** One rendered child's DRAWN footprint: the screen-space AABB plus the
      *  laid-out dims + rotation that produced it. Upright children report
