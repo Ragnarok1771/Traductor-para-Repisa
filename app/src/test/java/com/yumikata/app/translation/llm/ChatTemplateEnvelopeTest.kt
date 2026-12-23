@@ -39,7 +39,7 @@ class ChatTemplateEnvelopeTest {
             when (kind) {
                 PromptKind.SYSTEM -> "Be terse. {source} to {target}."
                 PromptKind.TRANSLATION -> "{context}Translate from {source}: {text}"
-                PromptKind.BATCH, PromptKind.ASK_SYSTEM, PromptKind.ASK_WORD -> null
+                PromptKind.BATCH -> null
             }
         }
         LlmPromptTemplates.contextProvider = { _, _, _ -> "Recent lines:\n- 行くぞ → Let's go.\n\n" }
@@ -94,29 +94,6 @@ class ChatTemplateEnvelopeTest {
     }
 
     // ── A free-form prompt's envelope, model by model ────────────────────
-
-    @Test fun `a free-form prompt goes in each model's own system turn and user turn`() {
-        fun blocks(style: PromptStyle) =
-            MnnTranslator.answerPrompt(style, "S", "U").let { it.systemBlock to it.userBlock }
-
-        assertEquals(
-            "<|im_start|>system\nS<|im_end|>\n" to "<|im_start|>user\nU<|im_end|>\n<|im_start|>assistant\n",
-            blocks(PromptStyle.StandardChat),
-        )
-        assertEquals(
-            "<|im_start|>system\nS<|im_end|>\n" to
-                "<|im_start|>user\nU<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
-            blocks(PromptStyle.Qwen35Chat),
-        )
-        assertEquals(
-            "<bos><|turn>system\nS<turn|>\n" to "<|turn>user\nU<turn|>\n<|turn>model\n",
-            blocks(PromptStyle.Gemma4Chat),
-        )
-        assertEquals(
-            "<｜hy_begin▁of▁sentence｜>S<｜hy_place▁holder▁no▁3｜>" to "<｜hy_User｜>U<｜hy_Assistant｜>",
-            blocks(PromptStyle.HyMtChat),
-        )
-    }
 
     // ── Translation blocks = envelope(translation prose) ─────────────────
 

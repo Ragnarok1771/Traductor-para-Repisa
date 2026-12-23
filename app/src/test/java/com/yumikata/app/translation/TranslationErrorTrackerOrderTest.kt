@@ -142,7 +142,6 @@ class TranslationErrorTrackerOrderTest {
                 val owner = presenter.onScreen.keys.random(rnd)
                 presenter.onScreen.remove(owner)
                 now = maxOf(now, delivered.values.maxOf { facts -> facts.maxOf { it.at } } + 1)
-                tracker.settingsOpened(owner)
                 gearAt[owner] = now
                 closed -= owner
                 checkPills(delivered, gearAt, presenter, "$label step $step after the gear")

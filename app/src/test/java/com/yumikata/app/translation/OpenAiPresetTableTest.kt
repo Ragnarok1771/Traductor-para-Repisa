@@ -155,25 +155,6 @@ class OpenAiPresetTableTest {
         assertTrue(AccountRequirement.REQUIRED_FREE_TIER.requiresKey)
     }
 
-    /** An enabled Index-Translate instance answers a question with no key;
-     *  an enabled OpenAI instance answers once its key is stored. */
-    @Test fun `factory-built backends answer prompts`() {
-        val prefs = ctx.getSharedPreferences("test_prefs", Context.MODE_PRIVATE)
-
-        val index = OnlineBackendFactory.build(ctx, prefs, instance(OpenAiPreset.INDEX_TRANSLATE), live = false)
-            as PromptCompleter
-        assertTrue("it answers, with no key", index.canComplete())
-
-        val openAi = instance(OpenAiPreset.OPENAI)
-        assertFalse(
-            "no key stored yet",
-            (OnlineBackendFactory.build(ctx, prefs, openAi, live = false) as PromptCompleter).canComplete(),
-        )
-        OnlineServiceStore.writeKey(openAi.id, "sk-test")
-        val keyed = OnlineBackendFactory.build(ctx, prefs, openAi, live = false) as PromptCompleter
-        assertTrue("enabled, keyed", keyed.canComplete())
-    }
-
     /** The factory hands the instance's requirement to the backend: the
      *  keyless preset is usable with no key stored, a keyed one is not. */
     @Test fun `factory-built backends read the instance's requirement`() {

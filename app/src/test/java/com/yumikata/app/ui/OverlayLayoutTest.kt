@@ -22,13 +22,11 @@ class OverlayLayoutTest {
     private fun box(
         bounds: Rect,
         text: String = "x",
-        isFurigana: Boolean = false,
         orientation: TextOrientation = TextOrientation.HORIZONTAL,
         minWidthPx: Int = 0,
     ) = TextBox(
         translatedText = text,
         bounds = bounds,
-        isFurigana = isFurigana,
         orientation = orientation,
         minWidthPx = minWidthPx,
     )
@@ -66,19 +64,6 @@ class OverlayLayoutTest {
             targetIsVerticalScript = false,
         )
         assertEquals(RectF(94f, 94f, 206f, 156f), rects[0].rect)
-    }
-
-    @Test
-    fun resolve_furigana_isNotPadded() {
-        val rects = OverlayLayout.resolveScreenRects(
-            listOf(box(Rect(100, 100, 200, 150), isFurigana = true)),
-            cropLeft = 0, cropTop = 0,
-            screenshotW = 1000, screenshotH = 1000,
-            displayW = 1000, displayH = 1000,
-            density = 1f,
-            targetIsVerticalScript = false,
-        )
-        assertEquals(RectF(100f, 100f, 200f, 150f), rects[0].rect)
     }
 
     @Test
@@ -203,24 +188,6 @@ class OverlayLayoutTest {
         assertEquals(RectF(100f, 100f, 190f, 400f), rects[0].rect)
         assertEquals(RectF(190f, 100f, 280f, 400f), rects[1].rect)
         assertEquals(RenderMode.STACK_UPRIGHT, rects[0].mode)
-    }
-
-    @Test
-    fun resolve_furiganaBoxes_areExemptFromOverlapResolution() {
-        // Two overlapping furigana boxes must pass through unadjusted.
-        val rects = OverlayLayout.resolveScreenRects(
-            listOf(
-                box(Rect(100, 100, 300, 200), isFurigana = true),
-                box(Rect(100, 180, 300, 280), isFurigana = true),
-            ),
-            cropLeft = 0, cropTop = 0,
-            screenshotW = 1000, screenshotH = 1000,
-            displayW = 1000, displayH = 1000,
-            density = 1f,
-            targetIsVerticalScript = false,
-        )
-        assertEquals(RectF(100f, 100f, 300f, 200f), rects[0].rect)
-        assertEquals(RectF(100f, 180f, 300f, 280f), rects[1].rect)
     }
 
     // ── resolveScreenRects: non-CJK vertical routing ─────────────────────
@@ -518,11 +485,9 @@ class OverlayLayoutTest {
         bounds: Rect = Rect(300, 300, 493, 435),
         angle: Float = 30f,
         text: String = "x",
-        isFurigana: Boolean = false,
     ) = TextBox(
         translatedText = text,
         bounds = bounds,
-        isFurigana = isFurigana,
         orientation = TextOrientation.HORIZONTAL,
         angleDeg = angle,
         orientedWidth = 200f,
@@ -547,12 +512,6 @@ class OverlayLayoutTest {
             val r = resolve(listOf(slantBox()), grow = grow, stackable = stackable)
             assertEquals(RenderMode.SOURCE_ANGLE, r[0].mode)
         }
-    }
-
-    @Test
-    fun slantedFurigana_staysLegacy() {
-        val r = resolve(listOf(slantBox(isFurigana = true)))
-        assertEquals(RenderMode.LEGACY_HORIZONTAL, r[0].mode)
     }
 
     @Test

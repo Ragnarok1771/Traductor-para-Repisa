@@ -143,32 +143,6 @@ class PillToggleIndicatorTest {
     }
 
     @Test
-    fun `anki mode toggle starts under the selected segment, RTL`() {
-        container.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        buildAnkiModeToggle(container, "Sentence", "Word", leftActive = false) {}
-        settle()
-        assertIndicatorUnder(1)
-    }
-
-    @Test
-    fun `anki mode toggle slides to the tapped segment, RTL`() {
-        container.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        buildAnkiModeToggle(container, "Sentence", "Word", leftActive = true) {}
-        settle()
-        assertIndicatorUnder(0)
-        row.getChildAt(1).performClick()
-        settle()
-        assertIndicatorUnder(1)
-    }
-
-    @Test
-    fun `anki mode toggle starts under the selected segment, LTR`() {
-        buildAnkiModeToggle(container, "Sentence", "Word", leftActive = false) {}
-        settle()
-        assertIndicatorUnder(1)
-    }
-
-    @Test
     fun `pill toggle follows a resize, LTR`() {
         pillToggle(selected = 1)
         settle()
@@ -181,16 +155,6 @@ class PillToggleIndicatorTest {
     fun `pill toggle follows a resize, RTL`() {
         container.layoutDirection = View.LAYOUT_DIRECTION_RTL
         pillToggle(selected = 1)
-        settle()
-        width = 200
-        settle()
-        assertIndicatorUnder(1)
-    }
-
-    @Test
-    fun `anki mode toggle follows a resize, RTL`() {
-        container.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        buildAnkiModeToggle(container, "Sentence", "Word", leftActive = false) {}
         settle()
         width = 200
         settle()
@@ -216,22 +180,6 @@ class PillToggleIndicatorTest {
         pass()
         indicator.requestLayout()
         pass()
-    }
-
-    @Test
-    fun `select picks a segment as its tap does, and the selected one's own pick does nothing`() {
-        val picked = mutableListOf<Int>()
-        val toggle = buildPillToggle(
-            container, listOf("Off" to 0, "Low" to 1, "Medium" to 2, "High" to 3), 0,
-        ) { picked += it }
-        settle()
-        toggle.select(2)
-        settle()
-        assertIndicatorUnder(2)
-        assertEquals(listOf(2), picked)
-        assertEquals(2, toggle.selectedIndex)
-        toggle.select(2)
-        assertEquals("the selected segment's own pick reports nothing", listOf(2), picked)
     }
 
     @Test

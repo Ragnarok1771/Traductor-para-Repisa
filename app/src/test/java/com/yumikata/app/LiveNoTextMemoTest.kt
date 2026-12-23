@@ -116,7 +116,6 @@ class LiveNoTextMemoTest {
 
     @Before fun setUp() {
         ctx.getSharedPreferences("yumikata_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        CaptureLifecycle.setFloatingIconSuppressed(ctx, true)
         Prefs(ctx).captureDisplayIds = setOf(Display.DEFAULT_DISPLAY)
         TranslationCache.shared.resetForTest()
         TranslationBackendRegistry.init(listOf(FakeOnlineBackend(id = "fake", priority = 10)))

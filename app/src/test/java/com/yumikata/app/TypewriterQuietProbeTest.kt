@@ -26,22 +26,6 @@ class TypewriterQuietProbeTest {
         TypewriterGate.QuietHoldProbe(id, rect, grew, released)
 
     @Test
-    fun quietFrames_accumulateStreak_changeResets() {
-        val probe = TypewriterQuietProbe()
-        val bmp = frame()
-        val r = Rect(10, 10, 200, 100)
-        probe.sample(bmp, listOf(hold(1, r)), 0)      // baseline
-        probe.sample(bmp, listOf(hold(1, r)), 500)    // quiet
-        probe.sample(bmp, listOf(hold(1, r)), 1000)   // quiet
-        assertEquals(2, probe.streakOf(1))
-        // A glyph-sized change inside the rect (on the sampled grid:
-        // even row, column ≡ left mod 8) resets the streak.
-        bmp.setPixel(10 + 16, 10 + 4, Color.WHITE)
-        probe.sample(bmp, listOf(hold(1, r)), 1500)
-        assertEquals(0, probe.streakOf(1))
-    }
-
-    @Test
     fun growthWhileApronQuiet_flagsApronMiss() {
         val probe = TypewriterQuietProbe()
         val bmp = frame()
@@ -57,30 +41,6 @@ class TypewriterQuietProbeTest {
         bmp.setPixel(10 + 24, 10 + 6, Color.WHITE)
         probe.sample(bmp, listOf(hold(1, r, grew = true)), 1500)
         assertEquals(1, probe.apronMisses)
-    }
-
-    @Test
-    fun holdEnd_dropsTrack() {
-        val probe = TypewriterQuietProbe()
-        val bmp = frame()
-        probe.sample(bmp, listOf(hold(1, Rect(10, 10, 200, 100))), 0)
-        probe.sample(bmp, emptyList(), 500)
-        assertNull(probe.streakOf(1))
-    }
-
-    @Test
-    fun releasedHold_finalComparisonCountsInEndStreak() {
-        val probe = TypewriterQuietProbe()
-        val bmp = frame()
-        val r = Rect(10, 10, 200, 100)
-        // The blindness fix: agreement releases fire at the FIRST settled
-        // cycle, so the releasing cycle's own comparison must count —
-        // otherwise every END reads streak=0 (the 23:48 field session).
-        probe.sample(bmp, listOf(hold(1, r)), 0)
-        probe.sample(bmp, listOf(hold(1, r)), 500)                    // quiet → 1
-        probe.sample(bmp, listOf(hold(1, r, released = true)), 1000)  // quiet → 2, END
-        assertEquals(2, probe.lastEndStreak)
-        assertNull(probe.streakOf(1))
     }
 
     @Test

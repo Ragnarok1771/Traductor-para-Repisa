@@ -70,11 +70,10 @@ class MinTextLayoutTest {
         alignment: TextAlignment = TextAlignment.LEFT,
         orientation: TextOrientation = TextOrientation.HORIZONTAL,
         angleDeg: Float = 0f,
-        isFurigana: Boolean = false,
     ) = TextBox(
         translatedText = text, bounds = Rect(0, 0, 1, 1),
         alignment = alignment, orientation = orientation,
-        angleDeg = angleDeg, isFurigana = isFurigana,
+        angleDeg = angleDeg,
     )
 
     /** Run [MinTextLayout.grow] on explicit rects; [avoid] already padded. */
@@ -352,36 +351,6 @@ class MinTextLayoutTest {
         assertEquals(130f, r.right, 1e-3f)
         assertEquals(66.5f, r.width(), 1e-3f)
         assertEquals(60f, r.height(), 1e-3f)
-    }
-
-    @Test
-    fun slantedFuriganaAndPlaceholders_areLeftAlone_butStillBlock() {
-        val slanted = RectF(141f, 90f, 300f, 130f)
-        val boxes = listOf(
-            box("Hello"),
-            box("Hello", angleDeg = 10f),
-            box("よみ", isFurigana = true),
-            box(""),
-        )
-        val rects = listOf(
-            RectF(100f, 100f, 140f, 120f),
-            slanted,
-            RectF(400f, 100f, 410f, 105f),
-            RectF(500f, 100f, 505f, 105f),
-        )
-        val modes = listOf(
-            RenderMode.LEGACY_HORIZONTAL, RenderMode.SOURCE_ANGLE,
-            RenderMode.LEGACY_HORIZONTAL, RenderMode.LEGACY_HORIZONTAL,
-        )
-        val out = grow(boxes, rects, modes)
-        assertRect(RectF(141f, 90f, 300f, 130f), rects[1])
-        assertRect(RectF(400f, 100f, 410f, 105f), rects[2])
-        assertRect(RectF(500f, 100f, 505f, 105f), rects[3])
-        for (k in 1..3) {
-            assertNull(out[k].grownFrom)
-            assertNull(out[k].floorPx)
-        }
-        assertTrue("the slanted chip bounds the first box's growth", rects[0].right <= 141f + 1e-3f)
     }
 
     // ── Free rects ───────────────────────────────────────────────────────

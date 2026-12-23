@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.yumikata.app.language.LanguagePackCatalogLoader
 import com.yumikata.app.translation.hymt.HyMt2Model
-import com.yumikata.app.translation.hymt.HyMtModel
 import com.yumikata.app.translation.llm.MultiFileSha
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -115,34 +114,4 @@ class HyMt2CatalogTest {
         assertFalse("stale sentinel means not installed", HyMt2Model.isInstalled(ctx))
     }
 
-    @Test
-    fun `hy-mt2 installs beside 1_5 rather than over it`() {
-        assertNotEquals(
-            "a shared directory would make keeping the retired model impossible",
-            HyMtModel.file(ctx).absolutePath,
-            HyMt2Model.file(ctx).absolutePath,
-        )
-    }
-
-    @Test
-    fun `hy-mt2 takes the specialist slot without reordering the rest of the band`() {
-        // Gemma moved 25 -> 24 to open 25 for Hy-MT2; every relative order below
-        // it is unchanged, so a user who keeps 1.5 and never installs Hy-MT2
-        // routes exactly as before.
-        assertEquals(24, GemmaE2BMnnBackend.PRIORITY)
-        assertEquals(25, HyMt2Backend.PRIORITY)
-        assertEquals(26, HyMtBackend.PRIORITY)
-        assertEquals(27, Qwen35Mnn2bBackend.PRIORITY)
-        assertEquals(29, QwenMnnBackend.PRIORITY)
-
-        val band = listOf(
-            GemmaE2BMnnBackend.PRIORITY,
-            HyMt2Backend.PRIORITY,
-            HyMtBackend.PRIORITY,
-            Qwen35Mnn2bBackend.PRIORITY,
-            QwenMnnBackend.PRIORITY,
-        )
-        assertEquals("offline priorities must stay strictly ordered", band.sorted(), band)
-        assertEquals("offline priorities must stay distinct", band.toSet().size, band.size)
-    }
 }

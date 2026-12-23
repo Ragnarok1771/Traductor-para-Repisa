@@ -115,10 +115,10 @@ class TranslateWithReaderTest {
 
     @Test fun `a named position takes the reader's text over a cache entry, and caches it`() {
         cache("一")
-        assertEquals("waterfall", service.getCachedTranslation("一")?.text)
+        assertEquals("waterfall", cached("一")?.text)
 
         assertEquals(listOf("one" to "Cloud"), translate(listOf("一"), settled(1, mapOf(0 to "one"))))
-        assertEquals("one" to "Cloud", service.getCachedTranslation("一")?.let { it.text to it.backendDisplayName })
+        assertEquals("one" to "Cloud", cached("一")?.let { it.text to it.backendDisplayName })
     }
 
     @Test fun `an unnamed uncached position beside a named one takes the waterfall in the same call`() {
@@ -147,12 +147,12 @@ class TranslateWithReaderTest {
             listOf(null to null, "waterfall" to "Fake"),
             service.translationsAtOnce(listOf("一", "二"), german).pairs(),
         )
-        assertNull("nothing cached from it", service.getCachedTranslation("一"))
-        assertEquals("waterfall", service.getCachedTranslation("二")?.text)
+        assertNull("nothing cached from it", cached("一"))
+        assertEquals("waterfall", cached("二")?.text)
 
         german.settle()
         assertEquals(listOf("waterfall" to "Fake"), translate(listOf("一"), german))
-        assertEquals("waterfall", service.getCachedTranslation("一")?.text)
+        assertEquals("waterfall", cached("一")?.text)
     }
 
     @Test fun `a final part that fails after part 1 named some keeps those and sends only the rest to the waterfall`() =
@@ -181,9 +181,9 @@ class TranslateWithReaderTest {
             listOf("one" to "Cloud", null to null, "three" to "Cloud"),
             service.translationsAtOnce(listOf("一", "二", "三"), r).pairs(),
         )
-        assertEquals("one" to "Cloud", service.getCachedTranslation("一")?.let { it.text to it.backendDisplayName })
-        assertNull(service.getCachedTranslation("二"))
-        assertEquals("three", service.getCachedTranslation("三")?.text)
+        assertEquals("one" to "Cloud", cached("一")?.let { it.text to it.backendDisplayName })
+        assertNull(cached("二"))
+        assertEquals("three", cached("三")?.text)
     }
 
     @Test fun `translationsAtOnce without a reader is the cache's entries, null for the rest`() {
@@ -202,7 +202,7 @@ class TranslateWithReaderTest {
             listOf("one" to "Cloud", "waterfall" to "Fake"),
             service.translationsAtOnce(listOf("一", "二"), r).pairs(),
         )
-        assertEquals("one" to "Cloud", service.getCachedTranslation("一")?.let { it.text to it.backendDisplayName })
+        assertEquals("one" to "Cloud", cached("一")?.let { it.text to it.backendDisplayName })
     }
 
     @Test fun `translationsAtOnce under a same-language pair is all null`() {
@@ -241,7 +241,7 @@ class TranslateWithReaderTest {
             r.deliver(mapOf(1 to "鼠标"))
             until { progress.size == 1 }
             assertEquals(listOf("軟件" to "Cloud", "鼠標" to "Cloud", null to null), progress[0].pairs())
-            assertNull("a delivery is provisional: not cached", service.getCachedTranslation("二"))
+            assertNull("a delivery is provisional: not cached", cached("二"))
 
             r.settle(mapOf(1 to "鼠标"))
             assertEquals(
@@ -249,7 +249,7 @@ class TranslateWithReaderTest {
                 withTimeout(5_000) { result.await() },
             )
             assertEquals("the settled state is returned, not reported", 1, progress.size)
-            assertEquals("鼠標", service.getCachedTranslation("二")?.text)
+            assertEquals("鼠標", cached("二")?.text)
         }
 
     @Test fun `nothing more to arrive for these positions returns without waiting, on a reader that never settles`() =
@@ -299,7 +299,7 @@ class TranslateWithReaderTest {
             service.translateGroupsSeparately(listOf("一", "二"), reader = r).pairs()
         }
         assertEquals(listOf("one" to "Cloud", "waterfall" to "Fake"), result)
-        assertEquals("waterfall", service.getCachedTranslation("二")?.text)
+        assertEquals("waterfall", cached("二")?.text)
     }
 
     @Test fun `one position the reader can still name missing from the cache waits, and the settle replaces a cache entry too`() =
@@ -321,7 +321,7 @@ class TranslateWithReaderTest {
             assertEquals(
                 "the reader's text replaced the cache entry",
                 "two" to "Cloud",
-                service.getCachedTranslation("二")?.let { it.text to it.backendDisplayName },
+                cached("二")?.let { it.text to it.backendDisplayName },
             )
         }
 
@@ -355,7 +355,7 @@ class TranslateWithReaderTest {
                 listOf(
                     GroupTranslation("one", null, "Cloud"),
                     null,
-                    service.getCachedTranslation("三"),
+                    cached("三"),
                 ),
             )
             val painted = mutableListOf<List<Pair<String, String?>>>()
@@ -386,7 +386,7 @@ class TranslateWithReaderTest {
             val r = reader(2)
             val texts = listOf("一", "二")
             val placeholders = texts.map { TextBox("", Rect(0, 0, 10, 10), sourceText = it) }
-            val shown = placeholders.filledFrom(listOf(service.getCachedTranslation("一"), null))
+            val shown = placeholders.filledFrom(listOf(cached("一"), null))
             val painted = mutableListOf<List<Pair<String, String?>>>()
             val result = async(start = CoroutineStart.UNDISPATCHED) {
                 OverlayToolkit.translatePlaceholders(service, placeholders, texts, r, shown = shown) { boxes ->
@@ -433,4 +433,6 @@ class TranslateWithReaderTest {
             assertEquals(0, reported)
             assertFalse(result.any { it.translatedText.isEmpty() })
         }
+
+    private fun cached(text: String) = service.translationsAtOnce(listOf(text), null).single()
 }

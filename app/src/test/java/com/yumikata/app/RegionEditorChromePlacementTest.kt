@@ -13,7 +13,6 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
-import com.yumikata.app.camera.CameraRegionUi
 import com.yumikata.app.overlay.OverlayHost
 import com.yumikata.app.overlay.Sides
 import com.yumikata.app.testutil.testEnvironment
@@ -95,15 +94,11 @@ class RegionEditorChromePlacementTest {
         host = overlayHost
         val controller = RegionOverlayController(
             ctx, overlayHost,
-            anyIconInDragMode = { false },
-            bringIconToFront = {},
             hideTranslationOverlay = {},
-            onRegionSelected = { _, _ -> },
-            onRegionCleared = {},
         )
         regions = controller
         val display = ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-        controller.showRegionEditor(display)
+        controller.showRegionEditor(display, RegionOverlayController.Mode.CAPTURE)
         settle()
         return controller
     }
@@ -314,54 +309,4 @@ class RegionEditorChromePlacementTest {
 
     // ── Camera / Import file editor ──────────────────────────────────────
 
-    @Test fun `the camera editor counts the inset padding and re-decides at each drag's end`() {
-        val activity = Robolectric.buildActivity(Host::class.java).setup().get()
-        val root = FrameLayout(activity)
-        val fullBleed = FrameLayout(activity)
-        val controls = FrameLayout(activity).apply { setPadding(0, 100, 0, 60) }
-        root.addView(fullBleed, FrameLayout.LayoutParams(-1, -1))
-        root.addView(controls, FrameLayout.LayoutParams(-1, -1))
-        fun layOut() {
-            root.measure(
-                View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.EXACTLY),
-            )
-            root.layout(0, 0, 1000, 2000)
-        }
-        layOut()
-        val ui = CameraRegionUi(activity, fullBleed, controls)
-
-        // The box's top at 200px: clear of the stack alone (well under 200px
-        // at this density) but under it once the 100px top inset is added.
-        ui.showEditor(RectF(0.1f, 0.1f, 0.9f, 0.5f), onCancel = {}, onClear = {}, onConfirm = {})
-        val bar = controls.getChildAt(0)
-        val pill = controls.getChildAt(1)
-        val dp = activity.resources.displayMetrics.density
-        val barOffset = RegionEditorChrome.barOffsetPx(pill.measuredHeight, dp)
-        val pillOffset = RegionEditorChrome.pillOffsetPx(dp)
-        fun assertOn(edge: Int) {
-            for ((view, offset) in listOf(bar to barOffset, pill to pillOffset)) {
-                val lp = view.layoutParams as FrameLayout.LayoutParams
-                assertEquals(edge, lp.gravity and Gravity.VERTICAL_GRAVITY_MASK)
-                assertEquals(if (edge == Gravity.TOP) offset else 0, lp.topMargin)
-                assertEquals(if (edge == Gravity.BOTTOM) offset else 0, lp.bottomMargin)
-            }
-        }
-        assertOn(Gravity.BOTTOM)
-
-        val drag = fullBleed.getChildAt(fullBleed.childCount - 1) as RegionDragView
-        fun dragTo(top: Float, bottom: Float) {
-            drag.onDragStart!!.invoke()
-            assertEquals(View.INVISIBLE, bar.visibility)
-            drag.setRegion(top, bottom, 0.1f, 0.9f)
-            drag.onDragEnd!!.invoke()
-            assertEquals(View.VISIBLE, bar.visibility)
-            assertEquals(View.VISIBLE, pill.visibility)
-            layOut()
-        }
-        dragTo(top = 0.7f, bottom = 1f)
-        assertOn(Gravity.TOP)
-        dragTo(top = 0f, bottom = 0.4f)
-        assertOn(Gravity.BOTTOM)
-    }
 }

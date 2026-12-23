@@ -60,7 +60,6 @@ class TranslationErrorTrackerTest {
      *  the tracker hears of it. */
     private fun gear(owner: String) {
         presenter.close(owner)
-        tracker.settingsOpened(owner)
     }
 
     private val minute = 60_000L

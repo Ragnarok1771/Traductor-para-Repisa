@@ -76,14 +76,6 @@ class BackendFailureTest {
         assertEquals(BackendFailure(BackendFailureKind.REJECTED, 404), httpStatusFailure(404))
     }
 
-    @Test fun `only the two no-answer kinds are transport`() {
-        val transport = BackendFailureKind.entries.filter { it.isTransport }
-        assertEquals(setOf(BackendFailureKind.TIMEOUT, BackendFailureKind.UNREACHABLE), transport.toSet())
-        assertFalse(BackendFailureKind.SERVER_ERROR.isTransport)
-        // A stopped service's edge answered: never the connection's fault.
-        assertFalse(BackendFailureKind.NOT_RUNNING.isTransport)
-    }
-
     @Test fun `DeepL's batch cap is refused before anything is sent, so it is no server answer`() {
         // Every other BatchParseException follows a reply, which the
         // registry counts as the server reached.

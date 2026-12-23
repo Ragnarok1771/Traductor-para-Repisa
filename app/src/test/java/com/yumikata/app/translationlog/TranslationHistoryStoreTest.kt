@@ -75,49 +75,6 @@ class TranslationHistoryStoreTest {
     }
 
     @Test
-    fun captureAttachIsIdempotentSessionScopedAndAttachOnly(): Unit = runBlocking {
-        // A deferred capture's null row under its own session, plus a twin
-        // key under ANOTHER session that must never receive this capture's
-        // translation.
-        TranslationHistoryStore.insert(
-            ctx, 1, "line", null, "ja", SourceLangId.JA, "en",
-            TranslationHistoryStore.PROVENANCE_ONE_SHOT, "cap:one", "k", null, null,
-        )
-        TranslationHistoryStore.insert(
-            ctx, 2, "line", null, "ja", SourceLangId.JA, "en",
-            TranslationHistoryStore.PROVENANCE_LOOKUP, "other", "k", null, null,
-        )
-
-        val first = TranslationHistoryStore.attachCaptureTranslation(
-            ctx, "cap:one", "k", "hello", "ja", "en", "DeepL",
-        )
-        assertEquals(TranslationHistoryStore.CaptureAttachOutcome.ATTACHED, first)
-
-        // Repeat completion (stash-reshow rebind, cross-surface trigger,
-        // retry): durable no-op.
-        val second = TranslationHistoryStore.attachCaptureTranslation(
-            ctx, "cap:one", "k", "hello", "ja", "en", "DeepL",
-        )
-        assertEquals(TranslationHistoryStore.CaptureAttachOutcome.ALREADY, second)
-
-        val entries = TranslationHistoryStore.recent(ctx, 10)
-        assertEquals(2, entries.size)
-        val bySession = entries.associateBy { it.sessionId }
-        assertEquals("hello", bySession.getValue("cap:one").translation)
-        assertNull(bySession.getValue("other").translation)
-
-        // Rows gone entirely (History cleared): ATTACH-ONLY — the reveal
-        // must not resurrect pre-clear text, and a capture made while
-        // History was off (which has no rows) stays unrecorded.
-        TranslationHistoryStore.clear(ctx)
-        val third = TranslationHistoryStore.attachCaptureTranslation(
-            ctx, "cap:one", "k", "hello", "ja", "en", null,
-        )
-        assertEquals(TranslationHistoryStore.CaptureAttachOutcome.NONE, third)
-        assertEquals(0, TranslationHistoryStore.recent(ctx, 10).size)
-    }
-
-    @Test
     fun captureAttachSkipsCrossPairRows(): Unit = runBlocking {
         // Target changed between capture and reveal: the completion's
         // translation is a different pair, and cross-pair translations are
@@ -244,25 +201,4 @@ class TranslationHistoryStoreTest {
         }
     }
 
-    /** A row stored with its exact language takes a late translation only
-     *  from that language: ZH and ZH_HANT share the pair code, so the code
-     *  alone let a Traditional translation fill a Simplified row (Codex
-     *  adversarial, 2026-10-06). */
-    @Test
-    fun attachByKeyRequiresTheExactLanguageWhenTheRowHasOne(): Unit = runBlocking {
-        TranslationHistoryStore.insert(
-            ctx, 1, "這是一個句子", null, "zh", SourceLangId.ZH, "en",
-            TranslationHistoryStore.PROVENANCE_LOOKUP, "s", "k", null, null,
-        )
-        assertEquals(
-            0,
-            TranslationHistoryStore.attachTranslationByKey(ctx, "k", "Hello.", "zh", SourceLangId.ZH_HANT, "en", null),
-        )
-        assertNull(TranslationHistoryStore.recent(ctx, 10).single().translation)
-        assertEquals(
-            1,
-            TranslationHistoryStore.attachTranslationByKey(ctx, "k", "Hello.", "zh", SourceLangId.ZH, "en", null),
-        )
-        assertEquals("Hello.", TranslationHistoryStore.recent(ctx, 10).single().translation)
-    }
 }

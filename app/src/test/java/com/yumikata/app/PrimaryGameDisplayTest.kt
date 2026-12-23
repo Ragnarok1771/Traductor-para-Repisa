@@ -9,7 +9,6 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import com.yumikata.app.capture.CaptureLifecycle
-import com.yumikata.app.ui.TranslationResultActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -46,12 +45,10 @@ class PrimaryGameDisplayTest {
 
     @Before fun setUp() {
         clearPrefs()
-        CaptureLifecycle.setFloatingIconSuppressed(ctx, false)
         prefs.captureDisplayIds = setOf(Display.DEFAULT_DISPLAY)
         val built = Robolectric.buildService(PlayTranslateAccessibilityService::class.java).create()
         a11y = built
         PlayTranslateAccessibilityService.instance = built.get()
-        built.get().overlayUiController.reconcileFloatingIcons(freshAppearance = false)
         settle()
         val svc = Robolectric.buildService(CaptureService::class.java).create()
         service = svc
@@ -66,7 +63,6 @@ class PrimaryGameDisplayTest {
         a11y?.get()?.overlayUiController?.hideAll()
         PlayTranslateAccessibilityService.instance = null
         a11y = null
-        CaptureLifecycle.setFloatingIconSuppressed(ctx, true)
         // Let the churn gate finish every removal inside this test.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
         clearPrefs()
@@ -131,33 +127,4 @@ class PrimaryGameDisplayTest {
         assertEquals(Display.DEFAULT_DISPLAY, svc().primaryGameDisplayId())
     }
 
-    // Before: the panel found no such display and fell back to the
-    // full-screen result page, which captured the dead display.
-    @Test fun `the capture hotkey captures a display that exists after the last-touched one is removed`() {
-        val key = KeyEvent.KEYCODE_BUTTON_X
-        prefs.hotkeyCaptureTap = key.toString()
-        val second = addDisplay()
-        svc().lastInteractedDisplayId = second
-        ShadowDisplayManager.removeDisplay(second)
-        assertEquals("auto-translate off", false, svc().isLive)
-
-        val onKeyEvent = PlayTranslateAccessibilityService::class.java
-            .getDeclaredMethod("onKeyEvent", KeyEvent::class.java)
-            .apply { isAccessible = true }
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-            onKeyEvent.invoke(a11y!!.get(), KeyEvent(0L, 0L, action, key, 0, 0, 0, 0, 0, InputDevice.SOURCE_GAMEPAD))
-        }
-        settle()
-
-        val captured = a11y!!.get().overlayUiController.captureDisplayIdForTest
-        assertEquals("the panel went up over the default display", Display.DEFAULT_DISPLAY, captured)
-        val app = shadowOf(ctx as Application)
-        val launched = generateSequence { app.nextStartedActivity }.toList()
-        assertEquals(
-            "no full-screen result page",
-            emptyList<String>(),
-            launched.filter { it.component?.className == TranslationResultActivity::class.java.name }
-                .map(Intent::toString),
-        )
-    }
 }

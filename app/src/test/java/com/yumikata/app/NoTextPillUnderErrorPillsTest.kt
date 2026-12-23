@@ -102,24 +102,4 @@ class NoTextPillUnderErrorPillsTest {
         assertTrue(windowY(pill) >= stackBottom())
     }
 
-    @Test fun `a re-raise of the error pills leaves the no-text pill below them, never on their line`() {
-        errorPills.show(ctx, display.displayId, TranslationError.Connection)
-        controller.showNoTextPill(display, "No text found")
-        settle()
-        val pill = noTextPill()!!
-        val below = windowY(pill)
-        assertTrue(below >= stackBottom())
-
-        // The icon's re-raise raises the stack: a fresh window, its size
-        // unknown until its first layout. A display-wide layout pass meanwhile
-        // (the icon's own add, a bar toggle) must not put the pill on the
-        // stack's line.
-        errorPills.raise(display.displayId)
-        val host = privateField("overlayHost") as OverlayHost
-        host.invalidateLayout(display.displayId)
-        assertEquals("held while the stack is unsized", below, windowY(pill))
-        settle()
-        assertEquals(below, windowY(pill))
-        assertTrue(windowY(pill) >= stackBottom())
-    }
 }

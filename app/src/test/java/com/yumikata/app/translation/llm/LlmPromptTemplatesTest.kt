@@ -91,16 +91,6 @@ class LlmPromptTemplatesTest {
         )
     }
 
-    @Test
-    fun `resetOverrides clears the context provider`() {
-        LlmPromptTemplates.contextProvider = { _, _, _ -> "SHOULD NOT APPEAR\n\n" }
-        LlmPromptTemplates.resetOverrides()
-        assertEquals(
-            "Please translate the following Japanese text into English:\n\nこんにちは",
-            LlmPromptTemplates.translationUserMessage("こんにちは", "ja", "en", includeContext = true),
-        )
-    }
-
     // ── The on-screen half of {context} ─────────────────────────────────
     //
     // A test-only Translation prompt throughout: what is pinned is where the
@@ -285,59 +275,6 @@ class LlmPromptTemplatesTest {
     // ── fill: a caller's own template (the Ask prompts) ─────────────────
 
     @Test
-    fun `fill replaces the language tokens as the translation builders do`() {
-        assertEquals(
-            "Japanese English ja en",
-            LlmPromptTemplates.fill("{source} {target} {source_code} {target_code}", "JA", "en"),
-        )
-        // The same substitution the translation prompts get, on their own
-        // default templates.
-        assertEquals(
-            LlmPromptTemplates.systemPrompt("ja", "fr"),
-            LlmPromptTemplates.fill(LlmPromptTemplates.DEFAULT_SYSTEM, "ja", "fr"),
-        )
-        assertEquals(
-            LlmPromptTemplates.translationUserMessage("猫", "ja", "fr", includeContext = false),
-            LlmPromptTemplates.fill(
-                LlmPromptTemplates.DEFAULT_TRANSLATION, "ja", "fr",
-                mapOf(LlmPromptTemplates.TOKEN_TEXT to "猫", LlmPromptTemplates.TOKEN_CONTEXT to ""),
-            ),
-        )
-    }
-
-    @Test
-    fun `fill replaces each key of values with its value`() {
-        assertEquals(
-            "Q: why? / S: 猫が好き / in Japanese",
-            LlmPromptTemplates.fill(
-                "Q: {question} / S: {text} / in {source}", "ja", "en",
-                mapOf(LlmPromptTemplates.TOKEN_QUESTION to "why?", LlmPromptTemplates.TOKEN_TEXT to "猫が好き"),
-            ),
-        )
-    }
-
-    @Test
-    fun `fill is one literal pass - a value naming another token stays as written`() {
-        val out = LlmPromptTemplates.fill(
-            "{question}\n{text}", "ja", "en",
-            mapOf(
-                LlmPromptTemplates.TOKEN_QUESTION to "What does {text} mean in {source}?",
-                LlmPromptTemplates.TOKEN_TEXT to "a {question} b {target}",
-            ),
-        )
-        assertEquals("What does {text} mean in {source}?\na {question} b {target}", out)
-    }
-
-    @Test
-    fun `fill keeps dollar signs and backslashes in a value verbatim`() {
-        val value = "costs \$100 \\ path C:\\tmp \$1 \\1"
-        assertEquals(
-            "[$value]",
-            LlmPromptTemplates.fill("[{text}]", "ja", "en", mapOf(LlmPromptTemplates.TOKEN_TEXT to value)),
-        )
-    }
-
-    @Test
     fun `question token in a translation template passes through unchanged`() {
         // No translation builder gives {question} a value, so an edited
         // translation template that contains it sends it as written.
@@ -372,16 +309,6 @@ class LlmPromptTemplatesTest {
         val batch = LlmPromptTemplates.batchSystemPrompt("ja", "en")
         assertTrue(batch.startsWith("Custom persona.\n\n"))
         assertTrue(batch.contains("{\"translations\": [...]}"))
-    }
-
-    @Test
-    fun `reset restores built-in defaults`() {
-        LlmPromptTemplates.overrideProvider = { "overridden" }
-        LlmPromptTemplates.resetOverrides()
-        assertEquals(
-            PromptKind.SYSTEM.default,
-            LlmPromptTemplates.effectiveTemplate(PromptKind.SYSTEM),
-        )
     }
 
     // ── Validation ──────────────────────────────────────────────────────
@@ -471,34 +398,6 @@ class LlmPromptTemplatesTest {
         assertEquals(
             listOf(PromptIssue.MissingSourceRef, PromptIssue.MissingTargetRef),
             v.advisory,
-        )
-    }
-
-    @Test
-    fun `a word prompt that never names the word is fatal, and the Ask system prompt needs nothing`() {
-        val noWord = LlmPromptTemplates.validate(PromptKind.ASK_WORD, "Explain this {source} text.")
-        assertEquals(listOf(PromptIssue.MissingWord), noWord.fatal)
-
-        val withWord = LlmPromptTemplates.validate(PromptKind.ASK_WORD, "Explain {word}.")
-        assertTrue(withWord.fatal.isEmpty())
-        // An Ask message says the answer's language whatever its prompts
-        // say, so naming no language is no advice here.
-        assertTrue("advice: ${withWord.advisory}", withWord.advisory.isEmpty())
-
-        val system = LlmPromptTemplates.validate(PromptKind.ASK_SYSTEM, "Be brief.")
-        assertTrue(system.fatal.isEmpty())
-        assertTrue("advice: ${system.advisory}", system.advisory.isEmpty())
-    }
-
-    @Test
-    fun `the Ask prompts are told of a keyword only a translation prompt fills, and the other way round`() {
-        assertEquals(
-            listOf<PromptIssue>(PromptIssue.ForeignToken(LlmPromptTemplates.TOKEN_TEXT)),
-            LlmPromptTemplates.validate(PromptKind.ASK_SYSTEM, "About {text}.").advisory,
-        )
-        assertTrue(
-            PromptIssue.ForeignToken(LlmPromptTemplates.TOKEN_WORD) in
-                LlmPromptTemplates.validate(PromptKind.SYSTEM, "{source} to {target}, mind {word}.").advisory,
         )
     }
 

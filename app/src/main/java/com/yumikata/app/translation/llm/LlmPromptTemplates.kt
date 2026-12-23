@@ -231,6 +231,12 @@ object LlmPromptTemplates {
     var contextProvider: (source: String, target: String, screenText: String?) -> String =
         { _, _, _ -> "" }
 
+    @VisibleForTesting
+    fun resetOverrides() {
+        overrideProvider = { null }
+        contextProvider = { _, _, _ -> "" }
+    }
+
     /** The raw template for [kind] — the user's override if saved, else the
      *  built-in default. Tokens NOT substituted; this is what the editor shows. */
     fun effectiveTemplate(kind: PromptKind): String =

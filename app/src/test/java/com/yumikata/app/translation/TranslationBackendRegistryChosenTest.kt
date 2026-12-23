@@ -388,26 +388,4 @@ class TranslationBackendRegistryChosenTest {
 
     // ── the list ─────────────────────────────────────────────────────────
 
-    @Test fun `the list is every service set up for the pair, in the waterfall's order`() {
-        val offline = FakeSwitchedBackend(id = "offline", priority = 30, requiresInternet = false, enabled = false)
-        val noKey = FakeSwitchedBackend(id = "no-key", priority = 5, setUp = false)
-        val off = FakeSwitchedBackend(id = "off", priority = 20, enabled = false)
-        val cooling = FakeSwitchedBackend(id = "cooling", priority = 10).apply {
-            cooldownState.recordParsedFailure(System.currentTimeMillis() + 60_000, "Rate limited")
-        }
-        val plain = FakeOnlineBackend(id = "plain", priority = 40)
-        TranslationBackendRegistry.init(listOf(offline, noKey, off, cooling, plain))
-
-        assertEquals(
-            "off and cooling are listed, what is not set up is not; a backend with no switch is its usable self",
-            listOf("cooling", "off", "offline", "plain"),
-            TranslationBackendRegistry.setUpFor("ja", "en").map { it.id },
-        )
-
-        TranslationBackendRegistry.setOrder(listOf("off"))
-        assertEquals(
-            listOf("off", "cooling", "offline", "plain"),
-            TranslationBackendRegistry.setUpFor("ja", "en").map { it.id },
-        )
-    }
 }

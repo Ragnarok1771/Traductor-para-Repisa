@@ -6,7 +6,6 @@ import com.yumikata.app.TranslationCache
 import com.yumikata.app.language.ChineseScriptVariant
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.model.TranslationLangContext
-import com.yumikata.app.ui.DegradedWarningKind
 import com.yumikata.app.ocr.ReaderTranslations
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -230,23 +229,6 @@ class GroupTranslatorTest {
         assertEquals("the waterfall never ran", 0, waterfall.translateCalls.get())
     }
 
-    @Test fun `the degraded sink hears each batch, and None on the same-language bypass`() = runBlocking {
-        TranslationBackendRegistry.init(listOf(waterfall))
-        val heard = mutableListOf<DegradedWarningKind>()
-        val translator = GroupTranslator(ctx, TranslationCache.shared) { heard += it }
-
-        translator.translateGroupsSeparately(listOf("一"))
-        assertEquals("a clean batch reports None", listOf(DegradedWarningKind.None), heard)
-
-        heard.clear()
-        translator.translateGroupsSeparately(listOf("一"))
-        assertEquals("a fully cached batch runs no waterfall and reports nothing", emptyList<DegradedWarningKind>(), heard)
-
-        com.yumikata.app.Prefs(ctx).setTarget("ja")
-        translator.translateGroupsSeparately(listOf("一"))
-        assertEquals("the bypass clears the badge", listOf(DegradedWarningKind.None), heard)
-    }
-
     @Test fun `the settings hooks reach the shared cache with no service running`() = runBlocking {
         TranslationBackendRegistry.init(listOf(waterfall))
         val camera = GroupTranslator(ctx, TranslationCache.shared)
@@ -305,18 +287,6 @@ class GroupTranslatorTest {
         )
         assertEquals("一 from the cache, 二 from the waterfall", 2, waterfall.translateCalls.get())
         assertEquals(2, picked.translateCalls.get())
-    }
-
-    @Test fun `a picked service's answer says nothing to the degradation sink`() = runBlocking {
-        val kinds = mutableListOf<DegradedWarningKind>()
-        TranslationBackendRegistry.init(listOf(waterfall, FakeDegradedBackend(id = "mlkit-fake", priority = 99)))
-        val translator = GroupTranslator(ctx, TranslationCache.shared) { kinds += it }
-
-        val result = translator.translateWith("mlkit-fake", listOf("一"), jaToEn)
-
-        assertEquals("the fallback picked on purpose is no fallback", listOf("offline-fallback" to "fake-degraded"), pairs(result))
-        assertNull(result.single().note)
-        assertEquals(emptyList<DegradedWarningKind>(), kinds)
     }
 
     @Test fun `a picked service's answer is in the result's own Chinese script, not the setting's`() = runBlocking {

@@ -73,7 +73,6 @@ class LiveStartStaleSelectionTest {
     private fun select(vararg displayIds: Int) {
         prefs.captureDisplayIds = displayIds.toSet()
         svc().gameDisplayIds = displayIds.toSet()
-        a11y!!.get().overlayUiController.reconcileFloatingIcons(freshAppearance = false)
         settle()
     }
 
@@ -89,8 +88,6 @@ class LiveStartStaleSelectionTest {
         )
         CaptureBackendResolver.reresolve(ctx)
         assertTrue(CaptureBackendResolver.active().requiresAccessibilityService)
-        CaptureLifecycle.setFloatingIconSuppressed(ctx, false)
-        prefs.overlayMode = OverlayMode.FURIGANA
         val built = Robolectric.buildService(PlayTranslateAccessibilityService::class.java).create()
         a11y = built
         PlayTranslateAccessibilityService.instance = built.get()
@@ -103,7 +100,6 @@ class LiveStartStaleSelectionTest {
         service = null
         a11y?.get()?.overlayUiController?.hideAll()
         PlayTranslateAccessibilityService.instance = null
-        CaptureLifecycle.setFloatingIconSuppressed(ctx, true)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
         clearPrefs()
     }

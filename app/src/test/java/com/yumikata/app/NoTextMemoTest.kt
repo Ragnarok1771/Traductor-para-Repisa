@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import com.yumikata.app.language.SourceLangId
-import com.yumikata.app.ocr.FallbackFrameReader
 import com.yumikata.app.ocr.FrameReader
 import com.yumikata.app.ocr.FrameReading
 import com.yumikata.app.ocr.NoTextMemo
@@ -206,22 +205,6 @@ class NoTextMemoTest {
         reader.attribution = null
         repeat(3) { read(frame()) }
         assertEquals(3, reader.reads)
-    }
-
-    @Test fun `a fallback's reading is not remembered, so the reader asked is asked again`() {
-        val cloud = ScriptedReader(failure = IOException("unreachable"))
-        val device = ScriptedReader()
-        val routed = { FallbackFrameReader(cloud, device) }
-        assertNull(read(frame(), by = routed()).result)
-        assertNull(read(frame(), by = routed()).result)
-        assertEquals("the cloud is tried on every read while it fails", 2, cloud.reads)
-        assertEquals(2, device.reads)
-        // The cloud reads again and finds nothing: its own answer is kept.
-        cloud.failure = null
-        read(frame(), by = routed())
-        read(frame(), by = routed())
-        assertEquals(3, cloud.reads)
-        assertEquals(2, device.reads)
     }
 
     @Test fun `a read that fails remembers nothing`() {

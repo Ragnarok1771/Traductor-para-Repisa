@@ -171,6 +171,12 @@ class ReaderTranslations private constructor(
         return ReaderTranslations(source, target, providerName, shared, composed)
     }
 
+    /** For the reader that made them: the provisional translations so far, by
+     *  group index. Ignored once settled. */
+    fun deliver(byGroup: Map<Int, String>) {
+        shared.state.update { if (it.settled) it else ReaderProgress(merged(byGroup), settled = false) }
+    }
+
     /** For the reader that made them: its final word, by group index, after
      *  which nothing changes; a second settle is ignored. With nothing, the
      *  reader delivered no more than [ready] (it failed, was deferred,

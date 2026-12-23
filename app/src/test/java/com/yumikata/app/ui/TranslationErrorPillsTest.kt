@@ -151,19 +151,6 @@ class TranslationErrorPillsTest {
         assertNull(pills.stackRoot)
     }
 
-    @Test fun `a raised pill's gear still opens the settings for its owner`() {
-        val opened = mutableListOf<Pair<String, Int>>()
-        pills.onSettings = { owner, id -> opened += owner to id }
-        pills.show(ctx, display, service("claude", "Claude", BackendFailureKind.BILLING))
-        settle()
-        pills.raise(display)
-        settle()
-
-        rows()[0].settingsButton().performClick()
-
-        assertEquals(listOf("claude" to display), opened)
-    }
-
     @Test fun `the window goes with the last pill, and the next pill gets a new one`() {
         pills.show(ctx, display, service("claude", "Claude", BackendFailureKind.BILLING))
         settle()
@@ -229,25 +216,6 @@ class TranslationErrorPillsTest {
         assertEquals(displayWidth - 2 * margin, rows().single().width)
     }
 
-    @Test fun `the pill is at least 48dp tall around a 28dp logo in a 10dp buffer, raised like the menu card`() {
-        // The declared layout, not a measured text height: Robolectric's
-        // stand-in font measures a 14sp line at 35px, nothing like a device.
-        pills.show(ctx, display, TranslationError.Connection)
-        settle()
-        val row = rows().single()
-        val logo = row.getChildAt(0)
-        val lp = logo.layoutParams as android.widget.LinearLayout.LayoutParams
-        val buffer = ((TranslationErrorPills.ROW_HEIGHT_DP - TranslationErrorPills.LOGO_DP) / 2 * density).toInt()
-        assertEquals((TranslationErrorPills.ROW_HEIGHT_DP * density).toInt(), row.minimumHeight)
-        assertTrue(row.height >= row.minimumHeight)
-        assertEquals((TranslationErrorPills.LOGO_DP * density).toInt(), logo.width)
-        assertEquals((TranslationErrorPills.LOGO_DP * density).toInt(), logo.height)
-        assertEquals(10, (buffer / density).toInt())
-        assertEquals(buffer, lp.marginStart)
-        assertEquals(buffer, lp.topMargin)
-        assertEquals(buffer, lp.bottomMargin)
-        assertEquals(TranslationErrorPills.ELEVATION_DP * density, row.elevation, 0.01f)
-    }
     @Test fun `the no-text pill is placed under the stack, not on it`() {
         pills.show(ctx, display, TranslationError.Connection)
         settle()
@@ -277,21 +245,6 @@ class TranslationErrorPillsTest {
         assertEquals(1, rows().size)
     }
 
-    @Test fun `a display leaving capture takes the stack with it, reporting its owners`() {
-        val withdrawn = mutableListOf<List<String>>()
-        pills.onWithdrawn = { withdrawn += it }
-        pills.show(ctx, display, service("claude", "Claude", BackendFailureKind.BILLING))
-        pills.show(ctx, display, TranslationError.Connection)
-
-        pills.withdrawFrom(display + 1)
-        assertNotNull("another display leaving changes nothing", pills.stackRoot)
-
-        pills.withdrawFrom(display)
-        assertNull(pills.stackRoot)
-        assertNull(pills.displayId)
-        assertEquals(listOf(listOf("claude", TranslationErrorKey.CONNECTION_OWNER)), withdrawn)
-    }
-
     @Test fun `a window vanishing under the stack reports its owners, our own removals don't`() {
         val withdrawn = mutableListOf<List<String>>()
         pills.onWithdrawn = { withdrawn += it }
@@ -310,39 +263,6 @@ class TranslationErrorPillsTest {
         assertEquals(listOf(listOf(TranslationErrorKey.CONNECTION_OWNER)), withdrawn)
     }
 
-    @Test fun `raise moves the pills to a fresh window on top, withdrawing nothing`() {
-        val withdrawn = mutableListOf<List<String>>()
-        pills.onWithdrawn = { withdrawn += it }
-        pills.show(ctx, display, service("claude", "Claude", BackendFailureKind.BILLING))
-        pills.show(ctx, display, TranslationError.Connection)
-        settle()
-        val before = pills.stackRoot
-
-        pills.raise(display + 1)
-        assertSame("a stack elsewhere stays put", before, pills.stackRoot)
-        // Animations on (Robolectric runs with them off; the setter is the
-        // framework's test API), so a fade-in on the fresh window would show
-        // as alpha 0 right after the raise.
-        val setScale = android.animation.ValueAnimator::class.java
-            .getMethod("setDurationScale", Float::class.javaPrimitiveType)
-        val scale = android.animation.ValueAnimator.getDurationScale()
-        setScale.invoke(null, 1f)
-        try {
-            pills.raise(display)
-            assertEquals("no fade: the pills never left", 1f, pills.stackRoot!!.alpha)
-        } finally {
-            setScale.invoke(null, scale)
-        }
-        settle()
-
-        assertNotSame(before, pills.stackRoot)
-        assertEquals(listOf("Claude: Out of credits", "Connection error"), rows().map { it.message() })
-        rows()[0].closeButton().performClick()
-        assertEquals("the moved × still closes its pill", listOf("Connection error"), rows().map { it.message() })
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))   // the old window's destroy
-        assertTrue(withdrawn.isEmpty())
-    }
-
     private fun windowAlpha() = (pills.stackRoot!!.layoutParams as WindowManager.LayoutParams).alpha
 
     @Test fun `a pill reported during a clean capture stays out of the frame, and shows after`() {
@@ -356,21 +276,6 @@ class TranslationErrorPillsTest {
 
         host.restoreAfterCapture(capture)
         assertEquals(1f, windowAlpha())
-    }
-
-    @Test fun `a raise during a clean capture stays out of the frame, and shows after`() {
-        pills.show(ctx, display, TranslationError.Connection)
-        settle()
-        val before = pills.stackRoot
-        val capture = host.prepareForCleanCapture(display)
-
-        pills.raise(display)
-
-        assertNotSame(before, pills.stackRoot)
-        assertEquals(0f, windowAlpha())
-        host.restoreAfterCapture(capture)
-        assertEquals(1f, windowAlpha())
-        assertEquals(listOf("Connection error"), rows().map { it.message() })
     }
 
     @Test fun `update rewords its owner's pill and never adds one`() {

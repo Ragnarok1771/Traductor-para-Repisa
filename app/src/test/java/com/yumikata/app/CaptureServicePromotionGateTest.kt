@@ -35,31 +35,13 @@ class CaptureServicePromotionGateTest {
 
     @Before fun setUp() {
         clearPrefs()
-        MainActivity.isInForeground = false
         service = Robolectric.buildService(CaptureService::class.java).create()
     }
 
     @After fun tearDown() {
-        MainActivity.isInForeground = false
         service?.destroy()
         service = null
         clearPrefs()
-    }
-
-    @Test fun `a refusal from the platform is caught and deferred, and retried`() {
-        val svc = service!!.get()
-        svc.mediaProjectionActivated = true
-        shadowOf(svc).setThrowInStartForeground(
-            ForegroundServiceStartNotAllowedException("background start refused")
-        )
-
-        svc.updateForegroundState()
-
-        assertEquals("not promoted", 0, shadowOf(svc).lastForegroundNotificationId)
-        // The service is alive, and the next call tries again.
-        shadowOf(svc).setThrowInStartForeground(null)
-        svc.updateForegroundState()
-        assertNotEquals("promoted once allowed", 0, shadowOf(svc).lastForegroundNotificationId)
     }
 
     @Test fun `the pre-capture type promotion is also a deferral, not a crash`() {
@@ -71,19 +53,6 @@ class CaptureServicePromotionGateTest {
         svc.ensureMediaProjectionForegroundType()
 
         assertEquals("not promoted", 0, shadowOf(svc).lastForegroundNotificationId)
-    }
-
-    @Test fun `a plain restore start does not promote unconditionally`() {
-        val svc = service!!.get()
-        shadowOf(svc).setThrowInStartForeground(
-            ForegroundServiceStartNotAllowedException("background start refused")
-        )
-
-        svc.onStartCommand(
-            Intent(ctx, CaptureService::class.java).setAction(CaptureService.ACTION_PLAIN_START), 0, 1,
-        )
-
-        assertEquals("startForeground never ran", 0, shadowOf(svc).lastForegroundNotificationId)
     }
 
     @Test fun `a credited start still promotes before it settles`() {

@@ -142,6 +142,17 @@ object MangaOcrRefiner {
         return lines.sumOf { it.text.length } <= MAX_BLOCK_CHARS
     }
 
+    /** Test seam: drive the transform with an injected [BlockReader]. Production
+     *  [refine] goes through [MangaOcrBridge.withRecognizer], which owns the session
+     *  lock. */
+    internal suspend fun refineWith(
+        reader: BlockReader,
+        groups: List<LayoutGroup>,
+        processed: Bitmap,
+        sourceLang: String,
+        logText: Boolean = false,
+    ): Refined = runRefinement(reader, groups, processed, sourceLang, logText)
+
     /**
      * Returns [Refined]: [groups] with eligible groups re-read by manga-ocr where the
      * aligned reading differs from the base, plus the decoded-block count for the

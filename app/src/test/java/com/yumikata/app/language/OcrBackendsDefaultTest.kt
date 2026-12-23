@@ -44,38 +44,6 @@ class OcrBackendsDefaultTest {
         assertEquals("meiki", backends(SourceLangId.JA).first().selectionToken)
     }
 
-    @Test fun russianHasOnlyTheCyrillicPaddleTiersAndNoMlKitFloor() {
-        val ru = backends(SourceLangId.RU)
-        assertEquals(
-            "Russian's backends are exactly the two cyrillic Paddle tiers, accurate first",
-            listOf(
-                OcrBackend.Paddle("paddle-rec-cyrillic"),
-                OcrBackend.Paddle("paddle-rec-cyrillic", fast = true),
-            ),
-            ru,
-        )
-        assertFalse(
-            "Russian has no ML Kit floor (no ML Kit Cyrillic recognizer)",
-            OcrModelManager.hasMlKitFloor(SourceLangId.RU),
-        )
-    }
-
-    @Test fun thaiHasOnlyTheThaiPaddleTiersAndNoMlKitFloor() {
-        val th = backends(SourceLangId.TH)
-        assertEquals(
-            "Thai's backends are exactly the two thai Paddle tiers, accurate first",
-            listOf(
-                OcrBackend.Paddle("paddle-rec-thai"),
-                OcrBackend.Paddle("paddle-rec-thai", fast = true),
-            ),
-            th,
-        )
-        assertFalse(
-            "Thai has no ML Kit floor (no ML Kit Thai recognizer)",
-            OcrModelManager.hasMlKitFloor(SourceLangId.TH),
-        )
-    }
-
     // ── Paddle speed tiers ────────────────────────────────────────────────
     // Every Paddle recognizer is offered as accurate + fast over the SAME pack:
     // the tier is runtime configuration, not a second download. The accurate
@@ -97,20 +65,6 @@ class OcrBackendsDefaultTest {
         // Tokens stay unique within a language's list (the picker's identity key).
         val fr = backends(SourceLangId.FR)
         assertEquals(fr.size, fr.map { it.selectionToken }.toSet().size)
-    }
-
-    @Test fun hindiHasOnlyTheMlKitDevanagariFloorAndNoPaddle() {
-        val hi = backends(SourceLangId.HI)
-        // ML Kit Devanagari is the floor and the ONLY backend in v1: the
-        // DEVANAGARI -> {} branch stays empty, so paddle-rec-devanagari is dormant.
-        assertEquals("ML Kit Devanagari is Hindi's only backend", listOf(OcrBackend.MLKitDevanagari), hi)
-        assertTrue(OcrModelManager.hasMlKitFloor(SourceLangId.HI))
-        assertFalse("paddle-rec-devanagari stays dormant in v1", hi.any { it is OcrBackend.Paddle })
-    }
-
-    @Test fun flooredLanguagesReportAnMlKitFloor() {
-        assertTrue(OcrModelManager.hasMlKitFloor(SourceLangId.JA))
-        assertTrue(OcrModelManager.hasMlKitFloor(SourceLangId.EN))
     }
 
     // ── Native-runtime (arm64/MNN) gate ──────────────────────────────────

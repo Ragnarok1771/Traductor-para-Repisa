@@ -2,7 +2,6 @@ package com.yumikata.app.ocr.registry
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.yumikata.app.OcrTokenScope
 import com.yumikata.app.Prefs
 import com.yumikata.app.language.OcrBackend
 import com.yumikata.app.language.SourceLangId
@@ -52,8 +51,6 @@ class OcrEngineSelectionByLanguageTest {
         OcrModelManager.appContext = ctx
         for (id in SourceLangId.entries) {
             prefs.clearOcrBackendToken(id)
-            prefs.clearCameraOcrBackendToken(id)
-            prefs.clearImportOcrBackendToken(id)
         }
     }
 
@@ -68,9 +65,9 @@ class OcrEngineSelectionByLanguageTest {
             OcrModelManager.availableBackends(ctx, id).any { (it as? OcrBackend.Paddle)?.fast == true }
         }
 
-    private fun resolvedToken(id: SourceLangId, scope: OcrTokenScope = OcrTokenScope.GLOBAL): String? =
+    private fun resolvedToken(id: SourceLangId): String? =
         OcrModelManager.engineForSelected(
-            id, scope,
+            id,
             isInstalled = { true },
             build = { FakeEngine },
         )?.first?.selectionToken
@@ -88,17 +85,6 @@ class OcrEngineSelectionByLanguageTest {
                 assertEquals("engine for ${other.code} while ${id.code} differs", "paddle", resolvedToken(other))
             }
         }
-    }
-
-    @Test fun `a tool's own selection inherits the global one until set, per language`() {
-        prefs.setOcrBackendToken(SourceLangId.ZH, "paddle")
-        prefs.setOcrBackendToken(SourceLangId.ZH_HANT, "paddle-fast")
-        assertEquals("paddle-fast", resolvedToken(SourceLangId.ZH_HANT, OcrTokenScope.CAMERA))
-        assertEquals("paddle-fast", resolvedToken(SourceLangId.ZH_HANT, OcrTokenScope.IMPORT))
-        prefs.setCameraOcrBackendToken(SourceLangId.ZH_HANT, "paddle")
-        assertEquals("paddle", resolvedToken(SourceLangId.ZH_HANT, OcrTokenScope.CAMERA))
-        assertEquals("paddle-fast", resolvedToken(SourceLangId.ZH_HANT, OcrTokenScope.IMPORT))
-        assertEquals("paddle-fast", resolvedToken(SourceLangId.ZH_HANT))
     }
 
     @Test fun `an unset selection runs the installed default with nothing written`() {

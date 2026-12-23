@@ -69,10 +69,6 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
 
     private var stack: Stack? = null
 
-    /** The display whose stack [raise] is replacing, while the fresh window
-     *  is being added: a stack is there, its size not yet known. */
-    private var raisingOn: Int? = null
-
     /** The display the stack is on, or null when no pill is up. */
     val displayId: Int? get() = stack?.displayId
 
@@ -138,6 +134,9 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
         if (stack != null) removeStack()
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal val stackRoot: LinearLayout? get() = stack?.root
+
     /**
      * Screen rect of the stack on [displayId], for the OCR blackout and the
      * pinhole mode: the whole window, pills and the room their shadows fall
@@ -169,12 +168,11 @@ internal class TranslationErrorPills(private val overlayHost: OverlayHost) {
     }
 
     /** A stack is on [displayId] whose size is not known yet: just shown and
-     *  not laid out, or being replaced by [raise]. A window placed below it
+     *  not laid out. A window placed below it
      *  stays where it is meanwhile, rather than jump onto the stack's line
      *  for the frame until the stack's first layout (which lays the display
      *  out again). */
-    fun stackPendingOn(displayId: Int): Boolean =
-        raisingOn == displayId || stack?.let { it.displayId == displayId && it.root.height <= 0 } == true
+    fun stackPendingOn(displayId: Int): Boolean = stack?.let { it.displayId == displayId && it.root.height <= 0 } == true
 
     /**
      * The stack window's layout ([OverlayPlacement.Placed]), run by the host

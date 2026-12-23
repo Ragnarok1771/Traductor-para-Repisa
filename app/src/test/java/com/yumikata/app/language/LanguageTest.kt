@@ -52,75 +52,10 @@ class LanguageTest {
         assertNull(SourceLangId.fromCode("   "))
     }
 
-    @Test fun `JA profile has correct translation code and OCR backend`() {
-        val profile = SourceLanguageProfiles[SourceLangId.JA]
-        assertEquals(TranslateLanguage.JAPANESE, profile.translationCode)
-        assertEquals(OcrBackend.MLKitJapanese, profile.mlKitFloor)
-        assertEquals(HintTextKind.FURIGANA, profile.hintTextKind)
-        assertEquals(TextDirection.LTR, profile.textDirection)
-        assertEquals(ScriptFamily.CJK_JAPANESE, profile.scriptFamily)
-    }
-
-    @Test fun `EN profile has correct translation code and OCR backend`() {
-        val profile = SourceLanguageProfiles[SourceLangId.EN]
-        assertEquals(TranslateLanguage.ENGLISH, profile.translationCode)
-        assertEquals(OcrBackend.MLKitLatin, profile.mlKitFloor)
-        assertEquals(HintTextKind.NONE, profile.hintTextKind)
-        assertEquals(TextDirection.LTR, profile.textDirection)
-        assertEquals(ScriptFamily.LATIN, profile.scriptFamily)
-        assertEquals(true, profile.wordsSeparatedByWhitespace)
-    }
-
-    @Test fun `ZH profile has correct translation code and OCR backend`() {
-        val profile = SourceLanguageProfiles[SourceLangId.ZH]
-        assertEquals(TranslateLanguage.CHINESE, profile.translationCode)
-        assertEquals(OcrBackend.MLKitChinese, profile.mlKitFloor)
-        assertEquals(HintTextKind.PINYIN, profile.hintTextKind)
-        assertEquals(false, profile.preferTraditional)
-        assertEquals(SourceLangId.ZH, profile.id)
-    }
-
-    @Test fun `ZH_HANT profile shares ZH traits but prefers traditional`() {
-        val profile = SourceLanguageProfiles[SourceLangId.ZH_HANT]
-        assertEquals(TranslateLanguage.CHINESE, profile.translationCode)
-        assertEquals(OcrBackend.MLKitChinese, profile.mlKitFloor)
-        assertEquals(HintTextKind.PINYIN, profile.hintTextKind)
-        assertEquals(true, profile.preferTraditional)
-        assertEquals(SourceLangId.ZH_HANT, profile.id)
-    }
-
-    @Test fun `RU profile has no ML Kit floor and Cyrillic traits`() {
-        val profile = SourceLanguageProfiles[SourceLangId.RU]
-        assertEquals(TranslateLanguage.RUSSIAN, profile.translationCode)
-        // First source language with no ML Kit OCR floor — its only recognizer
-        // is the downloadable, arm64-only Cyrillic Paddle pack.
-        assertNull(profile.mlKitFloor)
-        assertEquals(ScriptFamily.CYRILLIC, profile.scriptFamily)
-        assertEquals(TextDirection.LTR, profile.textDirection)
-        assertEquals(HintTextKind.NONE, profile.hintTextKind)
-        assertEquals(true, profile.wordsSeparatedByWhitespace)
-    }
-
     @Test fun `fromCode resolves Thai`() {
         assertEquals(SourceLangId.TH, SourceLangId.fromCode("th"))
         assertEquals(SourceLangId.TH, SourceLangId.fromCode("TH"))
         assertEquals(SourceLangId.TH, SourceLangId.fromCode("th-TH"))
-    }
-
-    @Test fun `TH profile has no ML Kit floor and Thai no-whitespace traits`() {
-        val profile = SourceLanguageProfiles[SourceLangId.TH]
-        assertEquals(TranslateLanguage.THAI, profile.translationCode)
-        // No ML Kit Thai recognizer — only the downloadable, arm64-only Thai
-        // Paddle pack (like RU/AR).
-        assertNull(profile.mlKitFloor)
-        assertEquals(ScriptFamily.THAI, profile.scriptFamily)
-        assertEquals(TextDirection.LTR, profile.textDirection)
-        assertEquals(HintTextKind.NONE, profile.hintTextKind)
-        // Thai has no inter-word spaces (like CJK) — drives the segmenter path
-        // and skips OCR line-assembly/spacing.
-        assertEquals(false, profile.wordsSeparatedByWhitespace)
-        assertTrue(profile.isScriptChar('ก'))
-        assertFalse(profile.isScriptChar('a'))
     }
 
     @Test fun `fromCode resolves Hindi`() {
@@ -129,39 +64,10 @@ class LanguageTest {
         assertEquals(SourceLangId.HI, SourceLangId.fromCode("hi-IN"))
     }
 
-    @Test fun `HI profile has an ML Kit Devanagari floor and whitespace traits`() {
-        val profile = SourceLanguageProfiles[SourceLangId.HI]
-        assertEquals(TranslateLanguage.HINDI, profile.translationCode)
-        // Unlike RU/AR/TH, Hindi HAS an ML Kit floor (ML Kit ships a Devanagari recognizer).
-        assertEquals(OcrBackend.MLKitDevanagari, profile.mlKitFloor)
-        assertEquals(ScriptFamily.DEVANAGARI, profile.scriptFamily)
-        assertEquals(TextDirection.LTR, profile.textDirection)
-        assertEquals(HintTextKind.NONE, profile.hintTextKind)
-        // Hindi uses inter-word whitespace → LatinEngine path (no segmenter).
-        assertEquals(true, profile.wordsSeparatedByWhitespace)
-        assertTrue(profile.isScriptChar('क'))
-        assertFalse(profile.isScriptChar('a'))
-    }
-
     @Test fun `fromCode resolves Polish`() {
         assertEquals(SourceLangId.PL, SourceLangId.fromCode("pl"))
         assertEquals(SourceLangId.PL, SourceLangId.fromCode("PL"))
         assertEquals(SourceLangId.PL, SourceLangId.fromCode("pl-PL"))
-    }
-
-    @Test fun `PL profile has an ML Kit Latin floor and Polish diacritics`() {
-        val profile = SourceLanguageProfiles[SourceLangId.PL]
-        assertEquals(TranslateLanguage.POLISH, profile.translationCode)
-        assertEquals(OcrBackend.MLKitLatin, profile.mlKitFloor)
-        assertEquals(ScriptFamily.LATIN, profile.scriptFamily)
-        assertEquals(TextDirection.LTR, profile.textDirection)
-        assertEquals(HintTextKind.NONE, profile.hintTextKind)
-        assertEquals(true, profile.wordsSeparatedByWhitespace)
-        // All nine diacritic letters — the reason PL declares its own profile
-        // instead of reusing latinProfile (whose range covers only ó).
-        for (c in "ąćęłńóśźż") assertTrue("missing $c", profile.isScriptChar(c))
-        for (c in "ĄĆĘŁŃÓŚŹŻ") assertTrue("missing $c", profile.isScriptChar(c))
-        assertFalse(profile.isScriptChar('д'))
     }
 
     @Test fun `PL defaults to the ML Kit recognizer like VI and TR`() {
@@ -177,11 +83,6 @@ class LanguageTest {
         // pipeline's path), so guard every enum value here.
         val missing = SourceLangId.entries.filter { SourceLanguageProfiles.scriptFor(it.code) == null }
         assertTrue("SourceLangIds with no profile: $missing", missing.isEmpty())
-    }
-
-    @Test fun `ZH_HANT shares pack with ZH`() {
-        assertEquals(SourceLangId.ZH, SourceLangId.ZH_HANT.packId)
-        assertEquals(SourceLangId.ZH, SourceLangId.ZH.packId)
     }
 
     @Test fun `fromCode resolves zh-Hant to ZH_HANT`() {

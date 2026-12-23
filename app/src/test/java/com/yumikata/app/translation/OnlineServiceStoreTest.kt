@@ -451,14 +451,4 @@ class OnlineServiceStoreTest {
         assertEquals("sk-new", OnlineServiceStore.readKey("uuid-9"))
     }
 
-    @Test fun `readKey for deepl falls back to the baked build key only when the slot is absent`() {
-        // No suppression: slot genuinely absent → BuildConfig bootstrap
-        // (empty on distributed builds, personal key on dev builds).
-        initStore()
-        assertEquals(BuildConfig.DEEPL_API_KEY, OnlineServiceStore.readKey("deepl"))
-
-        // Explicitly cleared slot must NOT resurrect the baked key.
-        suppressBakedDeeplKey()
-        assertEquals("", OnlineServiceStore.readKey("deepl"))
-    }
 }
