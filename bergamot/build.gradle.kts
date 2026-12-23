@@ -19,6 +19,8 @@ android {
             // gates on Process.is64Bit() so the 32-bit slice never loads this
             // (same pattern as :mnn).
             abiFilters += listOf("arm64-v8a")
+            // Solo para probar los motores en un emulador de PC.
+            if (project.hasProperty("emulador")) abiFilters += "x86_64"
         }
         externalNativeBuild {
             cmake {

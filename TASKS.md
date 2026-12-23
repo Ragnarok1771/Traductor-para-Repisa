@@ -1,5 +1,16 @@
 # TASKS — Traductor (antes Yumikata)
 
+## Versión 0.4.0 — Entrega para revisión
+Hecho: ver `CHANGELOG.md`. Queda:
+- [ ] Pruebas físicas en la AYN Thor: `docs/0.4.0/PRUEBAS_AYN_THOR.md`.
+- [ ] Clave de firma propia antes de publicar.
+- [ ] OpenCV reducido a dos módulos (ahorraría unos 20 MB): exige compilar OpenCV aparte.
+- [ ] Decidir con pruebas en la Thor si alguno de los modelos grandes sobra.
+
+---
+
+# Historial (hasta 0.3.0, sin actualizar)
+
 ## Versión 0.3.0 — Entrega para revisión (PARCIAL)
 - [x] Nombre Traductor, icono A/あ, versionCode 102, versionName 0.3.0.
 - [x] Panel de control en Inicio (estado, idioma, motor, chips de control).

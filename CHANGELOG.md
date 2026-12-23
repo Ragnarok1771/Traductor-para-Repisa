@@ -1,5 +1,34 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.0 — 2026-12-23 (entrega para revisión)
+Cambio de desarrollador, auditoría completa y puesta a punto. Detalle en
+`docs/0.4.0/MODIFICACIONES.md`.
+
+**Añadido**
+- Panel de control propio para la pantalla inferior.
+- Motores locales recuperados: PaddleOCR, Meiki, MangaOCR, Bergamot, HY-MT2, Qwen 3.5 y Gemma 4.
+- «Preparar para viajar»: descargar, cancelar, reanudar, borrar, comprobar archivos y probar el par leyendo y traduciendo de verdad.
+- Zonas excluidas permanentes, glosario general y perfil por juego.
+- Fuente, contorno, sombra, márgenes, alineación, duración y tamaño fijo, con vista previa.
+- Idioma automático en vivo con varios indicios antes de cambiar.
+- Mosaico de ajustes rápidos y tres atajos de mando.
+
+**Corregido**
+- La traducción continua se paraba sola al salir de la aplicación.
+- El filtro podía colocar una traducción sobre otro texto.
+- Se pedía permiso de captura cada vez que se pausaba.
+- La sesión figuraba activa después de perder el permiso.
+- Las peticiones en línea seguían tras pulsar Detener.
+- ML Kit descargaba modelos sin preguntar.
+- Un acceso directo al gestor de ventanas que en AYN puede bloquear la aplicación.
+
+**Retirado**
+- Icono flotante, asistente inicial, Anki, Yomitan, diccionarios, furigana, pinyin, cámara, grabación de voz, preguntas a la IA, servicios en la nube del proyecto original, actualizador y apoyo económico.
+- El registro de cada botón pulsado, la copia de seguridad en la nube y el permiso para saltarse el ahorro de batería.
+
+**Compilación**
+- versionCode 103. APK optimizado con R8. Interfaz solo en español.
+
 ## 0.3.0 — 2026-12-21 (entrega para revisión)
 - Nombre visible **Traductor**; icono propio (A/あ); versionCode 102, versionName 0.3.0.
 - Inicio directo con panel de control (estado, idioma, motor y chips: Origen, ⇄, Destino, Detectar auto, Motor, Pantalla, Región, Presentación, Captura puntual, Iniciar auto, Detener, Preparar para viajar, Filtros, Ajustes).

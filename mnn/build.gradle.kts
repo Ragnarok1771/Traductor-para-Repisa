@@ -24,6 +24,8 @@ android {
             // hardware gate in OnDeviceLlmBackend.supportsRequiredAbi() is
             // what hides the MNN backend rows in Settings on 32-bit.
             abiFilters += listOf("arm64-v8a")
+            // Solo para probar los motores en un emulador de PC.
+            if (project.hasProperty("emulador")) abiFilters += "x86_64"
         }
         externalNativeBuild {
             cmake {

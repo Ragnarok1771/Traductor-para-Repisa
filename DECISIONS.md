@@ -1,5 +1,41 @@
 # DECISIONS — Traductor (antes Yumikata)
 
+## D-026. Cambio de desarrollador (0.4.0)
+El código de 0.3.0 se conserva intacto en el commit `eeca097`. Lo retirado en 0.4.0 se recupera desde ahí.
+
+## D-027. Lo educativo se borra, no se oculta (0.4.0)
+Sustituye a D-004 por encargo del propietario. La lectura y la traducción no dependían de nada de ello.
+
+## D-028. Interfaz solo en español (0.4.0)
+Sustituye a «se conservan los idiomas del original». Había doce idiomas con textos que ya no existen; mantenerlas costaba tamaño y no servían a nadie.
+
+## D-029. Sin icono flotante (0.4.0)
+Se controla desde el panel, la notificación, el mosaico y los atajos. Sigue habiendo ventanas sobre el juego: los recuadros de traducción, los avisos y el editor de zonas.
+
+## D-030. La sesión no depende de que la app esté a la vista (0.4.0)
+Lo que la mantiene honesta es la notificación: si Android no deja mostrarla, la sesión se cierra. Excepción: «Solo aquí» se detiene al ocultar el panel, porque capturaría sin enseñar nada.
+
+## D-031. Motor automático (0.4.0)
+En línea (si se activó) → Bergamot → ML Kit. Los modelos de más de 1 GB solo se usan si se eligen: compiten con el juego por la memoria.
+
+## D-032. Descargas directas del origen (0.4.0)
+Sustituye a D-010. Hugging Face y el almacén de Mozilla, con SHA-256 en el catálogo. Ya no se pasa por `packs.playtranslate.com`: era un tercero que podía desaparecer y que veía cada descarga.
+
+## D-033. Hunyuan-MT 1.5 fuera (0.4.0)
+Su licencia excluye regiones. HY-MT2 lo sustituye con Apache-2.0.
+
+## D-034. APK de versión, no de depuración (0.4.0)
+R8 y recursos recortados. Se firma con la clave de depuración del equipo que compila, para poder actualizar la instalación existente. Antes de publicar hará falta una clave propia.
+
+## D-035. Permisos (0.4.0)
+Sustituye a D-014. Quedan siete: red y estado de red (descargas y servicios opcionales), servicio en primer plano con sus dos tipos (captura visible), notificaciones, y mostrar sobre otras apps (recuadros sin accesibilidad).
+
+## D-036. Sin copia de seguridad del sistema (0.4.0)
+`allowBackup=false`: el historial y las claves no deben subir a la nube. Coste: al desinstalar se pierden los ajustes.
+
+## D-037. La opacidad del cuadro no se aplica con captura mezclada (0.4.0)
+Cuando la captura incluye nuestros recuadros, la detección de cambios necesita una opacidad conocida.
+
 ## D-020. Nombre Traductor e icono A/あ (0.3.0)
 La app se llama «Traductor» en lanzador, servicio, notificaciones, textos visibles y `rootProject.name`. El paquete sigue siendo `com.yumikata.app` y las preferencias `yumikata_prefs` para conservar la actualización. Icono adaptativo propio con dos recuadros A y あ.
 

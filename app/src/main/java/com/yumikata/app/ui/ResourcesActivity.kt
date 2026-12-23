@@ -76,7 +76,7 @@ class ResourcesActivity : PageActivity() {
                 "Comprobado el ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(verified))} " +
                     "con una lectura y una traducción reales."
             } else {
-                "La prueba lee una frase de muestra y la traduce en el teléfono. Solo entonces se marca como listo."
+                "La prueba lee una frase de muestra y la traduce en la consola. Solo entonces se marca como listo."
             },
         )
         if (!checking) {
@@ -128,7 +128,7 @@ class ResourcesActivity : PageActivity() {
                     ResourceManager.cancel(r)
                 }
             State.NotInstalled, is State.Failed ->
-                if (blocked) toast("Este teléfono no puede usar ese modelo") else downloadAll(listOf(r))
+                if (blocked) toast("Este aparato no puede usar ese modelo") else downloadAll(listOf(r))
         }
     }
 

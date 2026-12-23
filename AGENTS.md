@@ -1,64 +1,62 @@
-# AGENTS.md — Reglas permanentes de Yumikata
+# AGENTS.md — Reglas permanentes de Traductor
 
-Estas reglas aplican a todo el desarrollo de Yumikata.
+Valen para cualquiera que desarrolle Traductor. El desarrollo lo llevó
+Freebuff hasta la 0.3.0 y Claude Code desde la 0.4.0.
 
-## Idioma y comunicación
-- Comunicar siempre al propietario en español latino, claro y directo.
-- No declarar una función como verificada solo porque el código existe.
-- Una compilación exitosa no es una prueba funcional.
-- Nunca inventar resultados de rendimiento, capturas ni pruebas.
+## Comunicación
+- Al propietario, siempre en español latino, claro y directo.
+- Una función no está verificada porque el código exista ni porque compile.
+- Lo probado en un emulador se dice así: nunca como probado en la consola.
+- Nunca inventar resultados, tiempos ni capturas.
 
 ## Origen y licencia
-- Yumikata es una adaptación independiente de PlayTranslate v4.1.1
-  (https://github.com/dominostars/playtranslate), bajo GPL-3.0.
-- Conservar `LICENSE`, `TRADEMARK.md` y las atribuciones del proyecto original.
-- Toda modificación debe quedar documentada en `CHANGELOG.md`,
-  `DECISIONS.md` y `PROGRESS.md`.
-- No reutilizar la marca, el icono ni el identificador de PlayTranslate.
-- Si se distribuye Yumikata, debe hacerse bajo GPL-3.0 con el código fuente.
+- Adaptación independiente de PlayTranslate 4.1.1
+  (https://github.com/dominostars/playtranslate), GPL-3.0.
+- Conservar `LICENSE`, `TRADEMARK.md`, las atribuciones y
+  `app/src/main/assets/TERCEROS.md`, que se lee desde la app.
+- No usar la marca, el icono ni el identificador de PlayTranslate.
+- Documentar cada cambio en `CHANGELOG.md`, `DECISIONS.md` y `PROGRESS.md`.
 
-## Arquitectura
-- Lenguaje: Kotlin. Mantener las tecnologías del proyecto original cuando convengan.
-- Paquete de la app: `com.yumikata.app`. Los módulos internos `mnn`, `bergamot`
-  y `audioprobe` conservan su paquete Kotlin `com.playtranslate.*` para reducir
-  cambios; su namespace Android es `com.yumikata.*`.
-- Almacenamiento propio: preferencias `yumikata_prefs`, FileProvider
-  `com.yumikata.app.fileprovider`.
-- No reescribir módulos completos si basta una adaptación.
-- Antes de eliminar código de aprendizaje (Anki, Yomitan, cámara, furigana,
-  pinyin), verificar si OCR o traducción dependen de él. Si dependen, conservar
-  la parte interna y ocultar solo la interfaz.
+## Qué no debe volver
+- Root, Shizuku, servidores propios, anuncios, suscripciones, cuentas,
+  telemetría ni pagos.
+- Funciones educativas (Anki, Yomitan, diccionarios, furigana, cámara).
+- El icono o botón flotante.
+- Descargas o permisos pedidos al abrir la app.
 
-## Restricciones técnicas
-- Sin root, sin Shizuku, sin servidores propios, sin publicidad, sin
-  suscripciones, sin cuentas obligatorias, sin telemetría añadida.
-- Sin dependencia permanente de Internet para la función básica.
-- Solo APIs legítimas de Android: MediaProjection con consentimiento del sistema
-  y AccessibilityService para capturar la pantalla de juego en doble pantalla.
-- No eludir protecciones de contenido (`FLAG_SECURE`).
-- Priorizar el rendimiento del juego sobre la velocidad de traducción.
-- Pedir solo permisos necesarios. Cada permiso nuevo se justifica en `DECISIONS.md`.
-- La auto-actualización está desactivada: nunca ofrecer APK de otro repositorio.
+## Reglas técnicas
+- Lo básico funciona sin Internet.
+- Detener es detener: `CaptureService.stopCaptureSession` es la única salida y
+  nunca se captura sin notificación visible.
+- Nada sale del aparato si la persona no activó un servicio en línea. Nunca
+  imágenes.
+- Solo APIs legítimas: MediaProjection con consentimiento y
+  AccessibilityService. No eludir `FLAG_SECURE`.
+- El rendimiento del juego va antes que la velocidad de traducción.
+- Cada permiso nuevo se justifica en `DECISIONS.md`.
+- Sin actualizador: nunca ofrecer APK de otro repositorio.
+- Pedir los `WindowManager` a `OwnWindows`: directo puede bloquear la app en AYN.
+- Los nombres que no se pueden cambiar están al final de
+  `docs/0.4.0/ARQUITECTURA.md`.
 
 ## Interfaz
-- Tema oscuro, negro/grafito, acento morado, bordes redondeados.
-- Navegación por mando y táctil.
-- No agregar botones decorativos sin función real.
-- Textos visibles en español latino; el resto de idiomas del upstream se conserva.
+- Oscura, negro y grafito, acento morado por defecto, esquinas redondeadas.
+- Mando y pantalla táctil. Sin botones que no hagan nada.
+- Solo en español latino. Los textos, en `strings.xml` o junto a su pantalla.
 
-## Entorno de compilación
-- `./gradlew assembleDebug` con JDK 17.
-- `local.properties` contiene `sdk.dir` (no se versiona).
-- Plataforma de compilación: Android SDK 36 (se descargó automáticamente con
-  AGP 9.2.0 y la licencia existente).
-- NDK 28.2 y CMake 3.22.1 NO están instalados: por ahora los módulos nativos
-  `mnn`, `bergamot` y `audioprobe` compilan solo sus envoltorios Kotlin.
-- No instalar programas externos ni cambiar configuración global de Windows
-  sin consultar al propietario.
+## Compilar y probar
+- `BUILD.md`. Hacen falta NDK 28.2.13676358 y CMake 3.22.1.
+- `./gradlew :app:testDebugUnitTest` en verde antes de entregar.
+- Subir `versionCode` en cada APK entregado.
+- No instalar programas ni cambiar la configuración global de Windows sin
+  consultar.
 
 ## Flujo de trabajo
-- Al terminar cada bloque, entregar SIEMPRE en el chat (no solo en un archivo) unas notas del parche desarrolladas y una guía de pruebas paso a paso para el teléfono del propietario (AYN Thor): qué tocar, qué debe pasar, qué anotar si falla y qué funciones no están disponibles todavía. El propietario usa esas notas en el chat para auditar el trabajo.
-- No avanzar al bloque siguiente sin revisión del propietario de la APK.
-- No publicar código ni APK en Internet. No conectar cuentas externas.
-- No tocar otros proyectos del computador.
-- Mantener actualizados `PROGRESS.md`, `TASKS.md`, `DECISIONS.md`, `CHANGELOG.md`.
+- Al terminar un bloque, dejar SIEMPRE en el chat las notas del parche y la guía
+  de pruebas para la AYN Thor: qué tocar, qué debe pasar, qué anotar si falla y
+  qué no está disponible todavía.
+- No instalar nada en la consola del propietario: las pruebas físicas son suyas.
+- No publicar versiones, ni reescribir el historial, sin autorización.
+- No subir claves, `local.properties`, APK ni capturas de juegos: el
+  repositorio es público.
+- No tocar otros proyectos.

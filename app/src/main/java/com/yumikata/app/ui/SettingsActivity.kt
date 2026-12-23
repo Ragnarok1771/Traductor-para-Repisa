@@ -450,7 +450,7 @@ class SettingsActivity : PageActivity() {
 
     private fun Page.privacy() {
         section("Qué se guarda")
-        switch("Historial de traducciones", "Guarda en el teléfono el texto original y su traducción. Apagado de fábrica.",
+        switch("Historial de traducciones", "Guarda en la consola el texto original y su traducción. Apagado de fábrica.",
             prefs.translationHistoryEnabled) {
             prefs.translationHistoryEnabled = it
             if (it) CaptureService.instance?.translationLogRecorderIfInitialized?.onHistoryEnabled()
@@ -499,7 +499,7 @@ class SettingsActivity : PageActivity() {
 
         section("Cómo se tratan tus datos")
         note(
-            "La captura, la lectura y la traducción se hacen en el teléfono. Traductor no tiene cuentas, anuncios, " +
+            "La captura, la lectura y la traducción se hacen en la consola. Traductor no tiene cuentas, anuncios, " +
                 "estadísticas ni servidores propios.\n\n" +
                 "Se conecta a internet solo para descargar los modelos que pidas y, si activas un servicio en línea, " +
                 "para enviarle el texto leído.\n\n" +
@@ -527,7 +527,7 @@ class SettingsActivity : PageActivity() {
         section("Diagnóstico")
         val report = CrashHandler.lastReport(this@SettingsActivity)
         row(
-            "Último error", "Se guarda solo en el teléfono. Puedes compartirlo para pedir ayuda.",
+            "Último error", "Se guarda solo en la consola. Puedes compartirlo para pedir ayuda.",
             if (report == null) "Ninguno" else "Compartir", enabled = report != null,
         ) {
             startActivity(
@@ -552,7 +552,7 @@ class SettingsActivity : PageActivity() {
             val advanced = ResourceManager.modelMissingFor(engine)
             if (missing.isEmpty() && !advanced) return@launch
             confirm(
-                "Falta un modelo", "El motor elegido necesita un modelo que aún no está en el teléfono. " +
+                "Falta un modelo", "El motor elegido necesita un modelo que aún no está en la consola. " +
                     "Hasta que lo descargues se usará otro motor disponible.",
                 "Ir a Descargas",
             ) { open<ResourcesActivity>() }
