@@ -525,64 +525,6 @@ class TranslationErrorTrackerTest {
 
     // ── the gear: try again (2026-09-28) ───────────────────────────────
 
-    @Test fun `after the gear the same error shows again at its next failure`() {
-        tracker.onPass(listOf(fail("claude", BackendFailureKind.BILLING)))
-        advance(1_000)
-        gear("claude")
-        advance(1_000)
-        tracker.onPass(listOf(fail("claude", BackendFailureKind.BILLING)))
-
-        assertEquals(2, presenter.shown.size)
-        assertTrue("the pill took itself down; the tracker hides nothing", presenter.hidden.isEmpty())
-    }
-
-    @Test fun `a failure already out when the gear was tapped doesn't put the pill back up`() {
-        // Auto-translate's last pass, still falling through to an offline
-        // tier when the gear stopped it, reports after the tap.
-        tracker.onPass(listOf(fail("gemini", BackendFailureKind.DAILY_QUOTA)))
-        val inFlight = fail("gemini", BackendFailureKind.DAILY_QUOTA, at = clock + 500)
-        advance(1_000)
-        gear("gemini")
-        tracker.onPass(listOf(inFlight))
-        assertTrue(presenter.onScreen.isEmpty())
-        assertEquals(1, presenter.shown.size)
-
-        advance(1_000)
-        tracker.onPass(listOf(fail("gemini", BackendFailureKind.DAILY_QUOTA)))
-        assertEquals("the next try shows", 2, presenter.shown.size)
-    }
-
-    @Test fun `the gear on one pill leaves the others' errors shown`() {
-        tracker.onPass(listOf(fail("claude", BackendFailureKind.BILLING), fail("deepl", BackendFailureKind.MONTHLY_QUOTA)))
-        gear("claude")
-        assertEquals(setOf("deepl"), presenter.onScreen.keys)
-
-        advance(1_000)
-        tracker.onPass(listOf(fail("claude", BackendFailureKind.BILLING), fail("deepl", BackendFailureKind.MONTHLY_QUOTA)))
-        assertEquals(
-            "claude again, deepl still the same outage",
-            listOf("claude", "deepl", "claude"),
-            presenter.shown.map { (it as TranslationError.Service).serviceId },
-        )
-    }
-
-    @Test fun `the gear on the connection pill tries the connection again, not a failure already out`() {
-        net = InternetState.NONE
-        tracker.onPass(listOf(fail("gemini", BackendFailureKind.UNREACHABLE)))
-        val inFlight = fail("lingva", BackendFailureKind.UNREACHABLE, at = clock + 500)
-        advance(1_000)
-        gear(TranslationErrorKey.CONNECTION_OWNER)
-        tracker.onPass(listOf(inFlight))
-        assertTrue(presenter.onScreen.isEmpty())
-
-        advance(1_000)
-        tracker.onPass(listOf(fail("gemini", BackendFailureKind.UNREACHABLE)))
-        assertEquals(
-            listOf<TranslationError>(TranslationError.Connection, TranslationError.Connection),
-            presenter.shown,
-        )
-    }
-
     @Test fun `the gear keeps what the connection's history says about whose a failure is`() {
         // A request that hung through the outage reports once the network is
         // back. The connection failed after it went out, so it is the

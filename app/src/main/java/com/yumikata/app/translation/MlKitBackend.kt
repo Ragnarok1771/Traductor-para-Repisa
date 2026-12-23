@@ -33,4 +33,6 @@ class MlKitBackend(private val isFallback: () -> Boolean = { true }) : Translati
 
 /** No hay ningún motor capaz de traducir el par: ni en línea ni descargado. */
 class MissingOfflineModelException(source: String, target: String) :
-    IllegalStateException("No hay modelo sin conexión para $source → $target")
+    IllegalStateException(
+        "Falta descargar el traductor sin conexión de $source a $target. Está en Ajustes → Descargas.",
+    )

@@ -222,6 +222,7 @@ class OneShotManager(private val service: CaptureService) {
                 // Class name only: exception messages can carry request URLs
                 // (the translation diagnostics' privacy rule).
                 Log.w(TAG, "hold translate failed on D$displayId: ${e.javaClass.simpleName}")
+                if (e is com.yumikata.app.translation.MissingOfflineModelException) service.emitError(e.message.orEmpty())
                 return HoldOutcome.TranslationFailed(e.javaClass.simpleName)
             }
 

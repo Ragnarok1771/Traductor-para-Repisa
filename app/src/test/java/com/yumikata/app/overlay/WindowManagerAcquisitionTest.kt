@@ -52,7 +52,7 @@ class WindowManagerAcquisitionTest {
                     val hit = forbidden.any { code.contains(it) } || windowManagerAccess.containsMatchIn(code)
                     if (!hit) return@forEachIndexed
                     val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
-                        .removePrefix("com/playtranslate/")
+                        .removePrefix("com/yumikata/app/")
                     if (rel == allowedFile) allowedHits++ else offenders += "$rel:${index + 1}: $raw"
                 }
             }

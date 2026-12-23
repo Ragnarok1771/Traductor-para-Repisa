@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="app_name" translatable="false">Traductor</string>
-    <string name="accessibility_service_description"><xliff:g id="app_name" example="Traductor">Traductor</xliff:g> usa el Servicio de Accesibilidad para capturar la pantalla del juego y mostrar un icono flotante. No lee ni supervisa ningún contenido de la interfaz, evento de entrada ni dato personal.</string>
+    <string name="accessibility_service_description"><xliff:g id="app_name" example="Traductor">Traductor</xliff:g> usa el Servicio de Accesibilidad para capturar la pantalla del juego y mostrar la traducción encima. También detecta los atajos de botones que tú configures. No lee ni supervisa ningún contenido de la interfaz ni dato personal.</string>
     <string name="accessibility_service_summary">Para traducir el texto del juego en pantalla</string>
     <string name="tile_label" translatable="false">Traductor</string>
     <string name="status_no_text">No se detectó texto en <xliff:g id="source_language" example="Japanese">%1$s</xliff:g> dentro de \"<xliff:g id="region_label" example="Dialogue box">%2$s</xliff:g>\"</string>
@@ -23,7 +23,7 @@
     <string name="error_single_app_not_fullscreen">La traducción está en pausa: la app capturada no ocupa toda la pantalla. Se reanudará cuando la app vuelva a estar en pantalla completa.</string>
     <string name="error_capture_blocked_secure">No se puede leer nada. El contenido protegido bloquea la captura de pantalla.</string>
     <string name="probe_initializing">Inicializando…</string>
-    <string name="startup_initializing_auto_mode">Inicializando el modo automático…</string>
+    <string name="startup_initializing_auto_mode">Iniciando…</string>
     <string name="slow_ocr_prompt_title">El reconocimiento de texto es lento</string>
     <string name="slow_ocr_prompt_message">Este dispositivo tarda en leer la pantalla. Cambia al motor más rápido para acelerar el procesamiento, aunque la calidad de lectura puede ser algo menor. Puedes cambiarlo cuando quieras en los ajustes:\n\n<xliff:g id="settings" example="Settings">%1$s</xliff:g> → <xliff:g id="section" example="Capture &amp; overlay">%2$s</xliff:g> → <xliff:g id="ocr_header" example="Text recognition (OCR)">%3$s</xliff:g></string>
     <string name="slow_ocr_prompt_switch">Usar el motor más rápido</string>
@@ -52,7 +52,7 @@
     <string name="deepl_display_name" translatable="false">DeepL</string>
     <string name="llm_backend_preset_custom">Personalizado</string>
     <string name="llm_backend_api_key_label">Clave de API</string>
-    <string name="llm_backend_index_translate_note">Gratis, sin clave de API. Lo gestiona Bilibili, que no publica límites de uso para este servicio. El texto capturado se envía a Bilibili para traducirlo. Las preguntas que hagas sobre ese texto también pueden enviarse a Bilibili.</string>
+    <string name="llm_backend_index_translate_note">Gratis, sin clave de API. Lo gestiona Bilibili, que no publica límites de uso para este servicio. El texto capturado se envía a Bilibili para traducirlo.</string>
     <string name="llm_backend_model_label">Modelo</string>
     <string name="llm_backend_provider_label">Proveedor</string>
     <string name="llm_backend_base_url_label">URL personalizada</string>
@@ -82,7 +82,7 @@
     <string name="llm_prompt_row_system_title">Prompt del sistema</string>
     <string name="llm_prompt_row_system_subtitle">La personalidad y las instrucciones que se envían a los traductores de IA, tanto en la nube como en el dispositivo.</string>
     <string name="llm_prompt_row_translation_title">Prompt de traducción</string>
-    <string name="llm_prompt_row_translation_subtitle">La petición que envuelve cada frase que consultas.</string>
+    <string name="llm_prompt_row_translation_subtitle">La petición que envuelve cada frase.</string>
     <string name="llm_prompt_row_batch_title">Prompt por lotes</string>
     <string name="llm_prompt_row_batch_subtitle">La petición que usan los servicios en la nube para traducir toda una pantalla de una vez.</string>
     <string name="llm_prompt_reset">Restablecer</string>
@@ -96,7 +96,7 @@
     <string name="llm_prompt_kw_target_code_desc">El código del idioma de destino, p. ej., en</string>
     <string name="llm_prompt_kw_text_desc">El texto que se va a traducir</string>
     <string name="llm_prompt_kw_context_desc">Las líneas recientes, cuando el contexto está activado</string>
-    <string name="llm_prompt_kw_context_translation_desc">Las líneas recientes, cuando el contexto está activado, y el texto de la pantalla que rodea a una frase consultada</string>
+    <string name="llm_prompt_kw_context_translation_desc">Las líneas recientes, cuando el contexto está activado</string>
     <string name="llm_prompt_kw_count_desc">El número de frases del lote</string>
     <string name="llm_prompt_kw_strings_desc">Las frases que se van a traducir, como un array JSON</string>
     <string name="llm_prompt_invalid_title">No se puede guardar este prompt</string>
@@ -178,10 +178,8 @@
     <string name="cd_close">Cerrar</string>
     <string name="cd_drag_to_reorder">Arrastra para reordenar</string>
     <string name="settings_header_online_translations">Traducciones en línea</string>
-    <string name="settings_header_ocr">Reconocimiento de texto (OCR)</string>
     <string name="ocr_label_paddle_accurate">PaddleOCR (Preciso)</string>
     <string name="ocr_label_paddle_fast">PaddleOCR (Rápido)</string>
-    <string name="settings_cell_capture_overlay">Captura y superposición</string>
     <string name="backend_status_unavailable_default">No disponible</string>
     <string name="backend_cooldown_retry_at">Reintentar a las</string>
     <string name="backend_cooldown_retry_on">Reintentar el</string>

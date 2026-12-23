@@ -84,7 +84,13 @@ object TextFilter {
             if (term.isName) hasName = true
             else {
                 hasTerm = true
-                replaced = regex.replace(replaced, Regex.escapeReplacement(term.target))
+                val before = replaced
+                // El japonés pega la cifra al término («攻撃力35»); el español no.
+                replaced = regex.replace(before) { m ->
+                    val left = if (before.getOrNull(m.range.first - 1)?.isLetterOrDigit() == true) " " else ""
+                    val right = if (before.getOrNull(m.range.last + 1)?.isLetterOrDigit() == true) " " else ""
+                    left + term.target + right
+                }
             }
         }
         val tokens = TOKEN.findAll(rest).map { it.value.lowercase() }.toList()

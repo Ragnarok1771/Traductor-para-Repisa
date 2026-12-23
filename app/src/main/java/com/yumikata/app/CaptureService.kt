@@ -996,9 +996,7 @@ class CaptureService : Service() {
             .setMessage(
                 getString(
                     R.string.slow_ocr_prompt_message,
-                    getString(R.string.settings_title),
-                    getString(R.string.settings_cell_capture_overlay),
-                    getString(R.string.settings_header_ocr),
+                    "Ajustes", "OCR", "Motor de lectura",
                 )
             )
             .addButton(
@@ -2272,7 +2270,12 @@ class CaptureService : Service() {
             return
         }
         if (isLive || isLiveStartPending || mediaProjectionActivated) {
-            enterForeground()
+            if (!enterForeground() && isLive) {
+                // Sin notificación no se captura: nadie vería que sigue leyendo.
+                stopCaptureSession("sin_notificacion")
+                emitError("Android no permitió iniciar la sesión desde aquí. Abre Traductor y toca Iniciar.")
+                return
+            }
         } else {
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
@@ -2280,14 +2283,17 @@ class CaptureService : Service() {
     }
 
     /** Android 14 exige el tipo `mediaProjection` antes de abrir la proyección. */
-    internal fun ensureMediaProjectionForegroundType() = enterForeground()
+    internal fun ensureMediaProjectionForegroundType() {
+        enterForeground()
+    }
 
-    private fun enterForeground() {
-        if (Build.VERSION.SDK_INT < 34) {
-            startForeground(NOTIF_ID, buildNotification())
-            return
-        }
+    /** Falso si Android rechazó el arranque en segundo plano. */
+    private fun enterForeground(): Boolean {
         try {
+            if (Build.VERSION.SDK_INT < 34) {
+                startForeground(NOTIF_ID, buildNotification())
+                return true
+            }
             if (mediaProjectionController.hasConsent) {
                 try {
                     startForeground(
@@ -2295,17 +2301,17 @@ class CaptureService : Service() {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
                             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
                     )
-                    return
+                    return true
                 } catch (e: SecurityException) {
                     Log.w(TAG, "mediaProjection FGS type rejected: ${e.message}")
                     mediaProjectionController.invalidateConsent()
                 }
             }
             startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            return true
         } catch (e: IllegalStateException) {
-            // Arranque en segundo plano no permitido (atajo con el juego delante):
-            // con el servicio de accesibilidad activo la captura funciona igual.
             Log.w(TAG, "foreground promotion refused", e)
+            return false
         }
     }
 

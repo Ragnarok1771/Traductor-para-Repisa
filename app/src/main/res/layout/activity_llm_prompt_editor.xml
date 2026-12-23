@@ -18,16 +18,6 @@
         app:navigationIconTint="?attr/ptText"
         app:titleTextColor="?attr/ptText">
 
-        <!-- Save while the keyboard is up, when the strip at the bottom is
-             gone (SaveBarSwap): at the toolbar's end, where Reset is
-             otherwise, its edge on the field card's. -->
-        <include
-            layout="@layout/nav_save_button"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_gravity="end"
-            android:layout_marginEnd="@dimen/pt_section_h_padding" />
-
     </com.google.android.material.appbar.MaterialToolbar>
 
     <View

@@ -72,7 +72,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_word_tatoeba_attribution"
+                        android:background="@drawable/bg_link_row"
                         android:paddingHorizontal="16dp"
                         android:paddingVertical="10dp"
                         android:text="@string/tr_service_order_footer"

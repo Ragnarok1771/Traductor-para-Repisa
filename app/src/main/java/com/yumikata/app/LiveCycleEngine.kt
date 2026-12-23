@@ -3,6 +3,7 @@ package com.yumikata.app
 import android.os.SystemClock
 import android.util.Log
 import com.yumikata.app.capture.LiveCaptureSource
+import com.yumikata.app.translation.MissingOfflineModelException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -128,6 +129,7 @@ internal class LiveCycleEngine(
                 // going dormant. Force the retry — self-healing must not
                 // depend on the screen changing.
                 Log.e(tag, "runCycle failed, rescheduling", e)
+                if (e is MissingOfflineModelException) service.emitError(e.message.orEmpty())
                 ensureActive()
                 forceNextCycle = true
                 scheduleNext(Prefs(service).captureIntervalMs)

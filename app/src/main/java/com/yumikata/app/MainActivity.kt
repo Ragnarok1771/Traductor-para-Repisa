@@ -126,7 +126,7 @@ class MainActivity : AppCompatActivity() {
         isInForeground = true
         @Suppress("DEPRECATION")
         foregroundDisplayId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display.displayId
-            else windowManager.defaultDisplay.displayId
+            else com.yumikata.app.overlay.OwnWindows.managerOf(this).defaultDisplay.displayId
         CaptureBackendResolver.reresolve(this)
         service?.updateForegroundState()
         refresh()

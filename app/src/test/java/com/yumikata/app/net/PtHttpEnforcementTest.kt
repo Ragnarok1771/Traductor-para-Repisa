@@ -21,8 +21,8 @@ class PtHttpEnforcementTest {
         // testDebugUnitTest runs with the module dir as cwd; fall back to the
         // repo-root-relative path just in case.
         val root = listOf(
-            File("src/main/java/com/playtranslate"),
-            File("app/src/main/java/com/playtranslate"),
+            File("src/main/java/com/yumikata/app"),
+            File("app/src/main/java/com/yumikata/app"),
         ).firstOrNull { it.isDirectory }
             ?: error("source root not found (cwd=${File(".").absolutePath})")
 
