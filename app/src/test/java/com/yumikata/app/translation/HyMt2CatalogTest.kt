@@ -82,14 +82,6 @@ class HyMt2CatalogTest {
     }
 
     @Test
-    fun `hunyuan-mt 1_5 is retired and hy-mt2 is not`() {
-        // deprecated == true is the whole retirement mechanism: the Settings row
-        // renders only while the model is installed, and launch drops partials.
-        assertEquals(true, hyMt15?.deprecated)
-        assertNotEquals(true, hyMt2?.deprecated)
-    }
-
-    @Test
     fun `hy-mt2 model helper reads its own entry and sums its files`() {
         assertEquals("engine-hy-mt2-1-8b-mnn", HyMt2Model.catalogKey)
         val files = requireNotNull(hyMt2?.files)

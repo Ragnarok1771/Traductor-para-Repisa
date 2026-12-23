@@ -139,7 +139,7 @@ class ReasoningRowUiTest {
         assertEquals(labels, segmentLabels())
     }
 
-    private val lowToHigh = listOf("Low", "Medium", "High")
+    private val lowToHigh = listOf("Bajo", "Medio", "Alto")
 
     // ── Forms per provider and model ─────────────────────────────────────
 
@@ -153,18 +153,18 @@ class ReasoningRowUiTest {
 
         OnlineServiceStore.add(deepSeek("ds", ReasoningLevel.UNSET))
         val page = openEdit("ds")
-        page.assertSegmentsShown(listOf("Off", "Low", "High"))
-        assertEquals("Off", page.selectedSegment())
+        page.assertSegmentsShown(listOf("Ninguno", "Bajo", "Alto"))
+        assertEquals("Ninguno", page.selectedSegment())
         val texts = descendants(page.levelsRow()).filterIsInstance<TextView>().map { it.text.toString() }.toList()
-        assertTrue(texts.contains("Thinking level"))
+        assertTrue(texts.contains("Nivel de razonamiento"))
         assertTrue(texts.contains(ctx.getString(R.string.llm_backend_reasoning_subtitle)))
     }
 
     @Test fun `picking a segment and saving persists the pick`() {
         OnlineServiceStore.add(deepSeek("ds", ReasoningLevel.UNSET))
         val page = openEdit("ds")
-        page.tapSegment("Low")
-        assertEquals("Low", page.selectedSegment())
+        page.tapSegment("Bajo")
+        assertEquals("Bajo", page.selectedSegment())
         page.save()
         val saved = OnlineServiceStore.byId("ds")!!
         assertEquals(ReasoningLevel.LOW, saved.reasoning)
@@ -180,8 +180,8 @@ class ReasoningRowUiTest {
         OnlineServiceStore.add(openAi("luna", "gpt-6-luna", ReasoningLevel.UNSET))
         val page = openEdit("luna")
         page.assertSegmentsShown(lowToHigh)
-        assertEquals("Low", page.selectedSegment())
-        page.tapSegment("Medium")
+        assertEquals("Bajo", page.selectedSegment())
+        page.tapSegment("Medio")
         page.save()
         assertEquals(ReasoningLevel.MEDIUM, OnlineServiceStore.byId("luna")!!.reasoning)
     }
@@ -200,7 +200,7 @@ class ReasoningRowUiTest {
         val page = openEdit("sonnet")
         page.assertSwitchShown()
         assertFalse(page.switch().isChecked)
-        assertEquals("Thinking mode", page.switchRow().findViewById<TextView>(R.id.tvRowTitle).text.toString())
+        assertEquals("Modo de razonamiento", page.switchRow().findViewById<TextView>(R.id.tvRowTitle).text.toString())
         page.switchRow().performClick()
         assertTrue(page.switch().isChecked)
         page.save()
@@ -217,21 +217,21 @@ class ReasoningRowUiTest {
         OnlineServiceStore.add(
             openRouter("or-flash", "google/gemini-2.5-flash-lite", """{"supported_efforts":["high","medium","low"],"mandatory":false}"""),
         )
-        openEdit("or-flash").assertSegmentsShown(listOf("Off") + lowToHigh)
+        openEdit("or-flash").assertSegmentsShown(listOf("Ninguno") + lowToHigh)
         OnlineServiceStore.add(
             openRouter("or-o3", "openai/o3", """{"supported_efforts":["high","medium","low"],"mandatory":true}"""),
         )
         val mandatory = openEdit("or-o3")
         mandatory.assertSegmentsShown(lowToHigh)
-        assertEquals("Low", mandatory.selectedSegment())
+        assertEquals("Bajo", mandatory.selectedSegment())
     }
 
     /** Gemini's default model names its lowest level minimal, and starts
      *  there. */
     @Test fun `Gemini and Mistral pages draw their rows`() {
         val gemini = openCreate("new-gemini", type = ServiceType.GEMINI)
-        gemini.assertSegmentsShown(listOf("Minimal") + lowToHigh)
-        assertEquals("Minimal", gemini.selectedSegment())
+        gemini.assertSegmentsShown(listOf("Mínimo") + lowToHigh)
+        assertEquals("Mínimo", gemini.selectedSegment())
 
         val mistral = openCreate("new-mistral", preset = OpenAiPreset.MISTRAL)
         mistral.assertSwitchShown()
@@ -253,13 +253,13 @@ class ReasoningRowUiTest {
     @Test fun `the row follows the provider dropdown and keeps the pick`() {
         OnlineServiceStore.add(openAi("luna", "gpt-6-luna", ReasoningLevel.MEDIUM))
         val page = openEdit("luna")
-        assertEquals("Medium", page.selectedSegment())
+        assertEquals("Medio", page.selectedSegment())
 
         // Groq's default model, gpt-oss-20b, offers Medium too.
         pickProvider(page, OpenAiPreset.GROQ)
         assertEquals("Groq", page.title())
         page.assertSegmentsShown(lowToHigh)
-        assertEquals("Medium", page.selectedSegment())
+        assertEquals("Medio", page.selectedSegment())
 
         // DeepSeek hasn't reported about its default model: no row.
         pickProvider(page, OpenAiPreset.DEEPSEEK)
@@ -271,7 +271,7 @@ class ReasoningRowUiTest {
 
         pickProvider(page, OpenAiPreset.OPENAI)
         page.assertSegmentsShown(lowToHigh)
-        assertEquals("Medium", page.selectedSegment())
+        assertEquals("Medio", page.selectedSegment())
         page.save()
         val saved = OnlineServiceStore.byId("luna")!!
         assertEquals(OpenAiPreset.OPENAI, saved.preset)
@@ -297,9 +297,9 @@ class ReasoningRowUiTest {
     @Test fun `an unsaved pick survives recreation in either form`() {
         OnlineServiceStore.add(openAi("luna", "gpt-6-luna", ReasoningLevel.UNSET))
         val levelsPage = open(LlmBackendSettingsActivity.editIntent(ctx, "luna"))
-        levelsPage.get().tapSegment("High")
+        levelsPage.get().tapSegment("Alto")
         levelsPage.recreate()
-        assertEquals("High", levelsPage.get().selectedSegment())
+        assertEquals("Alto", levelsPage.get().selectedSegment())
         levelsPage.get().save()
         assertEquals(ReasoningLevel.HIGH, OnlineServiceStore.byId("luna")!!.reasoning)
 
@@ -376,8 +376,8 @@ class ReasoningRowUiTest {
         page.findViewById<EditText>(R.id.etApiKey).setText("sk-typed")
 
         OnlineServiceMutations.applyReportedThinking("ds", deepSeekReport)
-        page.assertSegmentsShown(listOf("Off", "Low", "High"))
-        assertEquals("Off", page.selectedSegment())
+        page.assertSegmentsShown(listOf("Ninguno", "Bajo", "Alto"))
+        assertEquals("Ninguno", page.selectedSegment())
         assertEquals("sk-typed", page.findViewById<EditText>(R.id.etApiKey).text.toString())
     }
 
@@ -388,13 +388,13 @@ class ReasoningRowUiTest {
             openRouter("or", "google/gemini-2.5-flash-lite", """{"supported_efforts":["high","medium","low"],"mandatory":false}"""),
         )
         val page = openEdit("or")
-        page.tapSegment("Medium")
+        page.tapSegment("Medio")
         OnlineServiceMutations.applyReportedThinking(
             "or",
             report("google/gemini-2.5-flash-lite", """{"reasoning":{"supported_efforts":["high","medium","low"],"mandatory":true}}"""),
         )
         page.assertSegmentsShown(lowToHigh)
-        assertEquals("Medium", page.selectedSegment())
+        assertEquals("Medio", page.selectedSegment())
         page.save()
         assertEquals(ReasoningLevel.MEDIUM, OnlineServiceStore.byId("or")!!.reasoning)
     }
@@ -411,7 +411,7 @@ class ReasoningRowUiTest {
         page.assertSwitchShown()
 
         pickProvider(page, OpenAiPreset.DEEPSEEK)
-        page.assertSegmentsShown(listOf("Off", "Low", "High"))
+        page.assertSegmentsShown(listOf("Ninguno", "Bajo", "Alto"))
     }
 
     /** While a save checks the key the page is frozen and the report waits;
@@ -424,7 +424,7 @@ class ReasoningRowUiTest {
         assertFalse(page.section().isVisible)
 
         page.setLoading(false)
-        page.assertSegmentsShown(listOf("Off", "Low", "High"))
+        page.assertSegmentsShown(listOf("Ninguno", "Bajo", "Alto"))
         page.segments().forEach { assertTrue(it.text.toString(), it.isEnabled) }
     }
 
@@ -438,7 +438,7 @@ class ReasoningRowUiTest {
         assertFalse("not listening while away", controller.get().section().isVisible)
 
         controller.resume()
-        controller.get().assertSegmentsShown(listOf("Off", "Low", "High"))
+        controller.get().assertSegmentsShown(listOf("Ninguno", "Bajo", "Alto"))
     }
 
     /** The launch check writes reports for every service. One that leaves a

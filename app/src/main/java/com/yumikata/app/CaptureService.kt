@@ -41,7 +41,6 @@ import com.yumikata.app.ocr.FrameReaders
 import com.yumikata.app.ocr.NoTextMemo
 import com.yumikata.app.ocr.ReadRequest
 import com.yumikata.app.ocr.ReaderAttribution
-import com.yumikata.app.ocr.ReaderTranslations
 import com.yumikata.app.translation.GroupTranslation
 import com.yumikata.app.translation.GroupTranslator
 import com.yumikata.app.ocr.registry.OcrModelManager
@@ -1218,7 +1217,7 @@ class CaptureService : Service() {
      * through to a refresh-only pass for clean-ref invalidation.
      */
     @MainThread
-    private fun setLiveDisplays(target: Set<Int>): Boolean {
+    internal fun setLiveDisplays(target: Set<Int>): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper()) {
             "setLiveDisplays must run on the main thread " +
                 "(got ${Thread.currentThread().name})"
@@ -2230,16 +2229,11 @@ class CaptureService : Service() {
     internal suspend fun translateGroupsSeparately(
         groupTexts: List<String>,
         sourceOverride: SourceLangId? = null,
-        reader: ReaderTranslations? = null,
-        onProgress: (suspend (List<GroupTranslation?>) -> Unit)? = null,
-    ): List<GroupTranslation> = translator.translateGroupsSeparately(groupTexts, sourceOverride, reader, onProgress)
+    ): List<GroupTranslation> = translator.translateGroupsSeparately(groupTexts, sourceOverride)
 
-    /** [GroupTranslator.translationsAtOnce] on this service's translator. */
-    internal fun translationsAtOnce(
-        groupTexts: List<String>,
-        reader: ReaderTranslations?,
-        sourceOverride: SourceLangId? = null,
-    ): List<GroupTranslation?> = translator.translationsAtOnce(groupTexts, reader, sourceOverride)
+    /** [GroupTranslator.cachedTranslations] on this service's translator. */
+    internal fun cachedTranslations(groupTexts: List<String>): List<GroupTranslation?> =
+        translator.cachedTranslations(groupTexts)
 
     /**
      * Returns the status bar height in pixels for [displayId], or 0 if there is no

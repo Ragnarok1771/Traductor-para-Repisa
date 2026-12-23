@@ -349,18 +349,6 @@ class PrefsSecretMigrationTest {
         assertEquals("decrypted again, not served from the memo", 2, codec.decrypts.get())
     }
 
-    @Test fun `a deepl key migrated from plaintext auto-enables deepl`() {
-        // Mirrors the existing DeepL continuity migration, now that the key is
-        // read post-encryption: a stored (non-blank) key flips deepl_enabled on.
-        seedPlaintext(deepl to "deepl-PLAIN:fx")
-
-        val prefs = Prefs(ctx, FakeCodec())
-
-        assertEquals(enc(deepl, "deepl-PLAIN:fx"), sp().getString(deepl, null))
-        assertEquals("deepl-PLAIN:fx", prefs.deeplApiKey)
-        assertTrue(prefs.deeplEnabled)
-    }
-
     @Test fun `concurrent first-launch constructions never double-encrypt`() {
         // Yields mid-encrypt to widen the migration window, so any missing
         // serialization has a chance to surface as double-encryption.

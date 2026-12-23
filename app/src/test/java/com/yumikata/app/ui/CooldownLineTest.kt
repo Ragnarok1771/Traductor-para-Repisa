@@ -14,9 +14,9 @@ import java.util.TimeZone
 
 /**
  * The settings pages' cooldown line, through the real string resources: a
- * cooldown ending within 24h reads "Retry at" and a time, one ending 24h out
+ * cooldown ending within 24h reads "Reintentar a las" and a time, one ending 24h out
  * or later "Retry on" and a date, and a missing description reads as
- * "Unavailable". Robolectric for the resources and the locale's time
+ * "No disponible". Robolectric for the resources and the locale's time
  * format; the clock is fixed, and the default zone and locale with it, so
  * the date reads the same on every machine.
  */
@@ -41,27 +41,27 @@ class CooldownLineTest {
 
     private fun time(retryAt: Long) = android.text.format.DateFormat.getTimeFormat(ctx).format(Date(retryAt))
 
-    @Test fun `a cooldown ending within a day reads Retry at and the time`() {
+    @Test fun `a cooldown ending within a day reads Reintentar a las and the time`() {
         val retryAt = NOW + 10 * 60_000L
-        assertEquals("Rate limited · Retry at ${time(retryAt)}", cooldownLine(ctx, "Rate limited", retryAt, NOW))
+        assertEquals("Rate limited · Reintentar a las ${time(retryAt)}", cooldownLine(ctx, "Rate limited", retryAt, NOW))
     }
 
     @Test fun `a cooldown ending a day out or later reads Retry on and the date`() {
         assertEquals(
-            "Monthly quota used · Retry on Jun 3",
+            "Monthly quota used · Reintentar el Jun 3",
             cooldownLine(ctx, "Monthly quota used", NOW + 3 * DAY_MS, NOW),
         )
     }
 
     @Test fun `the day boundary is 24h to the millisecond`() {
         val justInside = NOW + DAY_MS - 1
-        assertEquals("Rate limited · Retry at ${time(justInside)}", cooldownLine(ctx, "Rate limited", justInside, NOW))
-        assertEquals("Rate limited · Retry on Jun 1", cooldownLine(ctx, "Rate limited", NOW + DAY_MS, NOW))
+        assertEquals("Rate limited · Reintentar a las ${time(justInside)}", cooldownLine(ctx, "Rate limited", justInside, NOW))
+        assertEquals("Rate limited · Reintentar el Jun 1", cooldownLine(ctx, "Rate limited", NOW + DAY_MS, NOW))
     }
 
     @Test fun `no description reads as Unavailable`() {
         val retryAt = NOW + 10 * 60_000L
-        assertEquals("Unavailable · Retry at ${time(retryAt)}", cooldownLine(ctx, null, retryAt, NOW))
+        assertEquals("No disponible · Reintentar a las ${time(retryAt)}", cooldownLine(ctx, null, retryAt, NOW))
     }
 
     private companion object {

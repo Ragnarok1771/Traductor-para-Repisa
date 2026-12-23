@@ -99,7 +99,7 @@ class OnlineServiceStoreTest {
             ),
             all.map { it.type },
         )
-        assertEquals(listOf(true, false, true, false, true), all.map { it.enabled })
+        assertEquals(listOf(true, false, true, false, false), all.map { it.enabled })
         assertEquals("gemini-pro-latest", all[0].model)
         assertEquals(OpenAiPreset.OPENAI, all[1].preset)
         assertEquals(OpenAiPreset.DEEPSEEK, all[2].preset)
@@ -131,14 +131,14 @@ class OnlineServiceStoreTest {
         assertEquals(OpenAiPreset.OPENAI, OnlineServiceStore.byId("openai")!!.preset)
     }
 
-    @Test fun `nothing configured migrates to enabled lingva only`() {
+    @Test fun `nothing configured migrates to a disabled lingva only`() {
         suppressBakedDeeplKey()
 
         initStore()
         val all = OnlineServiceStore.all()
 
         assertEquals(listOf("lingva"), all.map { it.id })
-        assertTrue(all[0].enabled)
+        assertFalse(all[0].enabled)
     }
 
     @Test fun `disabled lingva migrates disabled`() {
@@ -347,7 +347,7 @@ class OnlineServiceStoreTest {
         OnlineServiceStore.setEnabled("a", false)
 
         assertFalse(OnlineServiceStore.byId("a")!!.enabled)
-        assertTrue(OnlineServiceStore.byId("lingva")!!.enabled)
+        assertFalse(OnlineServiceStore.byId("lingva")!!.enabled)
     }
 
     @Test fun `update replaces the instance in place`() {

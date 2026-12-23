@@ -2,11 +2,11 @@ package com.yumikata.app.translation
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.yumikata.app.Prefs
 import com.yumikata.app.TranslationCache
 import com.yumikata.app.language.ChineseScriptVariant
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.model.TranslationLangContext
-import com.yumikata.app.ocr.ReaderTranslations
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -26,19 +26,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * camera tool, the import tool, select-to-translate): over the process's one
  * cache, so a translation made on one surface serves another; taking its
  * cache hits at the lookup, so another surface's clear between the lookup
- * and the return cannot blank them; caching a reader's texts only under the
- * configuration the reader's request went out under; and reporting each batch's degradation
- * to its sink, None on the same-language bypass. The reader handshake
- * itself is pinned through the service's delegators in
- * [com.yumikata.app.TranslateWithReaderTest]. Japanese to English, the
- * default pair.
- *
- * And [GroupTranslator.translateWith], the run of a result's texts through
- * the one service the user picked for it: past the cache both ways (its
- * entry for the text is not the answer, and the pick's answer is not made
- * its entry), with no word to the degradation sink, in the result's own
- * Chinese script, and with the cache's routing identity reconciled when it
- * ends, since its answer can end a cooldown.
+ * and the return cannot blank them; and reporting each batch's degradation
+ * to its sink, None on the same-language bypass.
  */
 @RunWith(RobolectricTestRunner::class)
 class GroupTranslatorTest {
@@ -98,6 +87,7 @@ class GroupTranslatorTest {
 
     @Before fun setUp() {
         ctx.getSharedPreferences("yumikata_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        Prefs(ctx).setTarget("en")
         TranslationCache.shared.resetForTest()
     }
 
@@ -120,7 +110,7 @@ class GroupTranslatorTest {
         assertEquals("the other surface's call is a cache hit", 1, waterfall.translateCalls.get())
         assertEquals(
             "and shows at once, before any wait",
-            listOf("waterfall" to "Fake"), pairs(import.translationsAtOnce(listOf("一"), reader = null)),
+            listOf("waterfall" to "Fake"), pairs(import.cachedTranslations(listOf("一"))),
         )
     }
 
@@ -184,50 +174,11 @@ class GroupTranslatorTest {
         assertEquals(2, fallback.translateCalls.get())
     }
 
-    @Test fun `a reader's text that settles after a configuration clear is shown but not cached`() = runBlocking {
-        TranslationBackendRegistry.init(listOf(waterfall))
-        val translator = GroupTranslator(ctx, TranslationCache.shared)
-        val reader = ReaderTranslations("ja", "en", "Cloud", groupCount = 1, ready = emptyMap(), job = Job())
-        val call = async { translator.translateGroupsSeparately(listOf("一"), reader = reader) }
-        yield()
-        GroupTranslator.clearShared()
-        reader.settle(mapOf(0 to "Cloud text"))
-        assertEquals(listOf("Cloud text" to "Cloud"), pairs(call.await()))
-        assertEquals(
-            "not cached: the next first paint has nothing for it",
-            listOf<Pair<String?, String?>>(null to null), pairs(translator.translationsAtOnce(listOf("一"), reader = null)),
-        )
-        assertEquals("the waterfall never ran", 0, waterfall.translateCalls.get())
-    }
-
     // A reader's request goes out before the consumer's call: a settings
     // clear between the two (the cloud's switch flipped while a capture
     // reads) ended the configuration the reader's texts were made under, so
     // the consumer shows them and caches none, whatever the generation is by
     // the time it calls.
-
-    @Test fun `a reader's ready text made before a configuration clear shows at once but is not cached`() {
-        TranslationBackendRegistry.init(listOf(waterfall))
-        val translator = GroupTranslator(ctx, TranslationCache.shared)
-        // Built as the reader's request goes out, under the generation then.
-        val reader = ReaderTranslations("ja", "en", "Cloud", groupCount = 1, ready = mapOf(0 to "Cloud text"), job = Job())
-        GroupTranslator.clearShared()
-
-        assertEquals(listOf("Cloud text" to "Cloud"), pairs(translator.translationsAtOnce(listOf("一"), reader)))
-        assertNull("not cached", TranslationCache.shared[TranslationCache.Key("一", "ja", "en")])
-    }
-
-    @Test fun `a reader's settled text made before a configuration clear is taken but not cached`() = runBlocking {
-        TranslationBackendRegistry.init(listOf(waterfall))
-        val translator = GroupTranslator(ctx, TranslationCache.shared)
-        val reader = ReaderTranslations("ja", "en", "Cloud", groupCount = 1, ready = emptyMap(), job = Job())
-        reader.settle(mapOf(0 to "Cloud text"))
-        GroupTranslator.clearShared()
-
-        assertEquals(listOf("Cloud text" to "Cloud"), pairs(translator.translateGroupsSeparately(listOf("一"), reader = reader)))
-        assertNull("not cached", TranslationCache.shared[TranslationCache.Key("一", "ja", "en")])
-        assertEquals("the waterfall never ran", 0, waterfall.translateCalls.get())
-    }
 
     @Test fun `the settings hooks reach the shared cache with no service running`() = runBlocking {
         TranslationBackendRegistry.init(listOf(waterfall))
@@ -247,9 +198,9 @@ class GroupTranslatorTest {
         TranslationBackendRegistry.close()
         val other = FakeOnlineBackend(id = "other", priority = 5, displayName = "Other", response = "other")
         TranslationBackendRegistry.init(listOf(other))
-        assertEquals(listOf("waterfall" to "Fake"), pairs(camera.translationsAtOnce(listOf("一"), reader = null)))
+        assertEquals(listOf("waterfall" to "Fake"), pairs(camera.cachedTranslations(listOf("一"))))
         GroupTranslator.reconcileShared(ctx)
-        assertEquals(listOf<Pair<String?, String?>>(null to null), pairs(camera.translationsAtOnce(listOf("一"), reader = null)))
+        assertEquals(listOf<Pair<String?, String?>>(null to null), pairs(camera.cachedTranslations(listOf("一"))))
         assertEquals(listOf("other" to "Other"), pairs(camera.translateGroupsSeparately(listOf("一"))))
     }
 
@@ -317,14 +268,14 @@ class GroupTranslatorTest {
         // While the preferred service cools down the fallback answers, and
         // its answer is cached under the fallback's identity.
         assertEquals(listOf("fallback" to "Fallback"), pairs(translator.translateGroupsSeparately(listOf("一"))))
-        assertEquals(listOf("fallback" to "Fallback"), pairs(translator.translationsAtOnce(listOf("一"), reader = null)))
+        assertEquals(listOf("fallback" to "Fallback"), pairs(translator.cachedTranslations(listOf("一"))))
 
         translator.translateWith("online", listOf("二"), jaToEn)
 
         assertNull("the pick's answer ended the cooldown", online.unavailableUntil())
         // The identity moved with it, at once: a read that does not go
         // through the waterfall no longer finds the fallback's entry.
-        assertEquals(listOf<Pair<String?, String?>>(null to null), pairs(translator.translationsAtOnce(listOf("一"), reader = null)))
+        assertEquals(listOf<Pair<String?, String?>>(null to null), pairs(translator.cachedTranslations(listOf("一"))))
     }
 
     @Test fun `a pick that fails throws what the registry threw and still reconciles`() = runBlocking {

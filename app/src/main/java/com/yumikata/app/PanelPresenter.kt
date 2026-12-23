@@ -4,7 +4,6 @@ import com.yumikata.app.capture.CapturedFrame
 import com.yumikata.app.model.TranslationResult
 import com.yumikata.app.ocr.DeviceFrameReader
 import com.yumikata.app.ocr.ReaderAttribution
-import com.yumikata.app.ocr.ReaderTranslations
 import com.yumikata.app.ui.TextBox
 
 /**
@@ -35,7 +34,6 @@ class PanelPresenter(
         cropLeft: Int,
         cropTop: Int,
         onPartial: suspend (List<TextBox>) -> Unit,
-        reader: ReaderTranslations?,
     ): List<TextBox> {
         // No color sampling, no skeleton pass — nothing renders on screen.
         val texts = work.map { it.text }
@@ -54,12 +52,7 @@ class PanelPresenter(
                 sourceConfMean = cMean,
             )
         }
-        // Nothing renders, so nothing is reported on the way: the reader's
-        // translations are awaited straight away, when more can arrive for a
-        // region the cache has no entry for (translateGroupsSeparately), and
-        // not at all when the cache already answers every region the reader
-        // has yet to name.
-        return OverlayToolkit.translatePlaceholders(service, placeholders, texts, reader)
+        return OverlayToolkit.translatePlaceholders(service, placeholders, texts)
     }
 
     override suspend fun emitApplied(

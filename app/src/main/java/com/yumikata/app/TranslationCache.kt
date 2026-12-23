@@ -18,8 +18,7 @@ package com.yumikata.app
  * too, since the access-ordered LRU moves an entry on every read.
  *
  * [configGeneration] counts every clear, of either kind; whoever makes a result reads it before the
- * request goes out (the waterfall at its lookup, after its own reconcile; a frame reader as it sends
- * its frame, carried to the consumer on [com.yumikata.app.ocr.ReaderTranslations.configGeneration])
+ * request goes out (the waterfall at its lookup, after its own reconcile)
  * and the write goes through [setIfConfigUnchanged] with that value, so such a result is shown but
  * never cached. The identity's clear counts in both directions: a cooldown entered during a call
  * moves the identity to the fallback whose result is in flight, which would have been right to cache,

@@ -6,7 +6,6 @@ import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.translation.GroupTranslation
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.ocr.ReaderAttribution
-import com.yumikata.app.ocr.ReaderTranslations
 import com.yumikata.app.ocr.FrameReaders
 import com.yumikata.app.ui.GrowthLimits
 import kotlinx.coroutines.CancellationException
@@ -146,12 +145,6 @@ class OneShotManager(private val service: CaptureService) {
             ?: return HoldOutcome.Failed("screenshot failed")
         val raw: Bitmap = frame.bitmap
         val frameIncludesUi = frame.includesSystemUi
-        // The reader's translations, when it produced any. Cancelled in the
-        // finally, as the capture-once core cancels its own: an exit that never
-        // awaits them (superseded, box building throwing before the translate
-        // step) must not keep this cycle's job alive until they settle. A no-op
-        // once they have settled.
-        var translations: ReaderTranslations? = null
 
         try {
             if (cycle.generation != currentGeneration) return HoldOutcome.Superseded
@@ -168,7 +161,6 @@ class OneShotManager(private val service: CaptureService) {
                 frameIncludesOwnOverlays = frame.includesOwnOverlays,
             )
             val pipeline = read.result
-            translations = pipeline?.translations
             if (cycle.generation != currentGeneration) return HoldOutcome.Superseded
 
             // No text: the reader that looked names itself, the cloud or the
@@ -186,18 +178,9 @@ class OneShotManager(private val service: CaptureService) {
             val recordTgt = recordPrefs.targetLang
             // What the translation processor produced, for the panel (step 7).
             var perGroup: List<GroupTranslation>? = null
-            // What can be shown at once goes into the first paint: the reader's translations that
-            // arrived with its OCR, when it produced any for the pair the service translates under
-            // (translationsAtOnce and translateGroupsSeparately check), else the cache's entries.
-            // The translate call waits for the reader only while a group the cache has no entry
-            // for can still get its translation; while it waits, each one repaints as it arrives.
-            // Every group the reader does not name goes through the cache and the waterfall. A
-            // device read has no reader: its cached groups paint at once and the rest are
-            // skeletons until the final boxes (all skeletons when nothing is cached).
-            val atOnce = service.translationsAtOnce(ocrResult.groups.map { it.text }, pipeline.translations)
-            val processor = TranslationOneShotProcessor(atOnce) { texts, onProgress ->
-                service.translateGroupsSeparately(texts, reader = pipeline.translations, onProgress = onProgress)
-                    .also { perGroup = it }
+            // La caché se pinta ya; el resto espera a la traducción.
+            val processor = TranslationOneShotProcessor(service.cachedTranslations(ocrResult.groups.map { it.text })) { texts ->
+                service.translateGroupsSeparately(texts).also { perGroup = it }
             }
             // The translation step. Every backend failing is an ordinary
             // outcome (offline with no usable offline model, say), and this
@@ -280,7 +263,6 @@ class OneShotManager(private val service: CaptureService) {
             }
             return HoldOutcome.Success
         } finally {
-            translations?.cancel()
             if (!raw.isRecycled) raw.recycle()
         }
     }

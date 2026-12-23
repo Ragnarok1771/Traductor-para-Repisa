@@ -80,17 +80,17 @@ class IndexTranslateServiceUiTest {
     @Test fun `its row needs no account and the OpenAI row does not name it`() {
         val entry = AddOnlineServiceActivity.CATALOG.single { it is CatalogEntry.Preset }
         assertEquals(CatalogEntry.Preset(OpenAiPreset.INDEX_TRANSLATE), entry)
-        assertEquals("No account required", ctx.getString(entry.account.labelRes))
+        assertEquals("No requiere cuenta", ctx.getString(entry.account.labelRes))
         assertTrue("LLM chip", entry.type.isLlm)
         assertEquals(
-            "DeepSeek, Mistral, Groq, OpenRouter, Claude, Custom",
+            "DeepSeek, Mistral, Groq, OpenRouter, Claude, Personalizado",
             AddOnlineServiceActivity.openAiPresetList(ctx),
         )
     }
 
     @Test fun `the services page Add row names it as its own entry`() {
         assertEquals(
-            "OpenAI (DeepSeek, Mistral, Groq, OpenRouter, Claude, Custom), Gemini, " +
+            "OpenAI (DeepSeek, Mistral, Groq, OpenRouter, Claude, Personalizado), Gemini, " +
                 "Bilibili Index-Translate, DeepL, Lingva",
             AddOnlineServiceActivity.CATALOG.joinToString(", ") {
                 AddOnlineServiceActivity.catalogTitle(ctx, it)
@@ -125,7 +125,7 @@ class IndexTranslateServiceUiTest {
         val picker = Robolectric.buildActivity(AddOnlineServiceActivity::class.java).setup().get()
         shadowOf(Looper.getMainLooper()).idle()
         val row = rowTitled(picker, "Bilibili Index-Translate")
-        assertEquals("No account required", row.findViewById<TextView>(R.id.tvRowSubtitle).text.toString())
+        assertEquals("No requiere cuenta", row.findViewById<TextView>(R.id.tvRowSubtitle).text.toString())
         assertFalse(row.findViewById<View>(R.id.tvRowProviders).isVisible)
         assertTrue(row.findViewById<View>(R.id.tvLlmBadge).isVisible)
 

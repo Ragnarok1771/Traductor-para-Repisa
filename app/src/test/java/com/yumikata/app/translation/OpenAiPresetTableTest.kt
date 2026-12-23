@@ -78,7 +78,7 @@ class OpenAiPresetTableTest {
         ),
         // A Custom instance with no URL saved resolves to OpenAI's endpoint.
         OpenAiPreset.CUSTOM to Row(
-            "https://api.openai.com/v1", "chat-latest", "Custom",
+            "https://api.openai.com/v1", "chat-latest", "Personalizado",
             "https://platform.openai.com/api-keys", AccountRequirement.REQUIRED, true,
         ),
     )

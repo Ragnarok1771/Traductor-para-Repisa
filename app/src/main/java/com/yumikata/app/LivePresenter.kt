@@ -2,7 +2,6 @@ package com.yumikata.app
 
 import com.yumikata.app.capture.CapturedFrame
 import com.yumikata.app.ocr.ReaderAttribution
-import com.yumikata.app.ocr.ReaderTranslations
 import com.yumikata.app.ui.TextBox
 
 /**
@@ -29,25 +28,10 @@ interface LivePresenter {
     /**
      * Turn [work] (regions the reconciler wants (re)presented — RETRANSLATE
      * and NEW alike, post-hold) into their anchor boxes, 1:1 with [work].
-     * May suspend (MT, tokenizer, the reader's translations); runs serially
+     * May suspend (MT, tokenizer); runs serially
      * inside the cycle, which is the loop's backpressure. [onPartial] may be
-     * invoked any number of times with provisional anchors, each time every
-     * anchor as known so far (skeletons, cache fills, the reader's
-     * translations as they arrive), for a render pass before slow work
-     * completes; the return value is final.
-     *
-     * [reader] is the frame's reader's translations keyed by position in
-     * [work] ([readerForRegions]), null when the reader made none or no
-     * position can take one. A presenter paints first and only then waits:
-     * what arrived with the OCR ([ReaderTranslations.ready]) and the cache
-     * fills go into its first [onPartial], so live mode's first paint never
-     * waits on a server. It waits only when a position the cache has no
-     * entry for can still take one of the reader's translations, since the
-     * cache already answers every other position; while it waits, each later
-     * translation repaints as it arrives, over a cache fill too.
-     * [OverlayToolkit.translatePlaceholders] does the waiting, and uses a
-     * position's text in place of the cache and the waterfall when the pair
-     * still matches.
+     * invoked with provisional anchors (skeletons and cache fills) before the
+     * slow work completes; the return value is final.
      */
     suspend fun present(
         work: List<ScanlineReconciler.Region>,
@@ -55,7 +39,6 @@ interface LivePresenter {
         cropLeft: Int,
         cropTop: Int,
         onPartial: suspend (List<TextBox>) -> Unit,
-        reader: ReaderTranslations? = null,
     ): List<TextBox>
 
     /** Display boxes for one anchor. Identity by default. */

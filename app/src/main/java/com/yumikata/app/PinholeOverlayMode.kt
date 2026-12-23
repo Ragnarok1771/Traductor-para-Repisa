@@ -15,7 +15,6 @@ import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.language.TextDirection
 import com.yumikata.app.model.OcrProvenance
-import com.yumikata.app.ocr.ReaderTranslations
 import com.yumikata.app.ui.GrowthLimits
 import com.yumikata.app.ui.TextBox
 import kotlinx.coroutines.CoroutineScope
@@ -429,18 +428,6 @@ class PinholeOverlayMode(
             return prefs.captureIntervalMs
         }
         val raw = frame.bitmap
-        // The reader's translations, when it produced any (PlayTranslate
-        // Cloud), taken at step 12 for the placeholders that are one whole
-        // group: what arrived with the OCR in the first paint, over a cache
-        // entry, and the rest awaited only while a skeleton is one such
-        // group. Cancelled in the finally, as the reconciler tier cancels its
-        // own: an exit after the read that never awaits them (paused, the
-        // crop moved, nothing to place because no far group came through
-        // steps 7 to 9c, the typewriter gate's holds included, every
-        // placeholder filled from the cache or with the OCR, skeletons that
-        // are all coalesced merges) must not keep the loop's job alive until
-        // they settle. A no-op once they have settled.
-        var translations: ReaderTranslations? = null
 
         try {
             // Mid-cycle dimension changes (rotation, display resize) invalidate cleanRef and the
@@ -719,7 +706,6 @@ class PinholeOverlayMode(
                 if (ocrImage !== raw && !ocrImage.isRecycled) ocrImage.recycle()
             }
             val pipeline = read.result
-            translations = pipeline?.translations
             if (pipeline != null) {
                 panelProvenance = service.panelOcrProvenance(
                     read.attribution, displayId,
@@ -1098,13 +1084,7 @@ class PinholeOverlayMode(
                 )
 
                 if (placeholders.isNotEmpty()) {
-                    // The reader's translations for every box that is one
-                    // whole group of the read, cache-filled or not
-                    // (readerForFarGroups). The first paint is what arrived
-                    // with the OCR, over a cache entry (translationsAtOnce),
-                    // else the cache's entry, else a skeleton.
-                    val reader = readerForFarGroups(placeGroups, translations)
-                    val partial = placeholders.filledFrom(service.translationsAtOnce(farTexts, reader))
+                    val partial = placeholders.filledFrom(service.cachedTranslations(farTexts))
                     val anyUnfilled = partial.any { it.translatedText.isEmpty() }
 
                     // Puts [boxes], this look's placeholders as they now stand,
@@ -1124,33 +1104,15 @@ class PinholeOverlayMode(
                         merged, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(merged),
                     )
 
-                    // Recording backend: the boxes filled here (cache hits, the reader's
-                    // translations that came with the OCR) never reach translatePlaceholders'
-                    // result as fresh: record them now. A cache fill the reader's text replaces
-                    // while the call below waits stays recorded with the cache's text.
+                    // Recording backend: the cache hits filled here never reach
+                    // translatePlaceholders' result as fresh: record them now.
                     val (recordSrc, recordTgt) = recordPair()
                     recordShown(placeGroups, recordSrc, recordTgt) { i -> partial[i] }
 
-                    // Every box still a skeleton goes through one translate
-                    // call, after the first paint above is on screen, so live
-                    // mode's first paint never waits on a server. A look the
-                    // cache and the OCR's translations fully served runs no
-                    // translate call and waits for nothing. Otherwise the
-                    // call waits for the reader only when a skeleton is one
-                    // whole group whose translation the reader can still
-                    // deliver (translateGroupsSeparately decides: the cache
-                    // answers every other box the reader has yet to name),
-                    // and while it waits each of the reader's translations
-                    // repaints as it arrives, over a box the cache filled
-                    // too. Skeletons that are all coalesced merges go to the
-                    // waterfall without waiting (the finally cancels the
-                    // reader's translations). The same rule as every other
-                    // consumer's. The loop cannot see a change under its
-                    // boxes while it waits.
+                    // Every box still a skeleton goes through one translate call,
+                    // after the first paint above is on screen.
                     if (anyUnfilled) {
-                        val translated = OverlayToolkit.translatePlaceholders(
-                            service, placeholders, farTexts, reader, shown = partial,
-                        ) { boxes -> showPlaced(boxes) }
+                        val translated = OverlayToolkit.translatePlaceholders(service, placeholders, farTexts)
                         showPlaced(translated)
                         // Freshly translated boxes only: the boxes filled in
                         // the first paint already recorded (gate dedupe would
@@ -1214,9 +1176,6 @@ class PinholeOverlayMode(
                 mgr.minCaptureIntervalMs,
             )
         } finally {
-            // Every exit that has not awaited the reader's translations
-            // (see their declaration) stops them here.
-            translations?.cancel()
             if (!raw.isRecycled) raw.recycle()
         }
     }
@@ -1739,26 +1698,3 @@ class PinholeOverlayMode(
 
 }
 
-/**
- * A reader's translations (keyed by the index of a group in the read's
- * [OcrManager.OcrResult.groups]) for [work], the far groups a pinhole look
- * places, by position ([ReaderTranslations.forPositions]). Position i takes
- * the group `work[i].sourceGroupIndex` when the far group is one whole group
- * of the read ([FarGroup.sourceGroupIndex]), whether or not the cache has its
- * text; a coalesced merge has none, since no single group of the read is its
- * text. Null when [reader] is null or no position takes a group: a look
- * whose boxes are all coalesced merges holds no reader, so its waterfall
- * starts without waiting for the server.
- *
- * Mapping a cache-filled box costs no wait: the translate call waits only
- * when a position the reader can still name has no cache entry
- * ([CaptureService.translateGroupsSeparately]), as on the reconciler tier
- * ([readerForRegions]). It lets what arrived with the OCR win over a cache
- * entry in the first paint, and the reader's later text replace a cache
- * fill while a call waits for another box.
- */
-internal fun readerForFarGroups(
-    work: List<FarGroup>,
-    reader: ReaderTranslations?,
-): ReaderTranslations? =
-    reader?.forPositions(work.map { it.sourceGroupIndex })

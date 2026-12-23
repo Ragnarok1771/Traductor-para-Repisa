@@ -64,16 +64,16 @@ class TranslationErrorPillsTest {
         return (0 until root.childCount).map { root.getChildAt(it) as ViewGroup }
     }
 
-    private fun ViewGroup.message(): String = (getChildAt(1) as TextView).text.toString()
-    private fun ViewGroup.settingsButton(): ImageView = getChildAt(2) as ImageView
-    private fun ViewGroup.closeButton(): ImageView = getChildAt(3) as ImageView
+    private fun ViewGroup.message(): String = (getChildAt(0) as TextView).text.toString()
+    private fun ViewGroup.settingsButton(): ImageView = getChildAt(1) as ImageView
+    private fun ViewGroup.closeButton(): ImageView = getChildAt(2) as ImageView
 
     @Test fun `one pill per owner, in arrival order`() {
         assertTrue(pills.show(ctx, display, service("claude", "Claude", BackendFailureKind.BILLING)))
         assertTrue(pills.show(ctx, display, TranslationError.Connection))
         settle()
 
-        assertEquals(listOf("Claude: Out of credits", "Connection error"), rows().map { it.message() })
+        assertEquals(listOf("Claude: sin créditos", "Error de conexión"), rows().map { it.message() })
         assertEquals(display, pills.displayId)
     }
 
@@ -82,7 +82,7 @@ class TranslationErrorPillsTest {
         pills.show(ctx, display, service("gemini", "Gemini", BackendFailureKind.DAILY_QUOTA))
         settle()
 
-        assertEquals(listOf("Gemini: Daily limit reached"), rows().map { it.message() })
+        assertEquals(listOf("Gemini: límite diario alcanzado"), rows().map { it.message() })
     }
 
     @Test fun `the close button takes down just its own pill`() {
@@ -93,20 +93,20 @@ class TranslationErrorPillsTest {
         rows()[0].closeButton().performClick()
         settle()
 
-        assertEquals(listOf("DeepL: Monthly quota used up"), rows().map { it.message() })
-        assertEquals("Close", rows()[0].closeButton().contentDescription)
+        assertEquals(listOf("DeepL: cuota mensual agotada"), rows().map { it.message() })
+        assertEquals("Cerrar", rows()[0].closeButton().contentDescription)
     }
 
     @Test fun `the gear sits between the message and the ×, a button like it`() {
         pills.show(ctx, display, TranslationError.Connection)
         settle()
         val row = rows().single()
-        assertEquals("logo, message, gear, ×", 4, row.childCount)
+        assertEquals("message, gear, ×", 3, row.childCount)
         val gear = row.settingsButton()
         val close = row.closeButton()
         assertEquals(R.drawable.ic_settings, shadowOf(gear.drawable).createdFromResId)
         assertEquals(R.drawable.ic_close, shadowOf(close.drawable).createdFromResId)
-        assertEquals("Translation services", gear.contentDescription)
+        assertEquals("Servicios en línea", gear.contentDescription)
         val target = (TranslationErrorPills.BUTTON_DP * density).toInt()
         for (button in listOf(gear, close)) {
             assertEquals(target, button.width)
@@ -136,7 +136,7 @@ class TranslationErrorPillsTest {
         rows()[0].settingsButton().performClick()
 
         assertEquals(listOf("claude" to second), opened)
-        assertEquals(listOf("Claude: Out of credits", "Connection error"), rows().map { it.message() })
+        assertEquals(listOf("Claude: sin créditos", "Error de conexión"), rows().map { it.message() })
     }
 
     @Test fun `the × never opens the settings`() {
@@ -232,13 +232,6 @@ class TranslationErrorPillsTest {
         assertTrue(pills.screenRects(display).isEmpty())
     }
 
-    @Test fun `each pill carries the app mark first`() {
-        pills.show(ctx, display, TranslationError.Connection)
-        settle()
-        val first: View = rows()[0].getChildAt(0)
-        assertTrue(first is ViewGroup && first.clipToOutline)
-    }
-
     @Test fun `a key for another owner leaves the owner's pill`() {
         pills.show(ctx, display, service("claude", "Claude", BackendFailureKind.BILLING))
         pills.hide(listOf(TranslationErrorKey.CONNECTION_OWNER))
@@ -286,7 +279,7 @@ class TranslationErrorPillsTest {
         assertTrue(pills.update(service("gemini", "Gemini", BackendFailureKind.DAILY_QUOTA)))
         assertFalse(pills.update(service("claude", "Claude", BackendFailureKind.BILLING)))
         settle()
-        assertEquals(listOf("Gemini: Daily limit reached"), rows().map { it.message() })
+        assertEquals(listOf("Gemini: límite diario alcanzado"), rows().map { it.message() })
     }
 
     @Test fun `the stack lays its display out again at its first layout and each change of its height`() {

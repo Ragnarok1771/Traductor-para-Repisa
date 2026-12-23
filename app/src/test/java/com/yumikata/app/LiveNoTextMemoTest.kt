@@ -96,7 +96,7 @@ class LiveNoTextMemoTest {
         private val me = ReaderAttribution("Scripted", "scripted")
         override suspend fun read(bitmap: Bitmap, request: ReadRequest): FrameReading {
             reads++
-            val t = text ?: return FrameReading(null, me, translations = null)
+            val t = text ?: return FrameReading(null, me)
             val bounds = Rect(40, 150, 200, 170)
             val group = OcrManager.OcrGroup(
                 text = t, bounds = bounds,
@@ -104,7 +104,7 @@ class LiveNoTextMemoTest {
             )
             return FrameReading(
                 OcrManager.OcrResult(fullText = t, segments = emptyList(), groups = listOf(group)),
-                me, translations = null,
+                me,
             )
         }
     }

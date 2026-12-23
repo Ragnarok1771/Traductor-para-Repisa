@@ -26,15 +26,15 @@ class TranslationErrorMessagesTest {
         )
 
     @Test fun `the connection error names no service`() {
-        assertEquals("Connection error", TranslationErrorMessages.text(ctx, TranslationError.Connection))
+        assertEquals("Error de conexión", TranslationErrorMessages.text(ctx, TranslationError.Connection))
     }
 
     @Test fun `a rejection shows its status code when there is one`() {
-        assertEquals("OpenAI: Request rejected (HTTP 404)", service(BackendFailureKind.REJECTED, 404, "OpenAI"))
+        assertEquals("OpenAI: solicitud rechazada (HTTP 404)", service(BackendFailureKind.REJECTED, 404, "OpenAI"))
     }
 
     @Test fun `only a rejection shows the code`() {
-        assertEquals("Gemini: Server error", service(BackendFailureKind.SERVER_ERROR, 503))
+        assertEquals("Gemini: error del servidor", service(BackendFailureKind.SERVER_ERROR, 503))
     }
 
 }

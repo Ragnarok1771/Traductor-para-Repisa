@@ -35,8 +35,8 @@ import java.time.Duration
  * instead of handing it to the default display, on the start and on a
  * reconcile alike (the reconcile callers used to skip the off displays
  * BEFORE resolving, and an empty remainder would now resolve to the
- * fallback). Furigana mode, which needs no projection consent, so the start
- * is synchronous; on [LiveStartCancelsCaptureTest]'s footing.
+ * fallback). Lower-screen-only mode, which needs no projection consent, so the
+ * start is synchronous; on [LiveStartCancelsCaptureTest]'s footing.
  */
 @RunWith(RobolectricTestRunner::class)
 class LiveStartStaleSelectionTest {
@@ -56,6 +56,10 @@ class LiveStartStaleSelectionTest {
     }
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+
+    private fun appVisible(on: Boolean) {
+        MainActivity::class.java.getDeclaredField("isInForeground").apply { isAccessible = true }.setBoolean(null, on)
+    }
 
     private fun svc(): CaptureService = service!!.get()
 
@@ -88,6 +92,11 @@ class LiveStartStaleSelectionTest {
         )
         CaptureBackendResolver.reresolve(ctx)
         assertTrue(CaptureBackendResolver.active().requiresAccessibilityService)
+        // «Solo aquí» no pide proyección, así que el arranque es síncrono.
+        // Hace falta una segunda pantalla para que exista ese modo.
+        addDisplay()
+        prefs.hideGameOverlays = true
+        appVisible(true)
         val built = Robolectric.buildService(PlayTranslateAccessibilityService::class.java).create()
         a11y = built
         PlayTranslateAccessibilityService.instance = built.get()
@@ -96,6 +105,7 @@ class LiveStartStaleSelectionTest {
 
     @After fun tearDown() {
         svc().stopLive()
+        appVisible(false)
         service?.destroy()
         service = null
         a11y?.get()?.overlayUiController?.hideAll()
@@ -135,7 +145,7 @@ class LiveStartStaleSelectionTest {
         assertEquals(setOf(second), liveDisplays())
 
         shadowOf(dm.getDisplay(second)).setState(Display.STATE_OFF)
-        svc().reconcileLiveModes("test: display off")
+        svc().setLiveDisplays(setOf(second))
         settle()
 
         assertFalse("paused, and not on the default display", svc().isLive)

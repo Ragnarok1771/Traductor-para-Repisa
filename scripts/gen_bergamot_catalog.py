@@ -5,8 +5,7 @@ Generate Bergamot (Firefox Translations) catalog entries for langpack_catalog.js
 Mozilla's manifest (db/models.json) only carries an uncompressed hash for the
 *model* file, not the vocab/shortlist — so for each direction we download every
 file from the public GCS bucket, gunzip it, and compute the uncompressed SHA-256
-and size ourselves. The catalog `url` is the packs-host path for Mozilla's gzipped
-object (scripts/pack_urls.py; the website's `_redirects` forwards it to the bucket),
+and size ourselves. The catalog `url` is Mozilla's gzipped object,
 which the app downloads at runtime and gunzips via the MultiFile downloader,
 verifying against these uncompressed hashes.
 
@@ -41,8 +40,6 @@ import gzip
 import hashlib
 import os
 import urllib.request
-
-import pack_urls
 
 BUCKET = "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data"
 MANIFEST_URL = f"{BUCKET}/db/models.json"
@@ -125,7 +122,7 @@ def build_entry(direction: str, variant: dict):
         url = f"{BUCKET}/{path}"
         if not path.startswith("models/"):
             raise SystemExit(f"{direction}: unexpected manifest path {path!r}, expected models/...")
-        catalog_url = pack_urls.bergamot_url(path[len("models/"):])
+        catalog_url = f"{BUCKET}/{path}"
         name = os.path.basename(path)
         if name.endswith(".gz"):
             name = name[:-3]

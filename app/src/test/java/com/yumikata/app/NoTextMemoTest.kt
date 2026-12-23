@@ -50,7 +50,7 @@ class NoTextMemoTest {
         override suspend fun read(bitmap: Bitmap, request: ReadRequest): FrameReading {
             reads++
             failure?.let { throw it }
-            val t = text ?: return FrameReading(null, attribution, translations = null)
+            val t = text ?: return FrameReading(null, attribution)
             val bounds = Rect(40, 40, 90, 60)
             val group = OcrManager.OcrGroup(
                 text = t, bounds = bounds,
@@ -58,7 +58,7 @@ class NoTextMemoTest {
             )
             return FrameReading(
                 OcrManager.OcrResult(fullText = t, segments = emptyList(), groups = listOf(group)),
-                attribution, translations = null,
+                attribution,
             )
         }
     }

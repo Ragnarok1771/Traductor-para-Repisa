@@ -6,21 +6,11 @@ import com.yumikata.app.ui.TextBox
 import androidx.core.graphics.scale
 
 /** Builds color-matched translation overlay boxes. The first paint is the
- *  shimmer placeholders with [atOnce] (what can be shown before any wait, by
- *  group: the reader's translations that arrived with its OCR, else the
- *  cache's entries; null where neither) already filled in. [translateFn]
- *  translates the groups' texts and reports each translation a reader
- *  delivers on the way (by group, null = not yet), which repaints on top of
- *  the first paint, so a box a delivery does not name keeps what the first
- *  paint gave it. Without a reader it reports nothing: a device read paints
- *  the first paint (skeletons, and the cached groups translated) and then the
- *  final boxes. */
+ *  shimmer placeholders with the cache's entries ([atOnce], by group)
+ *  already filled in; [translateFn] translates the groups' texts. */
 internal class TranslationOneShotProcessor(
     private val atOnce: List<GroupTranslation?>,
-    private val translateFn: suspend (
-        List<String>,
-        suspend (List<GroupTranslation?>) -> Unit,
-    ) -> List<GroupTranslation>,
+    private val translateFn: suspend (List<String>) -> List<GroupTranslation>,
 ) {
     suspend fun buildBoxes(
         ocrResult: OcrManager.OcrResult,
@@ -54,13 +44,9 @@ internal class TranslationOneShotProcessor(
                 drawBounds = g.drawBounds,
             )
         }
-        val firstPaint = placeholders.filledFrom(atOnce)
-        showOverlay(firstPaint)
+        showOverlay(placeholders.filledFrom(atOnce))
 
-        // Translate, repainting on top of the first paint as the reader delivers
-        val perGroup = translateFn(ocrResult.groups.map { it.text }) { delivered ->
-            showOverlay(firstPaint.filledFrom(delivered))
-        }
+        val perGroup = translateFn(ocrResult.groups.map { it.text })
 
         // Build final boxes with translated text
         return if (ocrResult.groups.size == perGroup.size) {

@@ -11,7 +11,6 @@ import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.model.TranslationLangContext
 import com.yumikata.app.net.NetworkConnectivity
-import com.yumikata.app.ocr.ReaderTranslations
 import com.yumikata.app.ui.DegradedMessages
 
 private const val TAG = "GroupTranslator"
@@ -32,15 +31,10 @@ data class GroupTranslation(
  *
  * It holds the cache-first batched waterfall ([translateThroughCache]), the
  * cache-write policy, the same-language bypass, the degraded note, the
- * script-variant localization, and the handshake with a frame reader that
- * translates beside its OCR ([ReaderTranslations]): what can be shown at
- * once ([translationsAtOnce]), and the one wait rule
- * ([readerTranslationsToTake]) by which [translateGroupsSeparately] and the
- * capture core's deferral decide whether to wait for the reader.
+ * script-variant localization,and the cached fills ([cachedTranslations]).
  *
  * The cache is thread-safe, so a surface calls from any dispatcher (the
- * service from its Main scope, the tools from Default); a reader's state is
- * collected on the caller's dispatcher, so [onProgress] callbacks run there.
+ * service from its Main scope, the tools from Default).
  *
  * A text translated by itself ([translateOnce], a picked service's one text
  * in [translateWith]) is translated in view of the screen text its caller
@@ -166,64 +160,21 @@ class GroupTranslator(
     ): GroupTranslation? = glossaryTranslation(text, glossary)
         ?: translated()?.let { it.copy(text = TextFilter.applyGlossary(text, it.text, glossary)) }
 
-    /** Shared by [cachedTranslation], [translationsAtOnce] and
-     *  [readerTranslationsToTake]. */
+    /** Shared by [cachedTranslation], [cachedTranslations]. */
     private fun cachedTranslation(sourceText: String, target: TranslationTarget): GroupTranslation? =
         cache[cacheKey(sourceText, target)]?.let { (text, backend) ->
             GroupTranslation(target.localize(text), note = null, backendDisplayName = backend)
         }
 
-    /**
-     * Translates each group in parallel, using cached results for groups
-     * whose original text hasn't changed. Only cache misses hit the network.
+    /** Each of [groupTexts] translated, in order, cache-first; the misses go
+     *  through the waterfall in one batch. [sourceOverride] replaces the
+     *  saved source language for this call.
      *
-     * The [TranslationTarget] is snapshotted once at entry and threaded to
-     * every downstream call so key-derivation and translator selection agree
-     * even if another code path mutates Prefs mid-batch.
-     *
-     * Cache write policy: online backend results (DeepL and Lingva) and
-     * fully-successful on-device LLM results (TG, Qwen) are cached. Two
-     * categories are skipped:
-     *   - ML Kit degraded fallback (signalled by a non-null note set in
-     *     [translate]) — so online services can reclaim the slot on recovery.
-     *   - On-device LLM displacement (signalled by a non-null
-     *     [TranslateOutcome.displacedLlmId]) — when TG or Qwen threw a
-     *     transient low-memory exception and the waterfall fell through to
-     *     a lower-priority backend, the fallback's output shouldn't outlast
-     *     the memory pressure window.
-     *
-     * [reader]: the translations the frame's reader produces with its OCR (a
-     * combined OCR and translation service), keyed by position in
-     * [groupTexts]. Used only when they are for this call's pair; under any
-     * other pair they are ignored and every position goes through the cache
-     * and the waterfall as if there were none. Otherwise this waits for them
-     * only when the reader can still name a position whose text the cache
-     * has no entry for ([ReaderTranslations.awaited]), reporting each
-     * delivery on the way through [onProgress] by position (null = nothing
-     * yet; the reader's texts, localized and named by its provider, not
-     * cached, since they are provisional). When the cache has an entry for
-     * every position the reader has yet to name, this takes what is final
-     * now ([ReaderTranslations.finalSoFar]: what arrived with the OCR, or
-     * everything once the reader settled) without waiting: the cache already
-     * answers those positions, so waiting would only hold the caller to
-     * reword text it can show at once. A position the reader names takes its
-     * text, cached as the provider's like any backend's result, over a cache
-     * entry: the reader's text is the fresher one, so a call that waits
-     * takes the reader's text at a position the cache filled too. Every
-     * position it does not name (it left the group untranslated, its final
-     * part failed, the consumer maps no group there, or the call did not
-     * wait for it) goes through the cache and the waterfall in this same
-     * call. [onProgress] is never called without a wait, nor for the settled
-     * state, which this returns.
-     *
-     * The reader's state is collected on the caller's dispatcher, so
-     * [onProgress] runs there too.
-     */
+     *  Not cached: a degraded fallback's result and one that stood in for an
+     *  on-device LLM out of memory, so the better backend can reclaim them. */
     suspend fun translateGroupsSeparately(
         groupTexts: List<String>,
         sourceOverride: SourceLangId? = null,
-        reader: ReaderTranslations? = null,
-        onProgress: (suspend (List<GroupTranslation?>) -> Unit)? = null,
     ): List<GroupTranslation> {
         val target = snapshotTranslationTarget(sourceOverride)
         if (target.source == target.target) {
@@ -234,7 +185,7 @@ class GroupTranslator(
         val direct = groupTexts.map { glossaryTranslation(it, glossary) }
         val asked = groupTexts.filterIndexed { i, _ -> direct[i] == null }
         if (asked.isEmpty()) return direct.filterNotNull()
-        val answers = translateAsked(asked, target, reader.takeIf { asked.size == groupTexts.size }, onProgress)
+        val answers = translateThroughCache(asked, target)
             .mapIndexed { i, t -> t.copy(text = TextFilter.applyGlossary(asked[i], t.text, glossary)) }
             .iterator()
         return direct.map { it ?: answers.next() }
@@ -250,128 +201,12 @@ class GroupTranslator(
         return if (decision.action == TextFilter.Action.REPLACE) GroupTranslation(decision.text, null, null) else null
     }
 
-    private suspend fun translateAsked(
-        groupTexts: List<String>,
-        target: TranslationTarget,
-        reader: ReaderTranslations?,
-        onProgress: (suspend (List<GroupTranslation?>) -> Unit)?,
-    ): List<GroupTranslation> {
-        val provided: Map<Int, String> = when {
-            reader == null -> emptyMap()
-            !reader.isFor(target.source, target.target) -> {
-                Log.i(TAG, "provided translations ignored: the language pair changed since the read")
-                emptyMap()
-            }
-            else -> readerTranslationsToTake(groupTexts, reader, target, onProgress)
-        }
-        if (reader == null || provided.isEmpty()) return translateThroughCache(groupTexts, target)
-
-        val taken = takeReaderTranslations(groupTexts, provided, reader, target)
-        val rest = groupTexts.indices.filter { taken[it] == null }
-        // In position order, as the nulls they fill.
-        val restTranslated =
-            if (rest.isEmpty()) emptyList() else translateThroughCache(rest.map { groupTexts[it] }, target)
-        val next = restTranslated.iterator()
-        return taken.map { it ?: next.next() }
-    }
-
-    /** What [reader], which the caller has checked to be for the current
-     *  pair (with [sourceOverride] as the source), gives [groupTexts] by
-     *  position, by the one wait rule ([translateGroupsSeparately]'s kdoc):
-     *  for the capture core's deferral, which decides by it so that a
-     *  capture that may defer waits for the reader exactly when its
-     *  translate call would. */
-    suspend fun readerTranslationsToTake(
-        groupTexts: List<String>,
-        reader: ReaderTranslations,
-        sourceOverride: SourceLangId? = null,
-        onProgress: (suspend (List<GroupTranslation?>) -> Unit)? = null,
-    ): Map<Int, String> = readerTranslationsToTake(groupTexts, reader, snapshotTranslationTarget(sourceOverride), onProgress)
-
-    /** What [reader], already checked to be for [target]'s pair, gives
-     *  [groupTexts] by position: its translations once it settles
-     *  ([ReaderTranslations.await], each delivery on the way reported through
-     *  [onProgress] as [translateGroupsSeparately] describes) when it can still
-     *  name a position whose text the cache has no entry for under [target],
-     *  else what is final now ([ReaderTranslations.finalSoFar]) without
-     *  waiting, since the cache already answers every position the reader has
-     *  yet to name. */
-    private suspend fun readerTranslationsToTake(
-        groupTexts: List<String>,
-        reader: ReaderTranslations,
-        target: TranslationTarget,
-        onProgress: (suspend (List<GroupTranslation?>) -> Unit)?,
-    ): Map<Int, String> {
-        val cacheLacksOne = reader.awaited.any { cachedTranslation(groupTexts[it], target) == null }
-        if (!cacheLacksOne) return reader.finalSoFar
-        return reader.await(
-            onProgress?.let { report ->
-                { delivered ->
-                    report(
-                        List(groupTexts.size) { i ->
-                            delivered[i]?.let {
-                                GroupTranslation(target.localize(it), note = null, backendDisplayName = reader.providerName)
-                            }
-                        },
-                    )
-                }
-            },
-        )
-    }
-
-    /** What can be shown for [groupTexts] before any wait, by position: the reader's
-     *  translation that arrived with its OCR where there is one (final, so cached here
-     *  as the reader's, like any backend's result), else the cache's entry, else null.
-     *  The reader's are taken only for this call's pair; all null when source and
-     *  target are the same language (nothing is translated). */
-    fun translationsAtOnce(
-        groupTexts: List<String>,
-        reader: ReaderTranslations?,
-        sourceOverride: SourceLangId? = null,
-    ): List<GroupTranslation?> {
-        val target = snapshotTranslationTarget(sourceOverride)
+    /** The cache's entries for [groupTexts], by position: what can be shown before translating. */
+    fun cachedTranslations(groupTexts: List<String>): List<GroupTranslation?> {
+        val target = snapshotTranslationTarget()
         if (target.source == target.target) return List(groupTexts.size) { null }
         val glossary = glossary()
-        val cached = groupTexts.map { withGlossary(it, glossary) { cachedTranslation(it, target) } }
-        if (reader == null || !reader.isFor(target.source, target.target)) return cached
-        // The reader's text wins over a cache entry: it is the fresher one.
-        return takeReaderTranslations(groupTexts, reader.ready, reader, target)
-            .zip(cached) { fromReader, fromCache -> fromReader ?: fromCache }
-    }
-
-    /** [reader]'s [byPosition] texts for [groupTexts] under [target]: each one
-     *  cached as its provider's ([ReaderTranslations.providerName]), so the live
-     *  tiers and the next capture serve it like any backend's entry, and returned
-     *  localized and named by that provider; null at a position it does not name.
-     *  Shared by [translationsAtOnce] and [translateGroupsSeparately]. Cached only
-     *  while the configuration the reader's request went out under still stands
-     *  ([ReaderTranslations.configGeneration], [TranslationCache.setIfConfigUnchanged]),
-     *  not the one this call found: the request came first, so a clear between
-     *  the two, a settings change's or a routing move's, ended the
-     *  configuration these texts were made under. */
-    private fun takeReaderTranslations(
-        groupTexts: List<String>,
-        byPosition: Map<Int, String>,
-        reader: ReaderTranslations,
-        target: TranslationTarget,
-    ): List<GroupTranslation?> {
-        if (byPosition.isEmpty()) return List(groupTexts.size) { null }
-        val providerName = reader.providerName
-        // The cache's routing identity is reconciled before these writes, the
-        // rule every cache write follows (see translateThroughCache), so a
-        // backend toggle since the last call clears the old entries first
-        // instead of these landing among them.
-        reconcileCache(target)
-        // The degraded state is left untouched: no waterfall ran for these,
-        // the same rule as a fully cached batch.
-        return groupTexts.mapIndexed { i, text ->
-            byPosition[i]?.let { translation ->
-                cache.setIfConfigUnchanged(cacheKey(text, target), translation to providerName, reader.configGeneration)
-                // Localized after the cache write, like the waterfall's results:
-                // the shared "zh" cache keeps Simplified for every variant.
-                GroupTranslation(target.localize(translation), note = null, backendDisplayName = providerName)
-            }
-        }
+        return groupTexts.map { withGlossary(it, glossary) { cachedTranslation(it, target) } }
     }
 
     /** [groupTexts] translated under [target] cache-first, the misses in one
