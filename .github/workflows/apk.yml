@@ -36,6 +36,11 @@ jobs:
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
           unzip -v "$apk" | sort -n | tail -25
           test "$(unzip -p "$apk" lib/arm64-v8a/libopencv_java4.so | wc -c)" -lt 12000000
+          cmp <(unzip -p "$apk" lib/arm64-v8a/libopencv_java4.so) app/build/opencv/arm64-v8a/libopencv_java4.so
+      # Y que dé lo mismo que el completo.
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq qemu-user > /dev/null
+          scripts/opencv/comparar.sh
       - uses: actions/upload-artifact@v4
         with:
           name: sin-firmar

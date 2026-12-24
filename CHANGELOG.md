@@ -1,5 +1,33 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.6 — 2026-12-24
+Correcciones de la segunda prueba física de la 0.4.5. versionCode 109. Comparación con la 0.4.5 y límites en
+`docs/0.4.6/INFORME_TECNICO.md`.
+
+**Una sola traducción por menú**
+- Ya no se espera 1 s fijo tras un botón: se lee cuando el menú deja de moverse, con un máximo según el modo.
+- Antes de enseñar una traducción se comprueba que su texto sigue ahí y en el mismo sitio.
+- Los menús que pasan deprisa se descartan; solo sale el último.
+- Volver a un menú recién visto no lo lee otra vez.
+- Un diálogo que se escribe mientras se pulsan botones ya no se queda sin traducir.
+
+**Barras de botones**
+- Cada acción se traduce junto a su botón, en inglés y japonés, sin tapar los iconos.
+- Si no cabe, se usa una forma breve; si tampoco, queda el original y la traducción va a la pantalla inferior.
+
+**Vocabulario de juegos**
+- Objetos compuestos con el orden y la concordancia del español, y palabras de varios sentidos según la pantalla.
+- Una corrección tuya manda siempre, también si es solo una parte del texto.
+
+**Consumo y tamaño**
+- Un renglón idéntico no se reconoce dos veces.
+- Si Android avisa de que la consola se calienta demasiado, Traductor baja al ritmo de Ahorro hasta que se enfríe.
+- El APK baja de 85,9 a unos 69 MB: OpenCV lleva solo lo que se usa. No se retira ningún motor.
+
+**Diagnóstico**
+- Tiempo desde el botón y desde el cambio hasta el primer texto y hasta la traducción completa.
+- Traducciones no enseñadas, pantallas y renglones no releídos, y temperatura según Android.
+
 ## Entregas — 2026-12-24
 - Las versiones de prueba se publican como Pre-release con el APK directo, notas y SHA-256. Los mapas de errores se conservan aparte. La app no cambia.
 

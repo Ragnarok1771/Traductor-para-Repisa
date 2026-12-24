@@ -260,6 +260,29 @@ class TransitionTest(private val name: String, clean: Boolean) {
         assertTrue("${o.reads} lecturas", o.reads <= 6)
     }
 
+    /** De 0,6 a 2,8 s, empezando con un botón: ninguno se queda sin traducir. */
+    @Test fun `dialogos de distinto largo`() {
+        val rows = menu(2)
+        begin(rows, Performance.DIALOGUE)
+        val times = ArrayList<Int>(); val reads = ArrayList<Int>()
+        for (k in 0 until 14) {
+            val len = 600 + k * 170
+            val said = List(5) { name(900 + k * 10 + it).split(' ')[0] }.joinToString(" ")
+            val full = Rect(120, 420, 560, 446)
+            val o = watch(len + 5_000, { rows + LiveGame.Word(said, full, color(999)) }) { at ->
+                if (at % 150 == 0 && at <= len + 150 || at == 0) {
+                    val part = said.take((said.length * (at + 1) / len).coerceIn(1, said.length))
+                    if (at == 0) game.press()
+                    game.words.clear(); game.words += rows
+                    game.words += LiveGame.Word(part, Rect(full.left, full.top, full.left + full.width() * part.length / said.length, full.bottom), color(999))
+                }
+            }
+            times += if (o.doneMs < 0) -1 else o.doneMs - len; reads += o.reads
+        }
+        println("TRANSICION [$name] diálogos de distinto largo, desde que acaban: $times ms, media ${times.average().toInt()} · lecturas $reads")
+        assertTrue("$times", times.all { it in 0..3_000 })
+    }
+
     @Test fun `cambiar una region mientras entra otro menu`() {
         var now = menu()
         begin(now)
