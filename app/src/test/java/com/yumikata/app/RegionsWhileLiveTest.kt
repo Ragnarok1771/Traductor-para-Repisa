@@ -295,6 +295,7 @@ class RegionsWhileLiveTest(@Suppress("unused") private val stream: String, clean
                 expect("tras $failure, lectura=$inReader", *all.toTypedArray(), ms = 12_000)
             }
         }
+        assertTrue("queda dicho dónde falló: ${LiveStats.errors}", LiveStats.errors.any { "runCycle:" in it.second })
     }
 
     @Test fun `si falla una y otra vez se dice por qué, y cuando se arregla se recupera sola`() {

@@ -206,9 +206,10 @@ internal class LiveCycleEngine(
         return (Prefs(service).captureIntervalMs shl (failures - 1).coerceAtMost(5)).coerceAtMost(MAX_RETRY_MS)
     }
 
-    /** Dónde nació el error: el primer paso dentro de Traductor. */
-    private fun origin(e: Throwable) =
-        e.stackTrace.firstOrNull { it.className.startsWith("com.yumikata") }?.let { "${it.fileName}:${it.lineNumber}" } ?: "Android"
+    /** Dónde nació el error. En el APK los nombres van acortados: se descifran con su mapa (`scripts/retrace.sh`). */
+    private fun origin(e: Throwable) = e.stackTrace
+        .filterNot { f -> SYSTEM.any(f.className::startsWith) }.take(3)
+        .joinToString(" < ") { "${it.className.removePrefix("com.yumikata.app.")}.${it.methodName}:${it.lineNumber}" }.ifEmpty { "Android" }
 
     /** Cancel the in-flight/parked job without scheduling a successor. */
     fun cancelCurrent() {
@@ -304,6 +305,7 @@ internal class LiveCycleEngine(
         const val MAX_CAPTURE_RETRY_MS = 4_000L
         const val MAX_PARK_MS = 60_000L
         const val BLOCKED_MS = 1_000L
+        val SYSTEM = listOf("java.", "javax.", "android.", "androidx.", "com.android.", "dalvik.", "kotlin.", "kotlinx.", "_COROUTINE.")
 
         /** Fallos seguidos a partir de los que se le dice a la persona. */
         const val TELL_AFTER = 3

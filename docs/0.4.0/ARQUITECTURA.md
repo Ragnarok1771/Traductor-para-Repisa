@@ -24,6 +24,7 @@ traducción, y solo si la persona eligió el motor en línea.
 | `CaptureService` | Dueño de la sesión: la abre, la cierra y publica `SessionState`. |
 | `MainActivity` | Panel de control (pantalla inferior). |
 | `capture/CaptureBackendResolver` | Elige accesibilidad o proyección según lo concedido. |
+| `LiveCycleEngine` | Encadena las lecturas: una a la vez por pantalla, y toda salida, también un fallo, programa la siguiente (0.4.5). |
 | `ReconcilerLiveMode` | Modo en vivo cuando la captura no incluye nuestros recuadros. |
 | `PinholeOverlayMode` | Modo en vivo cuando sí los incluye: detecta cambios por agujeros mínimos en el recuadro. |
 | `LookGate` | Decide si una captura merece otra lectura y espacia las de escenas que no paran. |
