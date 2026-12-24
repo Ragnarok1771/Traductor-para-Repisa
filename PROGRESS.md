@@ -2,7 +2,7 @@
 
 ## 0.4.5 — 2026-12-24 (entrega para revisión)
 - Correcciones de la prueba física de la 0.4.4: sesión que dejaba de traducir, editor de regiones, presentación en un paso y menús secundarios. Informes en `docs/0.4.5/`.
-- APK: `Traductor-arm64.apk` (arm64-v8a, optimizado, versionCode 108), compilado, probado y firmado con la clave permanente en GitHub Actions. Ejecución: https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51533676958 (confirmación `6f3c02b`). SHA-256 `3c3dc17655154700aef5f8d56efa45123e4dae9a4989e04aa5ebad97303c1c51`.
+- APK: `Traductor-arm64.apk` (arm64-v8a, optimizado, versionCode 108), compilado, probado y firmado con la clave permanente en GitHub Actions. Ejecución: https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51533676958 (confirmación `6f3c02b`). SHA-256 `3c3dc17655154700aef5f8d56efa45123e4dae9a4989e04aa5ebad97303c1c51`. Publicada el 24-12-2026 como [Pre-release v0.4.5](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.5), con el mismo APK y sin recompilar; mapas de la 0.4.4 y la 0.4.5 guardados (`docs/ENTREGAS.md`).
 - **Verificado con pruebas unitarias (JVM):** 1.485 pruebas, 0 fallos, 1 omitida.
 - **Verificado con pantallas sintéticas:** 38 de 38 sin fallos contados.
 - **Verificado en emulador:** instalación sobre la anterior y editor de regiones (abrir, mover, confirmar, cancelar, eliminar), sin traducción en marcha.
