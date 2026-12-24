@@ -18,6 +18,29 @@ públicos: **la clave y su contraseña no se guardan nunca en el repositorio.**
 - Desde ese momento perder la clave vieja da igual, y perder la nueva no: sin ella no hay más
   actualizaciones.
 
+## Qué firma tiene la aplicación instalada
+
+Con la consola conectada por USB. Solo lee: no instala ni cambia nada.
+
+```powershell
+adb shell "dumpsys package com.yumikata.app | grep -E 'versionCode|signatures='"
+```
+
+- `signatures:[648dc484]` → clave temporal de los APK entregados. Traspaso: paso 2A.
+- Otro valor → casi seguro la clave de depuración de Windows (`aa872f7b…9f2e`). Para confirmarlo:
+
+```powershell
+adb pull ((adb shell pm path com.yumikata.app) -replace '^package:','').Trim() "$env:TEMP\traductor-instalado.apk"
+```
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0\apksigner.bat" verify --print-certs "$env:TEMP\traductor-instalado.apk"
+```
+
+Si es la de Windows, el traspaso se hace en Windows (paso 2B). En los dos casos se conservan
+ajustes, historial y modelos. Solo habría que desinstalar si se perdiera la clave que firmó lo
+instalado antes de hacer el traspaso.
+
 ## 1. Crear la clave (la persona propietaria, en su Windows)
 
 En PowerShell. Pide la contraseña sin mostrarla. Es exclusiva de Traductor: no usar la de otra
@@ -36,11 +59,21 @@ aplicación. Si `JAVA_HOME` no existe, `keytool.exe` está también en
 - `traductor.jks` y la contraseña **no se comparten**, ni en un chat. Guardar el archivo en dos sitios
   (por ejemplo, un disco externo y una nube privada) y la contraseña en un gestor de contraseñas.
 
-## 2. Hacer el traspaso (una vez, donde esté la clave vieja)
+## 2. Hacer el traspaso (una sola vez)
+
+**2A. Lo instalado lleva la clave temporal.** En el contenedor que la conserva, con el `.cer`:
 
 ```bash
 java -cp "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" scripts/Traspaso.java ~/.android/debug.keystore traductor.cer firma/traductor.lineage
 ```
+
+**2B. Lo instalado lleva la clave de Windows.** En ese Windows (pide la contraseña de la nueva):
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0\apksigner.bat" rotate --out "$env:USERPROFILE\traductor.lineage" --old-signer --ks "$env:USERPROFILE\.android\debug.keystore" --ks-pass pass:android --new-signer --ks "$env:USERPROFILE\traductor.jks" --ks-key-alias traductor
+```
+
+`traductor.lineage` es público y se guarda en esta carpeta.
 
 La huella nueva, en minúsculas y sin dos puntos, va en `certificado.sha256`.
 
@@ -62,7 +95,9 @@ GitHub no vuelve a enseñar un secreto: **no sirve como única copia.**
 ## 4. Sacar un APK
 
 1. Subir `versionCode` en `app/build.gradle.kts` y subir el cambio.
-2. **Actions → APK firmado → Run workflow.** Compila, pasa las pruebas y firma en otra máquina.
+2. **Actions → APK firmado → Run workflow**, o desde una sesión de Claude Code:
+   `gh api -X POST repos/Ragnarok1771/Traductor-para-Repisa/actions/workflows/apk.yml/dispatches -f ref=RAMA`.
+   Compila, pasa las pruebas y firma en otra máquina.
 3. `scripts/firmar.sh` se niega a entregar si el certificado, el paquete o el versionCode no cuadran.
 4. El APK queda tres días en «Artifacts». No se publica ninguna versión, pero **en un repositorio
    público puede descargarlo cualquiera con cuenta de GitHub.**
