@@ -1,9 +1,15 @@
 # TASKS — Traductor (antes Yumikata)
 
-## Versión 0.4.0 — Entrega para revisión
-Hecho: ver `CHANGELOG.md`. Queda:
-- [ ] Pruebas físicas en la AYN Thor: `docs/0.4.0/PRUEBAS_AYN_THOR.md`.
-- [ ] Clave de firma propia antes de publicar.
+## Dónde se está (24-12-2026, versión 0.4.4)
+Para retomar en otra sesión, leer en este orden: `AGENTS.md` (reglas), `PROGRESS.md` (qué está
+comprobado y qué no), `docs/0.4.4/INFORME_TECNICO.md`, `docs/0.4.0/ARQUITECTURA.md` y `DECISIONS.md`.
+
+- [ ] Pruebas físicas en la AYN Thor: `docs/0.4.4/PRUEBAS_AYN_THOR.md`. Con la 0.4.1 el propietario
+  aprobó iniciar, capturar, traducir y detener; de la 0.4.4 no hay nada probado en consola.
+- [ ] Medir PWR, temperatura y FPS en la consola (prueba 17) antes de volver a tocar el rendimiento.
+- [ ] Averiguar qué interrumpe la traducción al hacer una captura de pantalla (prueba 29).
+- [ ] Clave de firma permanente, creada y guardada por el propietario: `firma/README.md`. **Urgente:** el traspaso
+  exige la clave de depuración, que solo está en el contenedor actual.
 - [ ] OpenCV reducido a dos módulos (ahorraría unos 20 MB): exige compilar OpenCV aparte.
 - [ ] Decidir con pruebas en la Thor si alguno de los modelos grandes sobra.
 

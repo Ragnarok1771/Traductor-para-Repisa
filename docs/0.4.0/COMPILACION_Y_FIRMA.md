@@ -35,25 +35,5 @@ Más simple, pero se pierden los ajustes, el historial y los modelos descargados
 
 ## Clave propia
 
-Mientras la app sea solo para ti, no hace falta cambiar nada: compilando en tu
-Windows, Gradle firma siempre con `%USERPROFILE%\.android\debug.keystore`. Guarda
-una copia de ese archivo; si se pierde, no podrás actualizar encima.
-
-Antes de publicarla, crea una clave propia. Pide una contraseña y se guarda en tu
-carpeta de usuario, nunca en el proyecto:
-
-```bash
-& "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore "$env:USERPROFILE\traductor.jks" -alias traductor -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Traductor"
-```
-
-Después añade estas dos líneas a `%USERPROFILE%\.gradle\gradle.properties` (con
-barras `/` en la ruta):
-
-```properties
-traductor.keystore=C:/Users/TU_USUARIO/traductor.jks
-traductor.keystore.password=TU_CONTRASEÑA
-```
-
-Desde ahí `assembleRelease` firma con ella. Cambiar de clave obliga a desinstalar
-una vez, con lo que se pierden ajustes, historial y modelos. Guarda el archivo y
-la contraseña en dos sitios: sin ellos nadie podrá actualizar la aplicación.
+El procedimiento para pasar a una firma permanente sin desinstalar está en
+[firma/README.md](../../firma/README.md).

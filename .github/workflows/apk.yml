@@ -1,0 +1,54 @@
+# Compila, prueba y firma un APK. Solo a mano: Actions → APK firmado → Run workflow. No publica versiones.
+name: APK firmado
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+      - run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sin-firmar
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            releases/mapping-*.txt
+          retention-days: 1
+
+  # Máquina aparte: el código que se compila nunca comparte equipo con la clave.
+  firmar:
+    needs: compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sin-firmar
+          path: entrada
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" > /dev/null
+      - name: Firmar y comprobar
+        env:
+          CLAVE: ${{ secrets.TRADUCTOR_KEYSTORE_BASE64 }}
+          TRADUCTOR_KEYSTORE_PASSWORD: ${{ secrets.TRADUCTOR_KEYSTORE_PASSWORD }}
+        run: |
+          export TRADUCTOR_KEYSTORE="$RUNNER_TEMP/traductor.jks"
+          trap 'rm -f "$TRADUCTOR_KEYSTORE"' EXIT
+          printf %s "$CLAVE" | base64 -d > "$TRADUCTOR_KEYSTORE"
+          scripts/firmar.sh entrada/app/build/outputs/apk/release/app-release.apk Traductor-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Traductor-arm64
+          path: Traductor-arm64.apk
+          retention-days: 3

@@ -47,6 +47,7 @@ equipos distintos producen firmas distintas, y Android no deja actualizar entre
 ellas sin desinstalar. Cada compilación deja en `releases/` el archivo que
 traduce los nombres acortados de un error (`scripts/retrace.sh`).
 
+- **Firma de las entregas:** `firma/README.md`.
 - **Emulador x86_64:** añade `-Pemulador`.
 - **La primera compilación** construye MNN y slimt desde su código y tarda
   bastante más que las siguientes.

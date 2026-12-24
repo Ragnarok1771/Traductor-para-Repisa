@@ -51,6 +51,9 @@ En una columna estrecha el español se parte por sílabas o se encoge. Se deja c
 ## D-059. Cada fila de una lista conserva sus bordes (0.4.4)
 El agrupador heredado daba a todas las filas el ancho del bloque. Se perdían la sangría y la alineación a la derecha, y el sitio para crecer ya lo da el fondo libre medido.
 
+## D-060. La firma pasa a una clave permanente con traspaso v3 (posterior a la 0.4.4)
+La clave de depuración vive en un contenedor temporal. Android 9 admite un traspaso firmado, así que no hace falta desinstalar. La clave la crea y la guarda la persona propietaria; aquí solo entra su certificado público. GitHub Actions firma en una máquina distinta de la que compila.
+
 ## D-039. Sin notificación no hay captura (0.4.1)
 Completa a D-030. Android permite apagar las notificaciones y seguir capturando; Traductor no: se niega a empezar y explica cómo activarlas. Vale para la traducción continua, «Una captura» y el atajo mantenido.
 
