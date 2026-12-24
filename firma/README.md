@@ -41,6 +41,9 @@ Si es la de Windows, el traspaso se hace en Windows (paso 2B). En los dos casos 
 ajustes, historial y modelos. Solo habría que desinstalar si se perdiera la clave que firmó lo
 instalado antes de hacer el traspaso.
 
+El cambio de clave es de ida: después, Android rechaza un APK con la firma vieja. Probado en un
+emulador Android 11 con una clave desechable: conserva los datos. En la consola, sin probar.
+
 ## 1. Crear la clave (la persona propietaria, en su Windows)
 
 En PowerShell. Pide la contraseña sin mostrarla. Es exclusiva de Traductor: no usar la de otra
@@ -101,7 +104,9 @@ GitHub no vuelve a enseñar un secreto: **no sirve como única copia.**
 3. `scripts/firmar.sh` se niega a entregar si el certificado, el paquete o el versionCode no cuadran.
 4. El APK queda tres días en «Artifacts». No se publica ninguna versión, pero **en un repositorio
    público puede descargarlo cualquiera con cuenta de GitHub.**
-5. Al entregarlo, poner su versionCode en `ultima-entrega`.
+5. Una sesión de Claude Code puede lanzar la compilación, pero no bajar el APK mientras su entorno no
+   permita el almacén de GitHub (`*.blob.core.windows.net`). Se baja a mano desde «Artifacts».
+6. Al entregarlo, poner su versionCode en `ultima-entrega`.
 
 Para firmar en un equipo propio, sin GitHub: `scripts/firmar.sh` con las dos variables que explica.
 

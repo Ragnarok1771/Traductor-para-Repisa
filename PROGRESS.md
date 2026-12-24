@@ -5,7 +5,9 @@
 - APK: `Traductor-0.4.4-arm64.apk` (arm64-v8a, optimizado, versionCode 107, 85.854.117 bytes; la 0.4.1 ocupaba 86.185.615; SHA-256 `eef9a962d2646e68f3e2c51ff51c4f3f90548c93eb042809fcbb512c4084a1da`). Firmado con la misma clave de depuración que la 0.4.1.
 - **Verificado con pruebas unitarias (JVM):** 1.405 pruebas, 0 fallos, 1 omitida. Son menos que en la 0.4.1 porque se borraron las del código retirado.
 - **Verificado con pantallas sintéticas:** 32 de 32 sin fallos contados. Antes de ajustar nada, 5 de las 6 últimas (`docs/0.4.4/COMPATIBILIDAD.md`).
-- **Emulador:** en curso.
+- **Verificado en GitHub Actions:** una máquina limpia, solo con el repositorio, compila y pasa las pruebas en 9 minutos. El paso de firma se detiene porque la clave permanente todavía no existe.
+- **Verificado en emulador Android 11 x86_64 con la compilación optimizada:** abre sin pedir nada, muestra modos, ajustes y Diagnóstico, cambia a «Subtítulos», descarga Bergamot, lee y traduce la muestra, inicia con notificación y Detener retira la captura y la notificación. Sin cierres. Tras detener, la lectura ya empezada termina sola: ahí son minutos, porque el procesador es simulado. La actualización con otra firma mediante traspaso conserva modelos, ajustes e historial, y Android rechaza volver a la anterior.
+- **No verificado en emulador:** superposición (esa imagen de Android no dibuja), tiempos, mando y doble pantalla.
 - **No verificado en ningún aparato real:** pruebas 1 a 31 de `docs/0.4.4/PRUEBAS_AYN_THOR.md`.
 
 ## 0.4.1 — 2026-12-23 (entrega para revisión)
