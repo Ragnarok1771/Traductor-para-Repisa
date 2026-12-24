@@ -160,6 +160,9 @@ class SettingsActivity : PageActivity() {
             switch("Fechas, horas y tiempo de juego", "AM 6, 2024/05/01, 12:30:15.", prefs.filterTimes) {
                 prefs.filterTimes = it; refresh()
             }
+            switch("Nombres propios", "Los deduce de la pantalla: quién habla y a quién pertenece cada barra de salud. Tu glosario manda.", prefs.filterNames) {
+                prefs.filterNames = it; refresh()
+            }
             switch("Texto que ya está en español", "Solo cuando el idioma de destino es el español.", prefs.filterSpanish) {
                 prefs.filterSpanish = it; refresh()
             }
@@ -256,7 +259,9 @@ class SettingsActivity : PageActivity() {
             Prefs.OVERLAY_MIN_TEXT_SP_DEFAULT..Prefs.OVERLAY_MIN_TEXT_SP_MAX, prefs.overlayMinTextSp, { "$it" },
         ) { prefs.overlayMinTextSp = it; apply() }
         choice("Fuente", null, FONTS, prefs.overlayFont) { prefs.overlayFont = it; apply(); redraw() }
-        switch("Negrita", null, prefs.overlayBold) { prefs.overlayBold = it; apply() }
+        choice("Grosor", null, listOf(null to "Como el original", true to "Negrita", false to "Normal"), prefs.overlayBold) {
+            prefs.overlayBold = it; apply(); redraw()
+        }
         choice("Alineación", null, ALIGNS, prefs.overlayAlign) { prefs.overlayAlign = it; apply(); redraw() }
 
         section("Colores")
@@ -285,7 +290,7 @@ class SettingsActivity : PageActivity() {
         slider("Mover en vertical", null, -60..60, prefs.overlayOffsetYDp, { "%+d".format(it) }) {
             prefs.overlayOffsetYDp = it; apply()
         }
-        switch("Dejar crecer el texto vertical", "Para japonés en columnas: ensancha el cuadro si la traducción no cabe.",
+        switch("Dejar crecer el texto vertical", "Para japonés en columnas: la traducción se escribe en horizontal, aunque ocupe más ancho que el original.",
             prefs.verticalTextGrow) { prefs.verticalTextGrow = it; apply() }
         button("Restaurar el aspecto original", primary = false) {
             confirm("¿Restaurar el aspecto?", "Vuelven los valores de fábrica de letra, colores y cuadro.", "Restaurar") {
@@ -523,6 +528,7 @@ class SettingsActivity : PageActivity() {
         private val FONTS = listOf(
             "sans-serif" to "Normal", "sans-serif-condensed" to "Estrecha", "serif" to "Con serifa",
             "monospace" to "Monoespaciada", "casual" to "Informal",
+            OverlayRenderConfig.PIXEL_FONT to "De píxeles",
         )
         private val ALIGNS = listOf("auto" to "Como el original", "left" to "Izquierda", "center" to "Centro", "right" to "Derecha")
         private val ACCENTS = listOf(

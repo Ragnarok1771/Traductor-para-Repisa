@@ -1,7 +1,10 @@
 package com.yumikata.app.ui
 
+import android.content.Context
 import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
 import com.yumikata.app.Prefs
+import com.yumikata.app.R
 import com.yumikata.app.language.stackableTargetScript
 import com.yumikata.app.language.targetSupportsVerticalText
 
@@ -37,7 +40,8 @@ data class OverlayRenderConfig(
     val textColorOverride: Int? = null,
     val bgColorOverride: Int? = null,
     val font: String = "sans-serif",
-    val bold: Boolean = true,
+    /** Nulo: como el original. */
+    val bold: Boolean? = null,
     val outlineDp: Int = 1,
     val shadow: Boolean = false,
     val marginDp: Int = 3,
@@ -46,10 +50,17 @@ data class OverlayRenderConfig(
     val offsetXDp: Int = 0,
     val offsetYDp: Int = 0,
 ) {
-    val typeface: Typeface
-        get() = Typeface.create(font, if (bold) Typeface.BOLD else Typeface.NORMAL)
+    /** La letra para un texto cuyo original es de trazo grueso o no ([likeSource]). */
+    fun typeface(ctx: Context, likeSource: Boolean? = null): Typeface {
+        val style = if (bold ?: likeSource ?: true) Typeface.BOLD else Typeface.NORMAL
+        // La letra de píxeles viaja con la app: Android no trae ninguna.
+        val own = if (font == PIXEL_FONT) ResourcesCompat.getFont(ctx, R.font.pixelify_sans) else null
+        return if (own != null) Typeface.create(own, style) else Typeface.create(font, style)
+    }
 
     companion object {
+        const val PIXEL_FONT = "pixel"
+
         /** A Latin-like target with every optional behaviour off. */
         val DEFAULT = OverlayRenderConfig()
 

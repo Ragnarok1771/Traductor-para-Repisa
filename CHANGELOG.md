@@ -1,5 +1,39 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.4 — 2026-12-24 (entrega para revisión)
+Entrega conjunta de la 0.4.2, la 0.4.3 y la 0.4.4. versionCode 107. Detalle en
+`docs/0.4.4/INFORME_TECNICO.md`.
+
+**Velocidad y consumo**
+- Una pantalla que no cambia ya no se vuelve a leer, tenga texto o no. Antes solo se evitaba en algunos casos y con imágenes idénticas al píxel.
+- Las escenas que no dejan de moverse y no traen texto nuevo se leen menos veces.
+- Si la frase que se está traduciendo desaparece del juego, se abandona y no se enseña.
+- Los recuadros en espera ya no parpadean: obligaban a redibujar encima del juego.
+- Tres modos: Ahorro de batería, Equilibrado y Diálogos rápidos. Se cambian desde el panel sin detener y cada juego recuerda el suyo.
+- Pantalla de diagnóstico: tiempos por etapa, capturas descartadas, traducciones reutilizadas, memoria y errores. Solo números, sin guardar nada.
+- «Comparar motores» mide en la consola la lectura y la traducción por separado.
+- Los ajustes del idioma automático se confirman aunque la pantalla esté quieta.
+
+## 0.4.3 — incluida en la 0.4.4
+**Regiones y juegos**
+- Varias regiones a la vez, zonas excluidas y un editor en la pantalla inferior sobre una vista previa.
+- Cada juego recuerda sus idiomas, motores, regiones, aspecto y glosario.
+
+**Motores y descargas**
+- Motor recomendado local (Bergamot, y ML Kit si no conoce el par), aunque haya Internet. El panel dice cuál contesta.
+- Al tocar Iniciar sin modelos se explica qué falta, cuánto pesa y se descarga, prueba y empieza desde ahí.
+- Recursos ordenados por idioma, con el estado de cada dirección y avisos antes de borrar algo compartido.
+
+**Retirado**
+- DeepL, Gemini, OpenAI y compatibles, con sus claves, su consumo y sus pantallas. Queda Google en línea, gratuito y sin cuenta, con aviso previo. Al actualizar se borran las claves guardadas.
+
+## 0.4.2 — incluida en la 0.4.4
+- La traducción toma el tamaño, la posición y la alineación del texto original, sin tapar lo vecino.
+- Los iconos junto a un nombre no se leen como letras ni quedan tapados.
+- Nombres protegidos o con traducción propia, por juego o para todos, manteniendo pulsada una palabra del resultado.
+- «Ryza» deja de estar protegida de fábrica para todos los juegos: se añade al glosario del suyo.
+- Panel de resultados recogible, que no mueve lo que estás leyendo.
+
 ## 0.4.1 — 2026-12-23 (entrega para revisión)
 Corrige los 16 puntos de la auditoría de la 0.4.0.
 

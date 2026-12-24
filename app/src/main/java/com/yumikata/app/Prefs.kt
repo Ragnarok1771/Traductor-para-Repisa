@@ -200,6 +200,9 @@ class Prefs(context: Context) {
     var filterTimes by bool("filter_times", true)
     var filterSpanish by bool("filter_spanish", true)
 
+    /** Conservar los nombres propios que se deducen de la pantalla ([com.yumikata.app.filter.SessionNames]). */
+    var filterNames by bool("filter_names", true)
+
     /** Glosario común a todos los juegos; ver `TextFilter.parseGlossary`. */
     var textGlossary by text("text_glossary", DEFAULT_GLOSSARY)
 
@@ -280,7 +283,7 @@ class Prefs(context: Context) {
 
     /** Verdadero: la traducción solo se muestra en la pantalla inferior. */
     var hideGameOverlays by bool("hide_game_overlays", false)
-    var verticalTextGrow by bool("vertical_text_grow", false)
+    var verticalTextGrow by bool("vertical_text_grow", true)
     var overlayMinTextSp by int("overlay_min_text_sp", OVERLAY_MIN_TEXT_SP_DEFAULT, OVERLAY_MIN_TEXT_SP_DEFAULT..OVERLAY_MIN_TEXT_SP_MAX)
     var overlayBgOpacityPercent by int("overlay_bg_opacity", 100, 20..100)
     var overlayTextColorPreset by text("overlay_text_color", "auto")
@@ -289,7 +292,11 @@ class Prefs(context: Context) {
     /** 0 = ajustar al hueco del texto original. */
     var overlayTextSizeSp by int("overlay_text_size_sp", 0, 0..40)
     var overlayFont by text("overlay_font", "sans-serif")
-    var overlayBold by bool("overlay_bold", true)
+
+    /** Nulo: el grosor que tenga la letra del juego. */
+    var overlayBold: Boolean?
+        get() = if (sp.contains("overlay_bold")) sp.getBoolean("overlay_bold", true) else null
+        set(v) = sp.edit { if (v == null) remove("overlay_bold") else putBoolean("overlay_bold", v) }
     var overlayOutlineDp by int("overlay_outline_dp", 1, 0..4)
     var overlayShadow by bool("overlay_shadow", false)
     var overlayMarginDp by int("overlay_margin_dp", OVERLAY_MARGIN_DEFAULT, 0..12)

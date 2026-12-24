@@ -2,6 +2,12 @@ package com.yumikata.app.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.drawable.Drawable
+import android.graphics.ColorFilter
+import android.graphics.BitmapShader
+import android.graphics.Shader
+import android.graphics.PixelFormat
+import android.graphics.Matrix
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -168,7 +174,7 @@ class TranslationOverlayView(
     /** Bold paint at the legibility floor, used to measure each vertical box's minimum legible
      *  horizontal width (reused across boxes; see [computeMinWidthPx]). */
     private val minWidthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = renderConfig.typeface
+        typeface = renderConfig.typeface(context)
         textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP, VerticalTextLayout.MIN_WIDTH_SP, context.resources.displayMetrics
         )
@@ -180,7 +186,7 @@ class TranslationOverlayView(
      *  one place: pass 4's measurer builds its template through here too, so
      *  what the layout certifies is what the child's autosize lays out. */
     private fun configureTranslationText(tv: android.widget.TextView) {
-        tv.typeface = renderConfig.typeface
+        tv.typeface = renderConfig.typeface(context)
         // La caja ya sobresale del texto por arriba y por abajo: ahí solo cuenta el margen de más que se elija.
         val vertical = (textMargin - (Prefs.OVERLAY_MARGIN_DEFAULT * dp).toInt()).coerceAtLeast(0)
         tv.setPadding(textMargin, vertical, textMargin, vertical)
@@ -204,7 +210,10 @@ class TranslationOverlayView(
             OutlinedTextView(context).also(::configureTranslationText),
             stackPadPx = 3f * dp,
             multiColumnStacks = renderConfig.verticalTextTarget,
+            typefaceOf = ::typefaceOf,
         )
+
+    private fun typefaceOf(box: TextBox) = renderConfig.typeface(context, box.bold)
 
     /** Pass 4's inputs for this view, or null at the default minimum (the
      *  layout then stays exactly the historical one). Sizes are the px a
@@ -225,7 +234,7 @@ class TranslationOverlayView(
     private fun sourceTextPx(box: TextBox): Int {
         if (box.glyphHeight <= 0) return 0
         val ink = Rect()
-        glyphPaint.typeface = renderConfig.typeface
+        glyphPaint.typeface = typefaceOf(box)
         val sample = box.sourceText.filterNot { it.isWhitespace() }.ifEmpty { "Hg" }
         glyphPaint.getTextBounds(sample, 0, sample.length, ink)
         if (ink.height() <= 0) return 0
@@ -240,6 +249,27 @@ class TranslationOverlayView(
         // Por debajo de la mitad deja de leerse; el texto que ya era diminuto cede menos.
         val floor = maxOf(target / 2, minOf(spToPx(minTextSizeSp.toFloat()).roundToInt(), target * 3 / 4))
         return BoxFit(target, floor, oneLine = box.glyphHeight > 0 && box.lineCount == 1, anywhere = minTextRaised)
+    }
+
+    /**
+     * Los textos que en el juego miden lo mismo (fichas, filas, botones) llevan el mismo tamaño aquí:
+     * el del que más tuvo que encoger, sin bajar del 80 % por culpa de otro. Encoger nunca destapa nada.
+     */
+    private fun coherent(boxes: List<TextBox>, resolved: List<ResolvedBox>): List<ResolvedBox> {
+        val sizes = resolved.map { it.floorPx }.toMutableList()
+        val alike = boxes.indices.filter { sizes[it] != null && boxes[it].glyphHeight > 0 && boxes[it].lineCount == 1 }
+            .map { it to fitFor(boxes[it]).targetPx }.sortedBy { it.second }
+        var from = 0
+        while (from < alike.size) {
+            var to = from + 1
+            while (to < alike.size && alike[to].second <= alike[from].second * 1.15f) to++
+            val row = alike.subList(from, to)
+            val target = row[row.size / 2].second
+            val shared = maxOf((0.8f * target).toInt(), row.minOf { sizes[it.first]!! })
+            for ((i, _) in row) sizes[i] = minOf(sizes[i]!!, shared)
+            from = to
+        }
+        return resolved.mapIndexed { i, r -> if (r.floorPx == sizes[i]) r else r.copy(floorPx = sizes[i]) }
     }
 
     /** Cajas cuya traducción no se dibuja: no cabe sin tapar nada o dice lo
@@ -288,7 +318,7 @@ class TranslationOverlayView(
     fun updateRenderConfig(config: OverlayRenderConfig) {
         if (config == renderConfig) return
         renderConfig = config
-        minWidthPaint.typeface = config.typeface
+        minWidthPaint.typeface = config.typeface(context)
         minTextMeasurer = newMeasurer()
         if (width > 0 && height > 0) rebuildChildren()
     }
@@ -410,13 +440,13 @@ class TranslationOverlayView(
             else box
         }
 
-        val resolved = OverlayLayout.resolveScreenRects(
+        val resolved = coherent(measured, OverlayLayout.resolveScreenRects(
             measured, cropOffsetX, cropOffsetY, screenshotW, screenshotH, width, height, dp,
             targetIsVerticalScript = renderConfig.verticalTextTarget,
             targetStackable = renderConfig.verticalTextStackable,
             growEnabled = renderConfig.verticalGrowEnabled,
             minText = minTextGrowth(),
-        )
+        ))
 
         val hasPlaceholders = boxes.any { it.translatedText.isEmpty() }
 
@@ -468,18 +498,16 @@ class TranslationOverlayView(
             // oscillate REMOVE.
             val boxTextColor = renderConfig.textColorOverride ?: box.textColor
             val boxBgColor = renderConfig.bgColorOverride ?: box.bgColor
-            var fillColor = when {
-                boostContrast || lacksContrast(boxBgColor, boxTextColor) -> pushBgAwayFromText(boxBgColor, boxTextColor)
-                pinholeMode -> boxBgColor or 0xFF000000.toInt()
-                else -> boxBgColor
+            fun fill(color: Int): Int {
+                val solid = when {
+                    boostContrast || lacksContrast(color, boxTextColor) -> pushBgAwayFromText(color, boxTextColor)
+                    pinholeMode -> color or 0xFF000000.toInt()
+                    else -> color
+                }
+                if (renderConfig.bgOpacityPercent >= 100 || pinholeMode) return solid
+                return ColorUtils.setAlphaComponent(solid, Color.alpha(solid) * renderConfig.bgOpacityPercent / 100)
             }
-            if (renderConfig.bgOpacityPercent < 100 && !pinholeMode) {
-                val a = (android.graphics.Color.alpha(fillColor) * renderConfig.bgOpacityPercent / 100)
-                fillColor = android.graphics.Color.argb(
-                    a, android.graphics.Color.red(fillColor),
-                    android.graphics.Color.green(fillColor), android.graphics.Color.blue(fillColor),
-                )
-            }
+            val fillColor = fill(boxBgColor)
 
             // GROW boxes cap their font so the translation stays a small, centred block in the
             // tall on-source background rather than ballooning to fill the height. On top of
@@ -519,10 +547,10 @@ class TranslationOverlayView(
                 mode == RenderMode.STACK_UPRIGHT -> VerticalTextView(context).apply {
                     text = box.translatedText
                     textColor = boxTextColor
-                    typeface = renderConfig.typeface
+                    typeface = typefaceOf(box)
                     outlineColor = if (ColorUtils.calculateLuminance(boxTextColor) > 0.4) Color.BLACK else Color.WHITE
                     outlineWidth = renderConfig.outlineDp * dp
-                    background = boxBackground(fillColor)
+                    background = boxBackground(fillColor, box.bgPatch.takeIf { renderConfig.bgColorOverride == null }?.map(::fill))
                 }
                 else -> OutlinedTextView(context).apply {
                     text = box.translatedText
@@ -530,6 +558,7 @@ class TranslationOverlayView(
                     outlineColor = if (ColorUtils.calculateLuminance(boxTextColor) > 0.4) Color.BLACK else Color.WHITE
                     outlineWidth = renderConfig.outlineDp * dp
                     configureTranslationText(this)
+                    typeface = typefaceOf(box)
                     if (dx != 0f || dy != 0f) {
                         setPadding(
                             paddingLeft + maxOf(dx, 0f).toInt(), paddingTop + maxOf(dy, 0f).toInt(),
@@ -551,7 +580,7 @@ class TranslationOverlayView(
                         box.lineCount > 1 && box.glyphHeight > 0 -> Gravity.TOP
                         else -> Gravity.CENTER_VERTICAL
                     }
-                    background = boxBackground(fillColor)
+                    background = boxBackground(fillColor, box.bgPatch.takeIf { renderConfig.bgColorOverride == null }?.map(::fill))
                     val floorPx = resolvedBox.floorPx
                     if (floorPx == null) {
                         TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
@@ -559,6 +588,8 @@ class TranslationOverlayView(
                         )
                     } else if (box.glyphHeight > 0) {
                         setTextSize(TypedValue.COMPLEX_UNIT_PX, floorPx.toFloat())
+                        // Un contorno fijo se come la letra pequeña y la hace parecer negrita.
+                        outlineWidth = minOf(outlineWidth, 0.08f * floorPx)
                         if (floorPx < fitFor(box).targetPx) letterSpacing = -0.02f
                     } else {
                         // Pass 4 sized this rect for floorPx. A 1px ladder contains
@@ -915,9 +946,27 @@ class TranslationOverlayView(
         (renderConfig.textColorOverride == null) != (renderConfig.bgColorOverride == null) &&
             ColorUtils.calculateContrast(text or OPAQUE, bg or OPAQUE) < 3.0
 
-    private fun boxBackground(color: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = renderConfig.cornerDp * dp
+    private fun boxBackground(color: Int, patch: List<Int>?): Drawable = if (patch == null) {
+        GradientDrawable().apply { setColor(color); cornerRadius = renderConfig.cornerDp * dp }
+    } else {
+        PatchDrawable(patch, renderConfig.cornerDp * dp)
+    }
+
+    /** El fondo del juego reconstruido a partir de lo que rodeaba al texto, en transición suave. */
+    private class PatchDrawable(colors: List<Int>, private val radius: Float) : Drawable() {
+        private val columns = colors.size / 2
+        private val shader = BitmapShader(
+            Bitmap.createBitmap(colors.toIntArray(), columns, 2, Bitmap.Config.ARGB_8888), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP,
+        )
+        private val paint = Paint(Paint.FILTER_BITMAP_FLAG).also { it.shader = shader }
+
+        override fun onBoundsChange(bounds: Rect) = shader.setLocalMatrix(
+            Matrix().apply { setScale(bounds.width() / columns.toFloat(), bounds.height() / 2f); postTranslate(bounds.left.toFloat(), bounds.top.toFloat()) },
+        )
+        override fun draw(canvas: Canvas) = canvas.drawRoundRect(RectF(bounds), radius, radius, paint)
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(filter: ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 }
 

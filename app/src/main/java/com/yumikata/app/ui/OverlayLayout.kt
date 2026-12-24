@@ -142,7 +142,8 @@ internal object OverlayLayout {
             val r = mapRect(box.drawBounds, cropLeft, cropTop, scaleX, scaleY)
             val free = box.freeSpace
             fun pad(px: Int?, scale: Float) =
-                if (px == null) boxPadding else (px * scale).coerceIn(TIGHT_PADDING_DP * density, boxPadding)
+                // Pegado a un marco, un margen fijo se comería el marco.
+                if (px == null) boxPadding else if (px == 0) 1f else (px * scale).coerceIn(TIGHT_PADDING_DP * density, boxPadding)
             val out = RectF(
                 (r.left - pad(free?.left, scaleX)).coerceAtLeast(0f),
                 (r.top - pad(free?.top, scaleY)).coerceAtLeast(0f),

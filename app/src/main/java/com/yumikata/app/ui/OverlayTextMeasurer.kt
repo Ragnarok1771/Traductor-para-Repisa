@@ -1,5 +1,6 @@
 package com.yumikata.app.ui
 
+import android.graphics.Typeface
 import android.util.LruCache
 import android.util.TypedValue
 import android.view.View
@@ -32,6 +33,8 @@ internal class OverlayTextMeasurer(
     private val multiColumnStacks: Boolean,
     /** The memo's capacity, entries. */
     maxEntries: Int = 2048,
+    /** La letra de cada caja, cuando no es siempre la de [template]. */
+    private val typefaceOf: ((TextBox) -> Typeface)? = null,
 ) : MinTextMeasurer {
 
     private val padW = template.compoundPaddingLeft + template.compoundPaddingRight
@@ -48,7 +51,7 @@ internal class OverlayTextMeasurer(
         }
     }
 
-    private data class Key(val text: String, val px: Int, val wrap: Int)
+    private data class Key(val text: String, val px: Int, val wrap: Int, val typeface: Typeface?)
 
     /** The one memo, LRU. Per (text, px, wrap): the cross extent (padding
      *  included), or [NO_FIT] where the wrap is shorter than the widest run.
@@ -64,6 +67,7 @@ internal class OverlayTextMeasurer(
         val text = box.translatedText
         if (text.isEmpty() || px <= 0 || wrapExtent <= 0) return null
         if (mode == RenderMode.STACK_UPRIGHT) return stack(text, px, wrapExtent)
+        typefaceOf?.invoke(box)?.let { if (template.typeface !== it) template.typeface = it }
         val cross = crossAt(text, px, wrapExtent)
         if (cross == NO_FIT) return null
         // ROTATE lays out tall-side-as-width, then turns 90°.
@@ -72,7 +76,7 @@ internal class OverlayTextMeasurer(
 
     /** [text] at [px] in a frame [wrap] px wide: the frame height it takes. */
     private fun crossAt(text: String, px: Int, wrap: Int): Int {
-        return memoized(Key(text, px, wrap)) {
+        return memoized(Key(text, px, wrap, template.typeface)) {
             if (wrap - padW < widestRun(text, px)) {
                 NO_FIT
             } else {
@@ -90,7 +94,7 @@ internal class OverlayTextMeasurer(
     /** The widest run [text] can't break across lines at [px], +1: measureText
      *  and the layout's own run width may round apart, and a wrap one px short
      *  would let the layout break the run. */
-    private fun widestRun(text: String, px: Int): Int = memoized(Key(text, px, RUN_WRAP)) {
+    private fun widestRun(text: String, px: Int): Int = memoized(Key(text, px, RUN_WRAP, template.typeface)) {
         template.setTextSize(TypedValue.COMPLEX_UNIT_PX, px.toFloat())
         val paint = template.paint
         ceil(lineBreakRuns(text).maxOfOrNull { paint.measureText(it) } ?: 0f).toInt() + 1

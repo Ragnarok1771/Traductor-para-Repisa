@@ -92,7 +92,7 @@ class OcrFilterTest {
             val out = filtered(words("T" to Rect(10, 10, 40, 40), label to Rect(50, 10, 200, 40)), "$label=Rol")!!
             assertEquals(label, out.groups.single().text)
             assertEquals(Rect(50, 10, 200, 40), out.groups.single().bounds)
-            assertEquals(listOf(Rect(10, 10, 50, 40)), out.keptBounds)
+            assertEquals(listOf(Rect(10, 10, 40, 40)), out.keptBounds)
         }
     }
 

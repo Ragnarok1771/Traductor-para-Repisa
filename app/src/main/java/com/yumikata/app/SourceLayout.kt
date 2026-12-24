@@ -23,24 +23,36 @@ object SourceLayout {
 
     private enum class Side { LEFT, TOP, RIGHT, BOTTOM }
 
-    /** Altura en píxeles de la tinta de un renglón de [area]; 0 si no se puede medir. */
-    fun glyphHeight(raw: Bitmap, area: Rect, lineCount: Int, bg: Int, fg: Int): Int {
+    /** [height]: altura en píxeles de la tinta de un renglón. [bold]: si el trazo es grueso, o nulo si no se distingue. */
+    class Glyphs(val height: Int, val bold: Boolean?)
+
+    /** Mide las letras de [area]. */
+    fun glyphs(raw: Bitmap, area: Rect, lineCount: Int, bg: Int, fg: Int): Glyphs {
         val r = Rect(area)
-        if (!r.intersect(0, 0, raw.width, raw.height)) return 0
+        if (!r.intersect(0, 0, raw.width, raw.height)) return Glyphs(0, null)
         val w = r.width()
         val px = IntArray(w * r.height())
         raw.getPixels(px, 0, w, r.left, r.top, w, r.height())
         val runs = ArrayList<Int>()
+        val strokes = ArrayList<Int>()
         var run = 0
         for (y in 0..r.height()) {
-            val ink = y < r.height() && (0 until w).count { distance(px[y * w + it], fg) < distance(px[y * w + it], bg) } >= 2
-            if (ink) run++ else if (run > 0) { runs += run; run = 0 }
+            var inked = 0
+            var stroke = 0
+            if (y < r.height()) for (x in 0..w) {
+                if (x < w && px[y * w + x].let { distance(it, fg) < distance(it, bg) }) { inked++; stroke++ }
+                else if (stroke > 0) { strokes += stroke; stroke = 0 }
+            }
+            if (inked >= 2) run++ else if (run > 0) { runs += run; run = 0 }
         }
         val line = r.height().toFloat() / lineCount.coerceAtLeast(1)
         val tall = runs.filter { it >= 0.4f * runs.max() }.sorted()
         val measured = tall.getOrElse(tall.size / 2) { 0 }
         // Fondo con dibujo o renglones pegados: la caja del OCR es la única medida fiable.
-        return if (measured >= 0.35f * line && measured <= 1.05f * line) measured else (0.8f * line).toInt()
+        if (measured < 0.35f * line || measured > 1.05f * line) return Glyphs((0.8f * line).toInt(), null)
+        // Con letra muy pequeña un píxel de más ya es la diferencia entre fina y gruesa.
+        val thick = if (measured < 14) null else strokes.sorted()[strokes.size / 2] >= 0.19f * measured
+        return Glyphs(measured, thick)
     }
 
     /** Fondo liso, en píxeles, a cada lado de [area] sin salir de [limits]: ahí
@@ -51,13 +63,55 @@ object SourceLayout {
         val left = free(area, Side.LEFT)
         val right = free(area, Side.RIGHT)
         val row = Rect(area.left - left, area.top, area.right + right, area.bottom)
-        return Rect(left, free(row, Side.TOP), right, free(row, Side.BOTTOM))
+        // Un degradado largo no es liso de punta a punta, pero sí justo encima y debajo del texto.
+        fun across(side: Side) = free(row, side).let { if (it > 0) it else minOf(free(area, side), area.height() / 4) }
+        return Rect(left, across(Side.TOP), right, across(Side.BOTTOM))
+    }
+
+    /** Separa los renglones que el juego dibuja en recuadros distintos: opciones apiladas que
+     *  el agrupador, que no ve el dibujo, toma por un solo párrafo. */
+    fun splitByFrames(groups: List<OcrGroup>, raw: Bitmap): List<OcrGroup> = groups.flatMap { g ->
+        if (g.lines.size < 2 || g.angleDeg != 0f || g.orientation == TextOrientation.VERTICAL) return@flatMap listOf(g)
+        val cuts = (1 until g.lines.size).filter { hasBorder(raw, g.lines[it - 1].bounds, g.lines[it].bounds) }
+        if (cuts.isEmpty()) return@flatMap listOf(g)
+        (listOf(0) + cuts).zip(cuts + g.lines.size) { from, to ->
+            val lines = g.lines.subList(from, to)
+            val start = lines[0].textStart
+            val end = lines.last().let { it.textStart + it.text.length }
+            val bounds = Rect(lines[0].bounds).apply { lines.forEach { union(it.bounds) } }
+            g.copy(
+                text = g.text.substring(start, end), bounds = bounds, drawBounds = bounds,
+                lines = lines.map { it.copy(textStart = it.textStart - start) },
+            )
+        }
+    }
+
+    /** Entre dos renglones hay una raya de lado a lado, y no solo el fondo del texto. */
+    private fun hasBorder(raw: Bitmap, above: Rect, below: Rect): Boolean {
+        val left = max(above.left, below.left).coerceAtLeast(0)
+        val right = minOf(above.right, below.right, raw.width)
+        val top = above.bottom.coerceAtLeast(0)
+        val bottom = minOf(below.top, raw.height)
+        if (right - left < 8 || bottom - top < 6) return false
+        val row = IntArray(right - left)
+        var paper = 0
+        for (y in top until bottom) {
+            raw.getPixels(row, 0, row.size, left, y, row.size, 1)
+            val color = median(row)
+            if (y == top) paper = color
+            // En un fondo con dibujo ninguna fila es de un solo color.
+            if (differs(color, paper) && row.count { !differs(it, color) } >= 0.95f * row.size) return true
+        }
+        return false
     }
 
     /** Completa la alineación de los renglones sueltos, que el agrupador da por
      *  izquierda: mandan sus vecinos de columna y, si no los hay, su recuadro. */
     fun align(groups: List<OcrGroup>, raw: Bitmap): List<OcrGroup> = groups.map { g ->
-        if (g.lines.size > 1 || g.angleDeg != 0f || g.orientation == TextOrientation.VERTICAL) return@map g
+        // Un párrafo ya trae la suya; una etiqueta partida en dos renglones cortos, no siempre.
+        val label = g.lines.size in 2..3 && g.alignment == TextAlignment.LEFT && g.text.length <= 24
+        if (g.lines.size > 1 && !label || g.angleDeg != 0f || g.orientation == TextOrientation.VERTICAL) return@map g
+        if (label) return@map if (containerAlignment(raw, g.bounds) == TextAlignment.CENTER) g.copy(alignment = TextAlignment.CENTER) else g
         val alignment = columnAlignment(g, groups) ?: containerAlignment(raw, g.bounds) ?: TextAlignment.LEFT
         if (alignment == g.alignment) g else g.copy(alignment = alignment)
     }

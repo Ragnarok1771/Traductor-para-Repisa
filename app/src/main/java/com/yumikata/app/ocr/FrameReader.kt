@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.yumikata.app.OcrManager
 import com.yumikata.app.Prefs
+import com.yumikata.app.SourceLayout
 import com.yumikata.app.filter.OcrFilter
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.ocr.core.RegionPreFilter
@@ -73,7 +74,7 @@ class DeviceFrameReader(
                 bitmap, request.sourceLangId, screenshotWidth = request.screenshotWidth,
                 regionPreFilter = request.regionPreFilter,
                 documentLayoutBias = request.documentLayoutBias,
-            )?.let { OcrFilter.apply(it, Prefs(context)) }
+            )?.let { OcrFilter.apply(it.copy(groups = SourceLayout.splitByFrames(it.groups, bitmap)), Prefs(context)) }
             // Text found: the engine that produced it (null for the empty engine, which
             // keeps today's null provenance). Nothing found: the engine that looked.
             val attribution = if (ocr != null) attributionOf(ocr, context)

@@ -15,9 +15,7 @@ import com.yumikata.app.ocr.FrameReading
 import com.yumikata.app.ocr.ReadRequest
 import com.yumikata.app.ocr.ReaderAttribution
 import com.yumikata.app.ui.TextBox
-import androidx.core.graphics.get
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.scale
 
 /**
  * Pure, stateless functions for building overlay boxes, sampling colors, and
@@ -149,87 +147,80 @@ object OverlayToolkit {
 
     // ── Color sampling ────────────────────────────────────────────────────
 
+    /** Lo que el juego pinta detrás y delante de un texto. [patch]: el fondo no es liso y así cambia
+     *  alrededor, en dos filas (encima y debajo) de [PATCH_COLUMNS] colores. */
+    data class Ink(val background: Int, val text: Int, val patch: List<Int>? = null, val scenery: Boolean = false)
+
+    const val PATCH_COLUMNS = 8
+
     /**
-     * Sample background and text colors for each group bound from a scaled-down
-     * reference bitmap. Returns (bgColor, textColor) per group.
+     * Los colores de cada texto, leídos a tamaño real justo en el borde de su caja: un anillo más
+     * ancho mezclaría el botón con lo que tiene al lado y el recuadro quedaría de otro color.
      */
-    fun sampleGroupColors(
-        colorRef: Bitmap,
-        groupBounds: List<Rect>,
-        cropLeft: Int, cropTop: Int,
-        colorScale: Int,
-    ): List<Pair<Int, Int>> {
-        val buffer = 10 / colorScale
-        return groupBounds.map { bounds ->
-            val sl = ((bounds.left + cropLeft) / colorScale).coerceIn(0, colorRef.width - 1)
-            val st = ((bounds.top + cropTop) / colorScale).coerceIn(0, colorRef.height - 1)
-            val sr = ((bounds.right + cropLeft) / colorScale).coerceIn(sl + 1, colorRef.width)
-            val sb = ((bounds.bottom + cropTop) / colorScale).coerceIn(st + 1, colorRef.height)
-            // 1. Ring around the text block: safe estimate of the local backdrop.
-            val ring = averageColor(colorRef,
-                sl - buffer, st - buffer, sr + buffer, sb + buffer,
-                excludeInner = Rect(sl, st, sr, sb))
-
-            // 2. Inside the block, separate background pixels from glyph pixels.
-            //    Used for an opaque cover and for estimating the text color.
-            val innerW = (sr - sl).coerceAtLeast(1)
-            val innerH = (sb - st).coerceAtLeast(1)
-            val step = (minOf(innerW, innerH) / 24).coerceAtLeast(1)
-            val samples = ArrayList<Int>(256)
-            var y = st
-            while (y < sb) {
-                var x = sl
-                while (x < sr) {
-                    samples.add(colorRef[x, y])
-                    x += step
-                }
-                y += step
-            }
-            val bgEstimate: Int
-            val textEstimate: Int
-            if (samples.isEmpty()) {
-                bgEstimate = ring
-                textEstimate = if (colorLuminance(ring) > 128) Color.BLACK else Color.WHITE
-            } else {
-                // Background: pixels close to the ring color (or the ring itself
-                // when the interior is all glyphs, e.g. a tight box).
-                var bgR = 0L; var bgG = 0L; var bgB = 0L; var bgN = 0
-                for (p in samples) {
-                    if (colorDistance(p, ring) < 70) {
-                        bgR += Color.red(p); bgG += Color.green(p); bgB += Color.blue(p); bgN++
-                    }
-                }
-                bgEstimate = if (bgN >= (samples.size / 8).coerceAtLeast(3)) {
-                    Color.rgb((bgR / bgN).toInt(), (bgG / bgN).toInt(), (bgB / bgN).toInt())
-                } else {
-                    Color.rgb(Color.red(ring), Color.green(ring), Color.blue(ring))
-                }
-                // Text: average of the pixels farthest from the background
-                // (top quarter by color distance). This keeps yellow-on-black,
-                // white-on-blue or black-on-beige combinations.
-                val sorted = samples.sortedByDescending { colorDistance(it, bgEstimate) }
-                val take = (sorted.size / 4).coerceAtLeast(1)
-                var tR = 0L; var tG = 0L; var tB = 0L; var tN = 0
-                for (i in 0 until take) {
-                    val p = sorted[i]
-                    if (colorDistance(p, bgEstimate) < 55) continue
-                    tR += Color.red(p); tG += Color.green(p); tB += Color.blue(p); tN++
-                }
-                val candidate = if (tN > 0) {
-                    Color.rgb((tR / tN).toInt(), (tG / tN).toInt(), (tB / tN).toInt())
-                } else {
-                    if (colorLuminance(bgEstimate) > 140) Color.BLACK else Color.WHITE
-                }
-                // Safe fallback: if the pair lacks contrast, use black or white.
-                textEstimate = if (contrastRatio(candidate, bgEstimate) >= 3.0) {
-                    candidate
-                } else {
-                    if (colorLuminance(bgEstimate) > 140) Color.BLACK else Color.WHITE
-                }
-            }
-
-            Pair(bgEstimate, textEstimate)
+    fun sampleGroupColors(raw: Bitmap, groupBounds: List<Rect>, cropLeft: Int, cropTop: Int): List<Ink> = groupBounds.map { bounds ->
+        val area = Rect(bounds).apply { offset(cropLeft, cropTop) }
+        if (!area.intersect(0, 0, raw.width, raw.height)) return@map Ink(Color.BLACK, Color.WHITE)
+        val edge = Rect(area).apply { inset(-3, -3); intersect(0, 0, raw.width, raw.height) }
+        val w = edge.width()
+        val px = IntArray(w * edge.height()).also { raw.getPixels(it, 0, w, edge.left, edge.top, w, edge.height()) }
+        val band = ArrayList<Int>()
+        val inner = ArrayList<Int>()
+        val step = maxOf(1, kotlin.math.sqrt(px.size / 4096.0).toInt())
+        for (y in 0 until edge.height()) for (x in 0 until w) {
+            val outside = y < 5 || x < 5 || y >= edge.height() - 5 || x >= w - 5
+            if (outside && (x + y) % 2 == 0) band += px[y * w + x]
+            else if (!outside && x % step == 0 && y % step == 0) inner += px[y * w + x]
         }
+        val common = dominant(band)
+        val flat = common != null
+        if (!flat) {
+            // Sobre el escenario, el color que más se repite dentro de la caja es el relleno de la letra
+            // (el contorno ocupa menos); el fondo se oscurece o aclara lo justo para que se lea.
+            val fill = average(largestBin(inner.ifEmpty { band }))
+            val mean = average(band)
+            val away = if (colorLuminance(fill) > 110) Color.BLACK else Color.WHITE
+            val back = (0..8).map { androidx.core.graphics.ColorUtils.blendARGB(mean, away, it / 10f) }
+                .let { tones -> tones.firstOrNull { contrastRatio(fill, it) >= 4.5 } ?: tones.last() }
+            return@map Ink(back, fill, null, scenery = true)
+        }
+        val background = common!!
+        // La letra: el cuarto de píxeles que más se aleja del fondo.
+        val far = (inner.ifEmpty { band }).sortedByDescending { colorDistance(it, background) }
+        val ink = far.take((far.size / 4).coerceAtLeast(1)).filter { colorDistance(it, background) >= 55 }
+        val plain = if (colorLuminance(background) > 140) Color.BLACK else Color.WHITE
+        val text = if (ink.isEmpty()) plain else average(ink).takeIf { contrastRatio(it, background) >= 3.0 } ?: plain
+        Ink(background, text, patchAround(px, w, edge.height(), background, text))
+    }
+
+    private fun largestBin(px: List<Int>): List<Int> =
+        px.groupBy { (it shr 20 and 0xF shl 8) or (it shr 12 and 0xF shl 4) or (it shr 4 and 0xF) }.values.maxByOrNull { it.size }.orEmpty()
+
+    /** El color de fondo que ocupa la mayor parte de [px], o nulo si el fondo tiene dibujo. */
+    private fun dominant(px: List<Int>): Int? {
+        val seed = average(largestBin(px))
+        val near = px.filter { colorDistance(it, seed) < 40 }
+        return if (near.size >= 0.45f * px.size) average(near) else null
+    }
+
+    /** Los colores de encima y de debajo del texto, por tramos; nulo si son uno solo o estorbarían al leer. */
+    private fun patchAround(px: IntArray, w: Int, h: Int, background: Int, text: Int): List<Int>? {
+        if (w < 2 * PATCH_COLUMNS || h < 8) return null
+        val colors = listOf(0, h - 4).flatMap { top ->
+            (0 until PATCH_COLUMNS).map { c ->
+                val cell = (top until top + 4).flatMap { y -> (c * w / PATCH_COLUMNS until (c + 1) * w / PATCH_COLUMNS).map { px[y * w + it] } }
+                val own = cell.filter { colorDistance(it, background) < 60 }
+                if (own.size < cell.size / 4) background else average(own)
+            }
+        }
+        val changes = colors.maxOf { colorDistance(it, background) }
+        return colors.takeIf { changes > 10 && it.all { c -> contrastRatio(c, text) >= 2.5 } }
+    }
+
+    private fun average(px: Collection<Int>): Int {
+        var r = 0L; var g = 0L; var b = 0L
+        for (p in px) { r += Color.red(p); g += Color.green(p); b += Color.blue(p) }
+        val n = px.size.coerceAtLeast(1)
+        return Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
     }
 
     private fun colorDistance(a: Int, b: Int): Int {
@@ -257,30 +248,6 @@ object OverlayToolkit {
         return 0.299 * Color.red(color) +
             0.587 * Color.green(color) +
             0.114 * Color.blue(color)
-    }
-
-    private fun averageColor(
-        bitmap: Bitmap, l: Int, t: Int, r: Int, b: Int,
-        excludeInner: Rect? = null
-    ): Int {
-        val left = l.coerceIn(0, bitmap.width - 1)
-        val top = t.coerceIn(0, bitmap.height - 1)
-        val right = r.coerceIn(left + 1, bitmap.width)
-        val bottom = b.coerceIn(top + 1, bitmap.height)
-        var rSum = 0L; var gSum = 0L; var bSum = 0L; var count = 0
-        for (y in top until bottom step 4) {
-            for (x in left until right step 4) {
-                if (excludeInner != null && excludeInner.contains(x, y)) continue
-                val pixel = bitmap[x, y]
-                rSum += Color.red(pixel)
-                gSum += Color.green(pixel)
-                bSum += Color.blue(pixel)
-                count++
-            }
-        }
-        if (count == 0) return Color.argb(224, 0, 0, 0)
-        return Color.argb(224,
-            (rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt())
     }
 
     data class OcrPipelineResult(
@@ -564,16 +531,9 @@ object OverlayToolkit {
         /** Per-box drawn rect ([TextBox.drawBounds]); the matched rect when absent. */
         drawBounds: List<Rect> = emptyList(),
     ): List<TextBox> {
-        val colorScale = 4
-        val colorRef = raw.scale(raw.width / colorScale, raw.height / colorScale, false)
-        val colors: List<Pair<Int, Int>>
-        try {
-            colors = sampleGroupColors(colorRef, bounds, left, top, colorScale)
-        } finally {
-            colorRef.recycle()
-        }
+        val colors = sampleGroupColors(raw, bounds, left, top)
         return bounds.mapIndexed { idx, rect ->
-            val (bg, tc) = colors.getOrElse(idx) { Pair(Color.argb(224, 0, 0, 0), Color.WHITE) }
+            val (bg, tc, patch, scenery) = colors[idx]
             val orient = orientations.getOrElse(idx) { TextOrientation.HORIZONTAL }
             val align = alignments.getOrElse(idx) { TextAlignment.LEFT }
             val (cMin, cMean) = confidences.getOrElse(idx) { -1f to -1f }
@@ -582,20 +542,23 @@ object OverlayToolkit {
                 sourceText = texts.getOrElse(idx) { "" }, orientation = orient, alignment = align,
                 angleDeg = ang, orientedWidth = ow, orientedHeight = oh,
                 sourceConfMin = cMin, sourceConfMean = cMean,
-                drawBounds = drawBounds.getOrElse(idx) { rect })
-                .measuredOn(raw, left, top)
+                drawBounds = drawBounds.getOrElse(idx) { rect }, bgPatch = patch)
+                .measuredOn(raw, left, top, scenery)
         }
     }
 
     /** La caja con las medidas de las letras originales y el sitio libre a su alrededor. */
-    private fun TextBox.measuredOn(raw: Bitmap, left: Int, top: Int): TextBox {
+    private fun TextBox.measuredOn(raw: Bitmap, left: Int, top: Int, scenery: Boolean): TextBox {
         if (orientation == TextOrientation.VERTICAL || angleDeg != 0f) return this
         val area = Rect(drawBounds).apply { offset(left, top) }
         val text = Rect(bounds).apply { offset(left, top) }
-        return copy(
-            glyphHeight = SourceLayout.glyphHeight(raw, text, lineCount, bgColor, textColor),
-            freeSpace = SourceLayout.freeSpace(raw, area, bgColor, Rect(0, 0, raw.width, raw.height)),
-        )
+        // Sobre el escenario no hay fondo liso que medir: se deja crecer un poco hacia los lados.
+        val free = if (scenery) maxOf(area.width() / 5, area.height() * 3 / 2).let { Rect(it, 0, it, 0) }
+        else SourceLayout.freeSpace(raw, area, bgColor, Rect(0, 0, raw.width, raw.height))
+        // Lo que estaba centrado crece igual hacia los dos lados.
+        if (alignment == TextAlignment.CENTER) minOf(free.left, free.right).let { free.left = it; free.right = it }
+        val glyph = SourceLayout.glyphs(raw, text, lineCount, bgColor, textColor)
+        return copy(glyphHeight = glyph.height, bold = glyph.bold, freeSpace = free)
     }
 
     /**

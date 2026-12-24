@@ -1,5 +1,32 @@
 # DECISIONS — Traductor (antes Yumikata)
 
+## D-043. La letra se mide, no se supone (0.4.2)
+El tamaño sale de la altura real de las letras y la alineación, de la posición del texto en su cuadro o de sus líneas vecinas. No se centra nada por ser una sola línea. No se imita el grosor del trazo: manda el ajuste de la persona.
+
+## D-044. Un nombre protegido pertenece a un juego (0.4.2)
+Hay un glosario por juego y otro general; gana el del juego. Por eso «Ryza» sale de la lista de fábrica, que se aplicaba a todos.
+
+## D-045. Solo queda un servicio en línea (0.4.3)
+Sustituye a D-007 y a la parte en línea de D-031. DeepL, Gemini y OpenAI piden cuenta, clave o pago. Google a través de Lingva no, pero es un servicio no oficial y puede dejar de funcionar: nunca es el recomendado, se pregunta antes de activarlo y, si falla, contesta un motor local.
+
+## D-046. Las claves guardadas se borran al actualizar (0.4.3)
+Sin los servicios que las usaban son un secreto sin dueño dentro del aparato.
+
+## D-047. «Instalado, sin probar» es un estado propio (0.4.3)
+Tener los archivos no demuestra que funcionen. «Listo sin conexión» solo sale tras leer y traducir una muestra de verdad, y borrar o cambiar un recurso obliga a repetirla.
+
+## D-048. Mirar mucho, leer poco (0.4.4)
+Lo caro es leer (OCR), no mirar. Cada captura se compara por muestreo con la última leída y solo se lee si cambió algo del tamaño de un texto. Por seguridad se lee de nuevo cada 25 miradas.
+
+## D-049. Una escena que no para no se lee en cada mirada (0.4.4)
+Corrige una regla heredada: con cualquier animación se leía a la cadencia máxima. Ahora hay un mínimo entre lecturas sin texto nuevo: 4 s, 1,5 s o 0,8 s según el modo. Coste: un diálogo que aparezca tras un rato de puro movimiento puede tardar hasta ese tiempo en leerse.
+
+## D-050. No se reduce la resolución de lectura (0.4.4)
+Ahorraría trabajo, pero la letra pequeña de los menús es lo primero que se pierde, y no hay medidas en la consola que lo justifiquen.
+
+## D-051. El diagnóstico no guarda nada (0.4.4)
+Contadores y tiempos en memoria, sin textos ni imágenes. Cuesta tan poco que no necesita interruptor; la pantalla solo trabaja mientras está abierta.
+
 ## D-039. Sin notificación no hay captura (0.4.1)
 Completa a D-030. Android permite apagar las notificaciones y seguir capturando; Traductor no: se niega a empezar y explica cómo activarlas. Vale para la traducción continua, «Una captura» y el atajo mantenido.
 

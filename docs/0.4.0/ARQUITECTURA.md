@@ -1,11 +1,12 @@
-# Arquitectura de Traductor 0.4.0
+# Arquitectura de Traductor (al día de la 0.4.4)
 
 ## Recorrido de un texto
 
 ```
 pantalla del juego
   → captura      capture/  (accesibilidad o proyección de pantalla)
-  → recorte      región elegida menos las zonas excluidas
+  → ¿cambió?     LookGate (si no, se descarta sin leer)
+  → recorte      regiones activas menos las zonas excluidas
   → lectura      ocr/      (motor del idioma)
   → agrupado     ocr/core/FlowGraphStrategy (líneas → frases, sin mezclar columnas)
   → filtro       filter/   (lo que no hay que traducir se queda fuera)
@@ -14,7 +15,7 @@ pantalla del juego
 ```
 
 Todo ocurre en el aparato. El único paso que puede salir a la red es la
-traducción, y solo si hay un servicio en línea activado.
+traducción, y solo si la persona eligió el motor en línea.
 
 ## Piezas principales
 
@@ -25,11 +26,14 @@ traducción, y solo si hay un servicio en línea activado.
 | `capture/CaptureBackendResolver` | Elige accesibilidad o proyección según lo concedido. |
 | `ReconcilerLiveMode` | Modo en vivo cuando la captura no incluye nuestros recuadros. |
 | `PinholeOverlayMode` | Modo en vivo cuando sí los incluye: detecta cambios por agujeros mínimos en el recuadro. |
+| `LookGate` | Decide si una captura merece otra lectura y espacia las de escenas que no paran. |
+| `Performance` | Los tres modos: pausa entre miradas y mínimo entre lecturas de una escena animada. |
+| `diagnostics/LiveStats`, `EngineTrial` | Medidas de la sesión y comparación de motores en la consola. |
 | `OneShotManager` | «Una captura» y el atajo de mantener pulsado. |
 | `OverlayUiController` | Única clase que pone ventanas sobre el juego. |
 | `translation/TranslationBackendRegistry` | Orden de motores y paso al siguiente si uno falla. |
 | `recursos/ResourceManager` | Catálogo, descargas, borrado, huellas y prueba real del par. |
-| `Prefs` | Ajustes. Las claves de API van cifradas con el Keystore. |
+| `Prefs` | Ajustes, y los que cambian con el juego activo. |
 
 ## Sesión: qué significa «Detener»
 
@@ -50,8 +54,9 @@ notificación. El servicio no se reinicia solo (`START_NOT_STICKY`).
 
 ## Orden de los motores de traducción
 
-- **Automático:** servicios en línea activados por la persona → Bergamot → ML Kit.
-- **Uno elegido a mano:** ese primero; si falla, los demás.
+- **Recomendado:** Bergamot → ML Kit, aunque haya Internet.
+- **Uno elegido a mano:** ese primero; si falla o no conoce el par, los locales. El panel dice cuál contesta.
+- **Google en línea** solo entra si se elige.
 - Los modelos grandes solo entran si se eligen: ocupan más de 1 GB de memoria y
   compiten con el juego.
 

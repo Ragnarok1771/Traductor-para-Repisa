@@ -115,7 +115,7 @@ class ZonesTest {
         prefs.setExclusionZones(0, listOf(RegionEntry("FPS", 0f, .1f)))
         prefs.switchGame("")
         assertEquals("en", prefs.sourceLang)
-        assertFalse(prefs.overlayBold)
+        assertEquals(false, prefs.overlayBold)
         assertEquals(2f, prefs.captureIntervalSec)
         assertTrue(prefs.exclusionZones(0).isEmpty())
         prefs.switchGame("Atelier")

@@ -2,6 +2,7 @@ package com.yumikata.app.translation
 
 import android.content.Context
 import com.yumikata.app.Prefs
+import com.yumikata.app.filter.SessionNames
 import com.yumikata.app.filter.TextFilter
 import com.yumikata.app.R
 import com.yumikata.app.TranslationCache
@@ -171,13 +172,14 @@ class GroupTranslator(
     }
 
     private fun glossary(): List<TextFilter.Term> = Prefs(context).run {
-        if (textFilterEnabled) TextFilter.parseGlossary(activeGlossary) else emptyList()
+        if (!textFilterEnabled) return emptyList()
+        TextFilter.parseGlossary(activeGlossary).let { if (filterNames) it + SessionNames.terms(it) else it }
     }
 
     private fun glossaryTranslation(text: String, glossary: List<TextFilter.Term>): GroupTranslation? {
-        if (glossary.isEmpty()) return null
-        val decision = TextFilter.decide(text, glossary, TextFilter.Rules())
-        return if (decision.action == TextFilter.Action.REPLACE) GroupTranslation(decision.text, null, null) else null
+        val prefs = Prefs(context)
+        if (!prefs.textFilterEnabled) return null
+        return TextFilter.direct(text, glossary, prefs.targetLang)?.let { GroupTranslation(it, null, null) }
     }
 
     /** The cache's entries for [groupTexts], by position: what can be shown before translating. */

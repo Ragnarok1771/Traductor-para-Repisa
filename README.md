@@ -9,7 +9,7 @@ pantalla como la AYN Thor: el juego arriba, el panel de control abajo.
 - **Gratis y sin cuentas.** Sin anuncios, suscripciones, telemetría ni
   servidores propios.
 - **Privada.** Detener cierra la captura de verdad. Nada sale del aparato salvo
-  que actives tú un servicio en línea, y aun así solo sale el texto, nunca la
+  que elijas tú el motor en línea, y aun así solo sale el texto, nunca la
   imagen.
 
 Android 10 o posterior, ARM64. No necesita root ni Shizuku.
@@ -23,8 +23,8 @@ Android 10 o posterior, ARM64. No necesita root ni Shizuku.
 | Meiki, para japonés (47 MB) | HY-MT2 1.8B (1 GB) |
 | MangaOCR, repaso en japonés (70 MB) | Qwen 3.5 2B (1,4 GB) y Gemma 4 E2B (2,9 GB) |
 
-Opcionales y desactivados: Lingva, DeepL, Gemini y servicios compatibles con
-OpenAI.
+Opcional y desactivado: Google en línea (a través de Lingva, gratuito y sin
+cuenta), con aviso antes de enviar el texto.
 
 ## Compilar
 

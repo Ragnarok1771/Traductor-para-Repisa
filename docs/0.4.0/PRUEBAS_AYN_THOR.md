@@ -1,3 +1,5 @@
+> Sustituido por [`docs/0.4.4/PRUEBAS_AYN_THOR.md`](../0.4.4/PRUEBAS_AYN_THOR.md).
+
 # Pruebas en la AYN Thor — Traductor 0.4.1
 
 Nada de esto se ha probado en tu consola. Hazlas en orden: si falla una de las

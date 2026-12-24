@@ -91,6 +91,10 @@ data class TextBox(
     /** Píxeles de fondo libre a cada lado de [drawBounds] ([SourceLayout.freeSpace]);
      *  distancias y no un rectángulo, para que acompañen al texto si se mueve. */
     val freeSpace: Rect? = null,
+    /** Fondo que no es liso ([com.yumikata.app.OverlayToolkit.Ink.patch]); nulo = [bgColor] entero. */
+    val bgPatch: List<Int>? = null,
+    /** El original usa trazo grueso; nulo si no se sabe. */
+    val bold: Boolean? = null,
 ) {
 
     /** Refresh the stored score with a fresh identical-text read: replace

@@ -9,13 +9,13 @@ En PowerShell, dentro de la carpeta del proyecto. Cambia `36.0.0` por la versió
 de `build-tools` que tengas.
 
 ```bash
-& "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0\apksigner.bat" sign --ks "$env:USERPROFILE\.android\debug.keystore" --ks-pass pass:android --out releases\Traductor-0.4.1-firmado.apk releases\Traductor-0.4.1-arm64.apk
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0\apksigner.bat" sign --ks "$env:USERPROFILE\.android\debug.keystore" --ks-pass pass:android --out releases\Traductor-0.4.4-firmado.apk releases\Traductor-0.4.4-arm64.apk
 ```
 
 Comprueba la firma:
 
 ```bash
-& "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0\apksigner.bat" verify --print-certs releases\Traductor-0.4.1-firmado.apk
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0\apksigner.bat" verify --print-certs releases\Traductor-0.4.4-firmado.apk
 ```
 
 Tiene que mostrar este SHA-256, el de tu 0.3.0 instalada:

@@ -303,7 +303,7 @@ class OcrManager private constructor() {
     /** [scaleRect]'s scalar twin for the oriented dims. */
     private fun scaleDim(v: Float, sf: Float): Float = if (sf == 1f || v == 0f) v else v / sf
 
-    private fun buildOcrResult(
+    internal fun buildOcrResult(
         groups: List<LayoutGroup>,
         scaleFactor: Float,
         collectDebugBoxes: Boolean,

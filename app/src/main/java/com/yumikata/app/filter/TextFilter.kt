@@ -20,11 +20,22 @@ object TextFilter {
         val numbers: Boolean = true,
         val times: Boolean = true,
         val spanish: Boolean = true,
+        /** El juego está en inglés: ahí una o dos letras que no son palabra son un icono o un resto. */
+        val english: Boolean = false,
     )
 
-    /** [aliases]: traducciones erróneas conocidas que se cambian por [target]. */
-    data class Term(val source: String, val target: String, val aliases: List<String> = emptyList()) {
+    /** [aliases]: traducciones erróneas conocidas que se cambian por [target].
+     *  [contextual]: nombre deducido por [SessionNames], que puede ser también una
+     *  palabra corriente («Hope»), así que solo cuenta donde se usa como nombre. */
+    data class Term(
+        val source: String, val target: String, val aliases: List<String> = emptyList(), val contextual: Boolean = false,
+    ) {
         val isName: Boolean get() = source.equals(target, ignoreCase = true)
+        internal val regex: Regex by lazy {
+            val word = Regex.escape(source)
+            if (contextual) Regex("(?<=[\\p{L}\\p{N},;:] )$word(?![\\p{L}_])|^\\s*$word(?=\\s*(?:[,.!?…'’\\d]|\\w{1,3}\\.?\\s?\\d|$))")
+            else wordRegex(source)
+        }
     }
 
     /** `HP=PS`, `HP=PS|CV|PV` (si el motor escribe CV o PV, se corrige a PS) o
@@ -56,12 +67,17 @@ object TextFilter {
     private val TOKEN = Regex("\\d+(?:[.,:/]\\d+)*|[$CJK]+|\\p{L}[\\p{L}'’]*")
     private val STAT_WORDS = setOf(
         "hp", "mp", "sp", "tp", "ap", "cp", "xp", "exp", "atk", "atq", "def", "spd", "str", "dex", "int", "vit", "agi",
-        "luk", "mag", "lv", "lvl", "level", "nivel", "niv", "rank", "rango", "no", "x", "レベル",
+        "luk", "mag", "lv", "lvl", "level", "nivel", "niv", "rank", "rango", "no", "x", "l", "nv", "レベル",
         "fps", "vps", "ms", "cpu", "gpu", "ram", "mb", "gb", "mhz", "ghz", "hz", "p", "speed", "frame", "frametime", "vulkan",
         "opengl", "k", "m", "kg", "pt", "pts", "g", "円",
     )
     /** Siglas que valen igual en español aunque el OCR lea la cifra aparte. */
     private val LONE_LABELS = setOf("lv", "lvl", "exp", "xp", "atk", "spd", "fps", "vps")
+    /** Las palabras inglesas de una o dos letras que sí pueden ir solas en una etiqueta. */
+    private val SHORT_WORDS = setOf(
+        "am", "an", "as", "at", "be", "by", "do", "go", "he", "hi", "if", "in", "is", "it", "me", "my", "no", "of", "oh", "ok",
+        "on", "or", "so", "to", "up", "us", "we",
+    )
     private val TIME_WORDS = setOf(
         "am", "pm", "a", "h", "s", "min", "sec", "hrs", "utc", "at",
         "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june", "jul", "july",
@@ -80,7 +96,7 @@ object TextFilter {
         var hasName = false
         var hasTerm = false
         for (term in glossary) {
-            val regex = wordRegex(term.source)
+            val regex = term.regex
             if (!regex.containsMatchIn(rest)) continue
             rest = regex.replace(rest, " ")
             if (term.isName) hasName = true
@@ -111,8 +127,25 @@ object TextFilter {
                 return Decision(Action.KEEP, raw)
             }
         }
+        val letters = text.filter { it.isLetterOrDigit() }
+        val lone = letters.length == 1 && letters[0].code < 0x3000
+        val remains = rules.english && !hasTerm && letters.length <= 5 &&
+            tokens.all { it[0].isDigit() || it.length <= 2 && it[0].code < 0x250 && it !in SHORT_WORDS }
+        if (lone || remains) return Decision(Action.KEEP, raw)
         if (rules.spanish && targetLang == "es" && isProbablySpanish(text)) return Decision(Action.KEEP, raw)
         return Decision(Action.TRANSLATE, raw)
+    }
+
+    /** La traducción que no necesita motor: el glosario o, en español, la terminología común. */
+    fun direct(text: String, glossary: List<Term>, targetLang: String): String? {
+        val decision = decide(text, glossary, Rules(), targetLang)
+        val out = when {
+            decision.action == Action.REPLACE -> decision.text
+            targetLang == "es" && glossary.none { it.source.equals(text.trim(), ignoreCase = true) } -> GameTerms.find(text)
+            else -> null
+        } ?: return null
+        val letters = text.filter { it.isLetter() }
+        return if (letters.length > 3 && letters.all { it.isUpperCase() }) out.uppercase() else out
     }
 
     private val SPANISH = setOf(
@@ -138,7 +171,7 @@ object TextFilter {
 
     /** Nombres protegidos de [source] que no aparecen en [translated]. */
     fun lostNames(source: String, translated: String, glossary: List<Term>): List<String> = glossary.filter {
-        it.isName && wordRegex(it.source).containsMatchIn(source) && !wordRegex(it.source).containsMatchIn(translated)
+        it.isName && it.regex.containsMatchIn(source) && !wordRegex(it.source).containsMatchIn(translated)
     }.map { it.source }
 
     /** Corrige la salida del motor: términos del glosario sin traducir o mal
@@ -146,7 +179,7 @@ object TextFilter {
     fun applyGlossary(source: String, translated: String, glossary: List<Term>): String {
         var out = translated
         for (term in glossary) {
-            if (!wordRegex(term.source).containsMatchIn(source)) continue
+            if (!term.regex.containsMatchIn(source)) continue
             if (wordRegex(term.target).containsMatchIn(out)) continue
             if (term.isName) {
                 val close = Regex("\\p{Lu}[\\p{L}'’]*").findAll(out)

@@ -7,7 +7,9 @@ import com.yumikata.app.OcrManager.OcrGroup
 import com.yumikata.app.OcrManager.OcrResult
 import com.yumikata.app.Prefs
 import com.yumikata.app.filter.TextFilter.Action
+import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.model.TextSegments
+import kotlin.math.abs
 
 /** Aplica [TextFilter] al resultado del OCR antes de que nadie traduzca o
  *  dibuje: lo que se conserva no genera caja ni queda tapado por otra. */
@@ -15,11 +17,16 @@ object OcrFilter {
 
     fun apply(result: OcrResult, prefs: Prefs): OcrResult? {
         if (!prefs.textFilterEnabled) return result
-        val glossary = TextFilter.parseGlossary(prefs.activeGlossary)
-        val rules = TextFilter.Rules(prefs.filterNumbers, prefs.filterTimes, prefs.filterSpanish)
+        val own = TextFilter.parseGlossary(prefs.activeGlossary)
+        if (prefs.filterNames) SessionNames.learn("${prefs.gameProfile}/${prefs.sourceLangId}", result.groups)
+        val glossary = if (prefs.filterNames) own + SessionNames.terms(own) else own
+        val rules = TextFilter.Rules(
+            prefs.filterNumbers, prefs.filterTimes, prefs.filterSpanish, english = prefs.sourceLangId == SourceLangId.EN,
+        )
         val target = prefs.targetLang
         return apply(result, { text -> glossary.any { it.isName && it.source.equals(text.trim(), ignoreCase = true) } }) {
-            TextFilter.decide(it, glossary, rules, target).action
+            val action = TextFilter.decide(it, glossary, rules, target).action
+            if (action == Action.TRANSLATE && TextFilter.direct(it, glossary, target) != null) Action.REPLACE else action
         }
     }
 
@@ -44,6 +51,13 @@ object OcrFilter {
             if (decide(group.text) != Action.KEEP) return listOf(group)
             kept += group.bounds
             return emptyList()
+        }
+        val whole = group.lines.size > 1 && isLabel(group.lines) && group.lines.any { decide(it.text) == Action.TRANSLATE }
+        if (whole || group.lines.size > 1 && decide(group.text) == Action.REPLACE && isLabel(group.lines)) return listOf(group)
+        val single = group.lines.singleOrNull()
+        ControlBar.split(single ?: group.lines[0], single?.let(::partsOf).orEmpty())?.let { (labels, controls) ->
+            kept += controls
+            return labels.flatMap { split(rebuild(group, listOf(it)), kept, isName, decide) }
         }
         val lines = group.lines.map { trimIcons(it, isName, decide) }
         // Tampoco el icono que se ha quitado del renglón puede acabar bajo una caja.
@@ -73,6 +87,15 @@ object OcrFilter {
         return out
     }
 
+    /** Dos o tres renglones cortos, juntos y centrados entre sí: una sola etiqueta que no cabía a lo ancho. */
+    private fun isLabel(lines: List<LineBox>): Boolean {
+        val h = lines.maxOf { it.bounds.height() }
+        return lines.size <= 3 && lines.none { l -> l.text.any(Char::isDigit) } && lines.zipWithNext().all { (a, b) ->
+            abs(a.bounds.centerX() - b.bounds.centerX()) <= 0.4f * h &&
+                b.bounds.top - a.bounds.bottom <= (if (abs(a.bounds.width() - b.bounds.width()) >= 0.25f * h) 0.6f else 0.3f) * h
+        }
+    }
+
     private fun wordCount(text: String): Int {
         val spaced = text.split(' ').count { w -> w.any { it.isLetter() } }
         return if (spaced > 1) spaced else text.count { it.code >= 0x3040 } / 3
@@ -93,9 +116,9 @@ object OcrFilter {
      *  lee como «×», «▲»… o como una letra. Lo quitado no se borra del juego: solo
      *  queda fuera de la caja, así que un botón «A» o «X» de verdad sigue a la vista. */
     private fun trimIcons(line: LineBox, isName: (String) -> Boolean, decide: (String) -> Action): LineBox {
-        val parts = line.elements.ifEmpty { wordsOf(line) }
+        val parts = partsOf(line)
         if (parts.size < 2 || line.angleDeg != 0f) return line
-        fun icon(text: String) = text.length <= 2 && text.none { it.isLetterOrDigit() || it in "\"'«»「」『』()[]¿?¡!.,…:-–—+%/$" }
+        fun icon(text: String) = text in "」』）)]" || text.length <= 2 && text.none { it.isLetterOrDigit() || it in "\"'«»「」『』()[]¿?¡!.,…:-–—+%/$" }
         fun letter(text: String) = text.length == 1 && text[0].isLetter() && text[0].code < 0x3000
         fun known(words: List<ElementBox>) = words.joinToString(" ") { it.text }.let { isName(it) || decide(it) == Action.REPLACE }
         var from = 0
@@ -111,12 +134,20 @@ object OcrFilter {
             if (known(rest) || looksDrawn(parts[to - 1], rest, parts[to - 1].bounds.left - rest.last().bounds.right)) to--
         }
         if (from == 0 && to == parts.size) return line
+        return cut(line, parts, from, to) ?: line
+    }
+
+    /** El trozo de [line] que va de la palabra [from] a la anterior a [to]. */
+    internal fun cut(line: LineBox, parts: List<ElementBox>, from: Int, to: Int): LineBox? {
         val used = parts.subList(from, to)
         val bounds = Rect(used.first().bounds).also { r -> used.forEach { r.union(it.bounds) } }
+        // Las letras se sitúan a ojo dentro del renglón: en sus extremos manda la caja leída.
+        if (from == 0) bounds.left = line.bounds.left
+        if (to == parts.size) bounds.right = line.bounds.right
         // La posición de cada palabra, en orden: la letra quitada puede repetirse dentro del nombre.
         var at = 0
         val starts = parts.map { p -> line.text.indexOf(p.text, at).also { if (it >= 0) at = it + p.text.length } }
-        if (starts.any { it < 0 }) return line
+        if (starts.any { it < 0 }) return null
         val start = starts[from]
         val end = starts[to - 1] + used.last().text.length
         return line.copy(
@@ -134,6 +165,8 @@ object OcrFilter {
         val ratio = letter.bounds.height() / height
         return height > 0 && rest.size <= 3 && (gap > 0.9f * height || ratio > 1.35f || ratio < 0.5f)
     }
+
+    private fun partsOf(line: LineBox) = line.elements.ifEmpty { wordsOf(line) }
 
     /** Las palabras del renglón a partir de sus letras, para los motores que no las dan. */
     private fun wordsOf(line: LineBox): List<ElementBox> =

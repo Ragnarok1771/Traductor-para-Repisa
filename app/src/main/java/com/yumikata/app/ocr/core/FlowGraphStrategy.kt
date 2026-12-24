@@ -852,6 +852,7 @@ class FlowGraphStrategy(
                 return false
             }
         }
+        if (isWrappedLabel(seg)) return false
         val em = seg.maxOf { it.em }
         val width = seg.maxOf { it.inHi } - seg.minOf { it.inLo }
         val pitch = (1 until seg.size).sumOf { seg[it].center - seg[it - 1].center } /
@@ -901,6 +902,23 @@ class FlowGraphStrategy(
         if (startClustered && endClustered) return false
         if (startClustered && wrappedTail(seg, tol)) return false
         return true
+    }
+
+    /**
+     * «Gathering / Tools», «Recipe / Book»: una etiqueta que no cabía en su botón. Dos o tres
+     * renglones cortos, sin cifras, centrados entre sí y más juntos que las opciones de un menú.
+     */
+    private fun isWrappedLabel(seg: List<Row>): Boolean {
+        if (seg.size > 3 || seg.any { r -> r.text.any(Char::isDigit) || endsSentence(r.text) }) return false
+        if (seg.sumOf { r -> r.members.sumOf { it.text.trim().split(' ').size } } > 4 || seg.any { r -> r.text.any(::isCjk) }) return false
+        val em = seg.maxOf { it.em }
+        return seg.zipWithNext().all { (a, b) ->
+            // Con el mismo ancho, centrado e izquierda no se distinguen: solo vale si juntos son un término conocido.
+            val centred = kotlin.math.abs(a.extent - b.extent) >= 0.25 * em ||
+                com.yumikata.app.filter.GameTerms.find(seg.joinToString(" ") { it.text }) != null
+            centred && b.center - a.center <= 1.45 * em && ratio(a.em, b.em) <= linkScaleCap &&
+                kotlin.math.abs(a.inCenter - b.inCenter) <= 0.35 * em
+        }
     }
 
     /** Wrapped text: every row but the last reaches the block's far margin —
