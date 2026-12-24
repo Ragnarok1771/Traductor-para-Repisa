@@ -1,5 +1,13 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.4 — 2026-12-24 (entrega para revisión)
+- Reúne la 0.4.2, la 0.4.3 y la 0.4.4. Informes en `docs/0.4.4/`.
+- APK: `Traductor-0.4.4-arm64.apk` (arm64-v8a, optimizado, versionCode 107, 85.854.117 bytes; la 0.4.1 ocupaba 86.185.615; SHA-256 `eef9a962d2646e68f3e2c51ff51c4f3f90548c93eb042809fcbb512c4084a1da`). Firmado con la misma clave de depuración que la 0.4.1.
+- **Verificado con pruebas unitarias (JVM):** 1.405 pruebas, 0 fallos, 1 omitida. Son menos que en la 0.4.1 porque se borraron las del código retirado.
+- **Verificado con pantallas sintéticas:** 32 de 32 sin fallos contados. Antes de ajustar nada, 5 de las 6 últimas (`docs/0.4.4/COMPATIBILIDAD.md`).
+- **Emulador:** en curso.
+- **No verificado en ningún aparato real:** pruebas 1 a 31 de `docs/0.4.4/PRUEBAS_AYN_THOR.md`.
+
 ## 0.4.1 — 2026-12-23 (entrega para revisión)
 - Corregidos los 16 puntos de la auditoría de la 0.4.0 (`CHANGELOG.md`, `DECISIONS.md` D-039 a D-042).
 - APK: `releases/Traductor-0.4.1-arm64.apk` (arm64-v8a, optimizado, versionCode 104, 86.185.615 bytes, SHA-256 `bd5c640d05718b0ede897b03048341b9d7cca5c38bf17944d4e4d22d95052c87`). Misma clave de depuración que el APK de la 0.4.0: hay que refirmarlo igual (`docs/0.4.0/COMPILACION_Y_FIRMA.md`).

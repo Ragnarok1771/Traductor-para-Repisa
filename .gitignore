@@ -24,7 +24,7 @@ releases/*
 
 # Informes y capturas antiguos, solo locales (hay capturas de juegos)
 docs/*
-!docs/0.4.0/
+!docs/0.4.*/
 
 # SDK y pruebas locales
 .sdk/

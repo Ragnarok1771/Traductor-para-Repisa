@@ -3,6 +3,11 @@
 Android solo instala encima si la firma es la misma. Tu 0.3.0 lleva la clave de
 depuración de tu Windows. El APK entregado lleva otra, así que hay dos caminos.
 
+Los APK 0.4.0, 0.4.1 y 0.4.4 tal como se entregan llevan una clave de depuración
+creada en un servidor temporal (`06fc2af55ef765b46bf470d5467c063cb480f9c657a44b571ab7ae8373098172`).
+Esa clave no está en el repositorio y puede perderse. La que da continuidad es la
+de tu Windows: **refirma siempre** y guarda una copia de su `debug.keystore`.
+
 ## A. Refirmar con tu clave (conserva los ajustes)
 
 En PowerShell, dentro de la carpeta del proyecto. Cambia `36.0.0` por la versión
