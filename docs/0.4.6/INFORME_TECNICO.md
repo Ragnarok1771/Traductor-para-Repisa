@@ -96,7 +96,7 @@ está en `PRUEBAS_AYN_THOR.md`, bloque F.
 | MNN (`libMNN`, `libMNN_Express`, `libllm`, `libmnn-chat`) | 5.121.760 | 5.121.760 | 0 |
 | `libc++_shared.so` y `liblanguage_id_l2c_jni.so` | 2.312.456 | 2.312.456 | 0 |
 | Código (`classes.dex`) | 3.581.652 | 3.614.444 | +32.792 |
-| **APK** | **85.868.277** | **69.979.033** | **−15.889.244** |
+| **APK firmado** | **85.868.277** | **69.992.181** | **−15.876.096** |
 
 - **Instalada:** las bibliotecas van sin comprimir y Android las usa desde el propio APK, así que ocupa lo del APK más lo que
   Android compile al instalar, que cambia con cada consola. No se ha medido en la Thor: se ve en *Ajustes de Android →
@@ -113,7 +113,7 @@ Salen vídeo, cámara, redes neuronales, calibración y el resto. Ningún motor 
   comprueba en cada compilación de GitHub (`scripts/opencv/comparar.sh`) con el código ARM de la entrega y el cargador de
   Android en un procesador simulado; si algo difiere, no se publica.
 - **Velocidad:** conserva las aceleraciones de ARM de la oficial (Carotene y KleidiCV 0.7.0). La oficial reparte trabajo entre
-  núcleos con TBB y la reducida con el sistema de Android. En el simulador los tiempos quedan parejos, salvo `warpAffine` (16 ms frente a 9), que solo usa Meiki; pero eso **no vale como
+  núcleos con TBB y la reducida con el sistema de Android. En el simulador los tiempos quedan parejos, salvo `warpAffine` (16 ms frente a 9), que solo usan Meiki y MangaOCR; pero eso **no vale como
   medida de velocidad**: hay que verla en la consola (Diagnóstico, «Reconocer el texto»).
 - **Símbolos:** la biblioteca va sin símbolos, como la oficial. Se puede reconstruir igual desde el script.
 

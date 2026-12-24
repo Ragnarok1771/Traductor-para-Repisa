@@ -1,5 +1,15 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.6 — 2026-12-24 (entrega para revisión)
+- Segunda prueba física de la 0.4.5: doble traducción, espera tras cada botón, barras de botones, vocabulario, consumo y tamaño. Informes en `docs/0.4.6/`.
+- APK: `Traductor-0.4.6-arm64.apk` (versionCode 109, 69.992.181 bytes), SHA-256 `672e90d672dcbcd77846a8a36362d2b7a7d699b916d1181af62cb59983df79b5`, en la [Pre-release v0.4.6](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.6). [Compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51649198417) (confirmación `41b3cc8`). Mapa guardado.
+- **Verificado con pruebas unitarias y simulación (JVM):** 1.507 pruebas, 0 fallos, 1 omitida.
+- **Verificado con pantallas sintéticas:** 41 de 41 sin fallos contados.
+- **Verificado en GitHub Actions:** el OpenCV reducido de la entrega da los mismos bytes que el completo.
+- **Verificado en emulador (compilación de prueba):** actualización sobre la 0.4.5 con los ajustes conservados, apertura y lectura de una frase japonesa. Sin traducción en marcha.
+- **Abierto:** «Kurken» / «sudores» y el cierre del editor de la 0.4.4.
+- **No verificado en ningún aparato real:** `docs/0.4.6/PRUEBAS_AYN_THOR.md`, incluida la tabla de calor.
+
 ## 0.4.5 — 2026-12-24 (entrega para revisión)
 - Correcciones de la prueba física de la 0.4.4: sesión que dejaba de traducir, editor de regiones, presentación en un paso y menús secundarios. Informes en `docs/0.4.5/`.
 - APK: `Traductor-arm64.apk` (arm64-v8a, optimizado, versionCode 108), compilado, probado y firmado con la clave permanente en GitHub Actions. Ejecución: https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51533676958 (confirmación `6f3c02b`). SHA-256 `3c3dc17655154700aef5f8d56efa45123e4dae9a4989e04aa5ebad97303c1c51`. Publicada el 24-12-2026 como [Pre-release v0.4.5](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.5), con el mismo APK y sin recompilar; mapas de la 0.4.4 y la 0.4.5 guardados (`docs/ENTREGAS.md`).

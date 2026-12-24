@@ -22,7 +22,7 @@ Correcciones de la segunda prueba física de la 0.4.5. versionCode 109. Comparac
 **Consumo y tamaño**
 - Un renglón idéntico no se reconoce dos veces.
 - Si Android avisa de que la consola se calienta demasiado, Traductor baja al ritmo de Ahorro hasta que se enfríe.
-- El APK baja de 85,9 a unos 69 MB: OpenCV lleva solo lo que se usa. No se retira ningún motor.
+- El APK baja de 85,9 a 70 MB: OpenCV lleva solo lo que se usa. No se retira ningún motor.
 
 **Diagnóstico**
 - Tiempo desde el botón y desde el cambio hasta el primer texto y hasta la traducción completa.
