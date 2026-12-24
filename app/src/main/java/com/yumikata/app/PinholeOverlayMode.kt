@@ -308,8 +308,6 @@ class PinholeOverlayMode(
     // 2026-07-08 (speed-first product rule): a false REMOVE costs one brief
     // blink with cached-translation recovery, while both mechanisms priced
     // their insurance in primary-path latency or, worse, missed removals.
-    // The fit survives only on the outside gate (OutsideChangeGate), where
-    // a false fire costs a single OCR.
 
     // The broad step-9b FAR suppression and the resurrection-deferral guard
     // were deleted 2026-07-09. Both were transition-layer compensators for

@@ -1,5 +1,26 @@
 # DECISIONS — Traductor (antes Yumikata)
 
+## D-068. Se espera a que lo nuevo se quede quieto, no un tiempo fijo (0.4.6)
+Tras un botón ya no hay espera de 1 s. Cada captura se compara con la anterior por zonas, sin OCR: se lee cuando la zona nueva deja de moverse, y como mucho a los 1,5 / 1 / 0,6 s según el modo. Lo que lleva rato moviéndose es fondo y no se espera. Una pulsación solo adelanta la mirada: ni borra lo que se ve, ni cancela lo que se está traduciendo, ni obliga a leer. Se retiran `OutsideChangeGate`, `OutsideBlockGrid` y `PhotometricFit`: hacían lo mismo solo en uno de los dos modos de captura.
+
+## D-069. Se comprueba justo antes de enseñar (0.4.6)
+Con la traducción lista se mira una captura reciente: si el texto se movió o cambió, su grupo no se enseña. Cuesta una captura, y ninguna si la última tiene menos de 120 ms o no llegó imagen nueva. Se recuerdan las 8 últimas pantallas leídas en la sesión, solo en memoria, para no releer un menú al que se vuelve.
+
+## D-070. Las barras de botones se separan por lo que se ve (0.4.6)
+Por los huecos entre letras y los botones leídos, no por mayúsculas ni por un número de palabras. PaddleOCR da ahora la celda de cada letra sin comerse el hueco. Ante la duda no se parte: una frase entera vale más que una barra mal cortada. Si una acción no cabe junto a su botón se prueba su forma breve («Registro»), y si tampoco, queda el original y la traducción va a la pantalla inferior.
+
+## D-071. Vocabulario que se compone, y palabras que decide la pantalla (0.4.6)
+Los objetos se arman con reglas (orden y concordancia) a partir de nombres y modificadores, no con una lista de frases. «Staff», «Switch» o «Chest» se deciden por lo demás que hay en pantalla; sin pistas, decide el motor. Solo cuenta la etiqueta entera. Una corrección de la persona manda siempre, también si afecta a una parte de la etiqueta.
+
+## D-072. Si Android frena por calor, Traductor también (0.4.6)
+Se usa `PowerManager.addThermalStatusListener` (Android 10, sin permisos). Desde «grave», se trabaja al ritmo de Ahorro hasta que baje, sin tocar el modo elegido. No se usan grados: cambian con cada consola. Si el fabricante no informa, no pasa nada.
+
+## D-073. OpenCV con solo lo que se usa (0.4.6)
+`scripts/opencv/compilar.sh` compila la misma versión 4.13.0 con `core` e `imgproc`: 7,1 MB en vez de 24. El APK entregado la lleva siempre; una compilación local que no la tenga usa la completa. No se retira ningún motor.
+
+## D-074. Lo que no se hizo del OCR (0.4.6)
+Un renglón con los mismos píxeles exactos no se reconoce otra vez. No se añade una segunda lectura de los fragmentos dudosos, ni lectura a varias escalas, ni recorte por zonas: sin capturas reales no hay cómo medir si mejoran, y las tres gastan más o pueden cortar texto.
+
 ## D-067. Las versiones de prueba salen como Pre-release (24-12-2026)
 Lo pidió el propietario: los artefactos de Actions son ZIP, exigen cuenta y caducan. El trabajo que publica no recibe la clave. Pasar una versión a definitiva queda a mano, tras su aprobación expresa. Los mapas de errores van a un borrador permanente: en una rama pesarían en cada copia del repositorio y en la Pre-release se confundirían con la descarga. Procedimiento en `docs/ENTREGAS.md`.
 

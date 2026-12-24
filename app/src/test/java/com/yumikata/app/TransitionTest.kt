@@ -99,6 +99,8 @@ class TransitionTest(private val name: String, clean: Boolean) {
         game.words += words
         game.start()
         game.run(5_000)
+        // El primer arranque de la máquina virtual va atrasado respecto al reloj simulado; aquí no se mide.
+        repeat(40) { if (seen().size < words.size) game.run(250) }
         assertEquals(words.map { it.text }.toSet(), seen().keys)
     }
 

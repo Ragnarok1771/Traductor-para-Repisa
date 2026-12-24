@@ -5,7 +5,8 @@ MOTORES INCLUIDOS
 MNN, de Alibaba: ejecuta los modelos de lectura y de traducción. Apache-2.0. https://github.com/alibaba/MNN
 slimt, de Jerin Philip, con las adaptaciones de PlayTranslate: ejecuta los modelos Bergamot. GPL-2.0 o posterior, con partes MPL-2.0 (marian-dev, bergamot-translator) y Apache-2.0 (ssplit). https://github.com/jerinphilip/slimt
   Con slimt van gemmology (MIT), ruy y SentencePiece (Apache-2.0), xsimd (BSD-3) y PCRE2 (BSD).
-OpenCV: tratamiento de imagen. Apache-2.0. https://opencv.org
+OpenCV: tratamiento de imagen, compilado con solo dos de sus módulos. Apache-2.0. https://opencv.org
+  Con Carotene (BSD-3) y KleidiCV, de Arm (Apache-2.0).
 ML Kit, de Google: lectura, detección de idioma y traducción en el dispositivo. Condiciones de ML Kit. https://developers.google.com/ml-kit/terms
 OpenCC4J: chino simplificado y tradicional. Apache-2.0. https://github.com/houbb/opencc4j
 OkHttp, kotlinx, AndroidX y Material Components. Apache-2.0.

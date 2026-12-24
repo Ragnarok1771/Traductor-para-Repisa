@@ -50,6 +50,13 @@ traduce los nombres acortados de un error (`scripts/retrace.sh`).
 
 - **Firma de las entregas:** `firma/README.md`.
 - **Emulador x86_64:** añade `-Pemulador`.
+- **OpenCV reducido** (opcional en local; las entregas siempre lo llevan): baja el APK unos 17 MB y tarda unos
+  minutos. Sin él se usa el completo. Donde no se pueda abrir gitlab.arm.com, con `SIN_KLEIDICV=1` delante:
+
+```bash
+scripts/opencv/compilar.sh
+```
+
 - **La primera compilación** construye MNN y slimt desde su código y tarda
   bastante más que las siguientes.
 
