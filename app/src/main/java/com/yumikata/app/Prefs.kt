@@ -131,6 +131,14 @@ class Prefs(context: Context) {
         set(v) { captureIntervalStored = v }
     val captureIntervalMs: Long get() = (captureIntervalSec * 1000).toLong()
 
+    /** Elegir un modo fija también la pausa, que se puede afinar después en Captura. */
+    var performance: Performance
+        get() = Performance.of(sp.getString(KEY_PERFORMANCE_MODE, null).orEmpty())
+        set(v) {
+            captureIntervalSec = v.intervalSec
+            sp.edit { putString(KEY_PERFORMANCE_MODE, v.id) }
+        }
+
     var touchesRefreshTranslation by bool("touches_refresh_translation", true)
 
     /** Segundos que dura en pantalla una traducción puntual; 0 = hasta tocarla o detener. */

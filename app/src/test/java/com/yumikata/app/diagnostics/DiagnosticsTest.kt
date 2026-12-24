@@ -1,0 +1,63 @@
+package com.yumikata.app.diagnostics
+
+import com.yumikata.app.Performance
+import com.yumikata.app.Prefs
+import com.yumikata.app.language.SourceLangId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+class DiagnosticsTest {
+
+    @Test fun `media y percentil 95`() {
+        assertNull(LiveStats.Summary.of(emptyList()))
+        val s = LiveStats.Summary.of((1L..100L).toList())!!
+        assertEquals(LiveStats.Summary(last = 100, mean = 50, p95 = 95, count = 100), s)
+        assertEquals(7L, LiveStats.Summary.of(listOf(7L))!!.p95)
+    }
+
+    @Test fun `las medidas y los errores no crecen sin limite y se reinician`() {
+        LiveStats.reset()
+        repeat(500) { LiveStats.add(LiveStats.Stage.READ, it.toLong()); LiveStats.error("fallo $it") }
+        assertEquals(100, LiveStats.of(LiveStats.Stage.READ)!!.count)
+        assertEquals(10, LiveStats.errors.size)
+        LiveStats.reset()
+        assertNull(LiveStats.of(LiveStats.Stage.READ))
+        assertTrue(LiveStats.errors.isEmpty())
+    }
+
+    @Test fun `el informe separa lo que falla al leer de lo que falla al traducir`() {
+        assertEquals(100, EngineTrial.likeness("HP 120/120", "HP120/120"))
+        assertEquals(75, EngineTrial.likeness("Lent", "Lemt"))
+        assertEquals(0, EngineTrial.likeness("Lent", ""))
+        fun line(kind: String, text: String, answer: String) = EngineTrial.Line(kind, text, answer, 40)
+        assertEquals(listOf("cambió el nombre"), EngineTrial.warnings(line("Nombre", "Ryza is here.", "Raíz está aquí.")))
+        assertEquals(listOf("perdió 3"), EngineTrial.warnings(line("Cifras", "You got 3 potions", "Tienes pociones")))
+        assertTrue(EngineTrial.warnings(line("Estadísticas", "HP 120/120", "HP 120/120")).isEmpty())
+        val report = EngineTrial.report(
+            listOf(EngineTrial.Translator("Uno", 900, 60, listOf(line("Menú", "Save?", "¿Guardar?")), null)),
+            listOf(EngineTrial.Reader("Lector", 300, listOf(line("Menú", "Save?", "Sove?")), 80, null)),
+        )
+        assertTrue(report, "acierto 80 %" in report && "«Save?» → «Sove?»" in report && "→ ¿Guardar?" in report && "memoria +60 MB" in report)
+        assertTrue(EngineTrial.SENTENCES.keys.containsAll(listOf(SourceLangId.JA, SourceLangId.EN)))
+    }
+
+    @Test fun `el modo se guarda con su pausa, por juego, y sin elegir es Equilibrado`() {
+        val prefs = Prefs(RuntimeEnvironment.getApplication())
+        assertEquals(Performance.BALANCED, prefs.performance)
+        prefs.setGameGlossary("Atelier", "")
+        prefs.switchGame("Atelier")
+        prefs.performance = Performance.DIALOGUE
+        assertEquals(500L, prefs.captureIntervalMs)
+        prefs.switchGame("")
+        assertEquals(Performance.BALANCED, prefs.performance)
+        assertEquals(1000L, prefs.captureIntervalMs)
+        prefs.switchGame("Atelier")
+        assertEquals(Performance.DIALOGUE, prefs.performance)
+    }
+}

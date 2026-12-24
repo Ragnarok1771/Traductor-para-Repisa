@@ -12,7 +12,6 @@ import com.yumikata.app.model.TextSegments
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.ocr.FrameReader
 import com.yumikata.app.ocr.FrameReading
-import com.yumikata.app.ocr.NoTextMemo
 import com.yumikata.app.ocr.ReadRequest
 import com.yumikata.app.ocr.ReaderAttribution
 import com.yumikata.app.ui.TextBox
@@ -347,12 +346,6 @@ object OverlayToolkit {
      * accessibility screenshots), and the app must never OCR its own
      * chrome. Frames are display-sized on both capture paths, so screen →
      * cropped-bitmap mapping is the crop offset alone.
-     *
-     * [noTextMemo], when non-null, is asked before the read and told after
-     * it ([NoTextMemo]): an OCR input identical, byte for byte, to the one
-     * the last read of this memo found nothing in, asked the same question,
-     * returns that read's answer and never reaches [reader]. The live tiers'
-     * reads pass their display's; a one-shot read passes none.
      */
     suspend fun runOcrPipeline(
         raw: Bitmap,
@@ -362,7 +355,6 @@ object OverlayToolkit {
         request: ReadRequest,
         excludeRect: Rect? = null,
         blackoutRects: List<Rect> = emptyList(),
-        noTextMemo: NoTextMemo? = null,
         /** Regiones activas y excluidas, en coordenadas de [raw]. */
         zones: List<Rect> = emptyList(),
         excluded: List<Rect> = emptyList(),
@@ -391,11 +383,7 @@ object OverlayToolkit {
         }
 
         val exCropped = excludeRect?.let { Rect(it).apply { offset(-crop.left, -crop.top) } }
-        val asked = NoTextMemo.Asked.of(reader, request, exCropped)
         try {
-            // The same input, asked the same question, already came back
-            // with nothing: that answer again, and no read.
-            noTextMemo?.recall(bitmap, asked)?.let { return OcrPipelineRead(result = null, it) }
             val inCrop = zones.map { Rect(it).apply { offset(-crop.left, -crop.top) } }
                 .filter { it.intersect(0, 0, bitmap.width, bitmap.height) }
             val reading = readZones(bitmap, inCrop, reader, request)
@@ -414,14 +402,8 @@ object OverlayToolkit {
                 ?.filter { c -> OcrManager.isSourceLangChar(c, sourceLang) }
                 .orEmpty()
             if (ocrResult == null || dedupKey.isEmpty()) {
-                // A reading with no attribution is the empty engine's, which read nothing.
-                reading.attribution?.let { noTextMemo?.remember(bitmap, asked, it) }
                 return OcrPipelineRead(result = null, reading.attribution)
             }
-            // Text: nothing to remember, and what was remembered is not
-            // this display's last read any more.
-            noTextMemo?.forget()
-
             val result = OcrPipelineResult(
                 ocrResult, dedupKey, crop.left, crop.top, raw.width, raw.height,
                 cropWidth = crop.width(), cropHeight = crop.height(),

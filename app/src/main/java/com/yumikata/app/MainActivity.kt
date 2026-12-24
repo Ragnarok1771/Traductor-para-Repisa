@@ -95,7 +95,7 @@ class MainActivity : AppCompatActivity() {
 
     private enum class Tile(val title: String) {
         OCR("Lectura (OCR)"), ENGINE("Traducción"), DISPLAY("Pantalla"),
-        REGION("Regiones"), PRESENTATION("Se muestra"), GAME("Juego"),
+        REGION("Regiones"), PRESENTATION("Se muestra"), GAME("Juego"), PERFORMANCE("Rendimiento"),
     }
 
     private val connection = object : ServiceConnection {
@@ -254,6 +254,7 @@ class MainActivity : AppCompatActivity() {
         tile(Tile.REGION, choices.regionSummary)
         tile(Tile.PRESENTATION, if (prefs.hideGameOverlays) "Solo aquí" else "Sobre el juego")
         tile(Tile.GAME, prefs.gameProfile.ifEmpty { "Ninguno" })
+        tile(Tile.PERFORMANCE, prefs.performance.title)
         showAlert()
     }
 
@@ -362,6 +363,8 @@ class MainActivity : AppCompatActivity() {
                     updateResult(currentPanel(), force = true)
                 }
             Tile.GAME -> choices.pickGame(this) { changed {} }
+            Tile.PERFORMANCE ->
+                pick(tile.title, Performance.entries.map { it to "${it.title}\n${it.summary}" }, prefs.performance) { changed { prefs.performance = it } }
         }
     }
 

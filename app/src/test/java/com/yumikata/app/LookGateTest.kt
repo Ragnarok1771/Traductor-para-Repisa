@@ -31,23 +31,13 @@ import org.robolectric.android.controller.ServiceController
 import java.time.Duration
 
 /**
- * The two cycle-driven live tiers ([PinholeOverlayMode], [ReconcilerLiveMode])
- * reading through the service's per-display [com.yumikata.app.ocr.NoTextMemo]
- * ([CaptureService.runLiveOcrRead]), driven cycle by cycle: a screen with no
- * text is read once however many cycles grab it, one changed pixel is read on
- * the cycle that grabs it, a refresh asks again, and text coming back after
- * an idle stretch is read and shown on its first cycle. The tiers themselves
- * know nothing of the memo: they run their no-text path every cycle, and
- * only the reader is not reached.
- *
- * Frames come from a fake capture source handed to the tiers' test seam, the
- * read is a scripted [FrameReader] through [FrameReaders.overrideForTest],
- * and the cycles run on the main looper at the default one-second interval.
- * The reconciler tier runs with the panel presenter, which paints nothing.
+ * [LookGate] en los dos modos en vivo ([PinholeOverlayMode], [ReconcilerLiveMode]), ciclo a ciclo: una pantalla
+ * que no cambia no se vuelve a leer, un cambio de texto sí, y lo que ya no está en pantalla no se enseña.
+ * Las capturas y el lector son de mentira; el reconciliador va con el panel, que no pinta nada.
  */
 @RunWith(RobolectricTestRunner::class)
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // la caja solo se dibuja si el texto cabe: hacen falta métricas reales
-class LiveNoTextMemoTest {
+class LookGateTest {
 
     private val ctx: Context = ApplicationProvider.getApplicationContext()
     private var service: ServiceController<CaptureService>? = null
@@ -62,14 +52,23 @@ class LiveNoTextMemoTest {
      *  windows. */
     private class Frames : LiveCaptureSource {
         lateinit var screen: Bitmap
+        /** Lo que Traductor tiene pintado, que en una consola sale en la captura a través de los agujeritos. */
+        var overlay: () -> Bitmap? = { null }
         var grabs = 0
         override val minCaptureIntervalMs = 500L
         override val framesIncludeSystemUi = false
         override val hasAnyLoop = false
         private fun grab(): CapturedFrame {
             grabs++
+            val shot = screen.copy(Bitmap.Config.ARGB_8888, true)
+            overlay()?.let { o ->
+                for (y in 0 until shot.height) for (x in 0 until shot.width) {
+                    val c = o.getPixel(x, y)
+                    if (Color.alpha(c) == 255) shot.setPixel(x, y, androidx.core.graphics.ColorUtils.blendARGB(shot.getPixel(x, y), c, .5f))
+                }
+            }
             return CapturedFrame(
-                screen.copy(Bitmap.Config.ARGB_8888, true),
+                shot,
                 includesSystemUi = false, includesOwnOverlays = false,
             )
         }
@@ -202,99 +201,178 @@ class LiveNoTextMemoTest {
         }
     }
 
-    // ── Cells, both tiers ──────────────────────────────────────────────
-
-    @Test fun `a screen with no text is read once, however many cycles grab it`() = eachTier {
-        val grabs = source.grabs
-        repeat(30) { cycle() }
-        assertEquals("the same pixels: nothing read", 1, reader.reads)
-        assertTrue("the cycles kept running", source.grabs >= grabs + 30)
-    }
-
-    @Test fun `one changed pixel is read on the cycle that grabs it`() = eachTier {
-        cycle()
-        assertEquals(1, reader.reads)
-        source.screen = frame(dot = true)
-        cycle()
-        assertEquals("a single pixel differs: read", 2, reader.reads)
-        repeat(3) { cycle() }
-        assertEquals("the new screen holds no text either: remembered in its turn", 2, reader.reads)
-        source.screen = frame()
-        cycle()
-        assertEquals("back to the first screen: read again", 3, reader.reads)
-    }
-
-    @Test fun `a refresh asks again about the same pixels, once`() = eachTier {
-        cycle()
-        assertEquals(1, reader.reads)
-        // What an OCR engine pick, the furigana filter and the cloud's
-        // switch end in: the reader's answer may have changed.
-        svc.refreshLiveOverlay()
-        cycle()
-        assertEquals(2, reader.reads)
-        repeat(3) { cycle() }
-        assertEquals(2, reader.reads)
-    }
+    // ── Casos ─────────────────────────────────────────────────────────
 
     private fun shownTexts() = mode!!.getCachedState()?.boxes?.map { it.sourceText }.orEmpty()
 
-    /** Text shown, gone, and back after an idle stretch: the stretch costs
-     *  no read, and the text that ends it is read and shown on the cycle
-     *  that grabs it. */
-    private fun textReturnsAfterAnIdleStretch(textGoesAway: () -> Unit) {
-        reader.text = "こんにちは"
-        source.screen = frame(bar = true)
-        cycle()
-        assertEquals("first seen, shown at once", listOf("こんにちは"), shownTexts())
-        textGoesAway()
-        repeat(3) { cycle() }
-        assertEquals("nothing is shown on the empty screen", emptyList<String>(), shownTexts())
-        val readsBefore = reader.reads
-        repeat(60) { cycle() }
-        assertEquals("a minute on the empty screen: no read", 0, reader.reads - readsBefore)
-        reader.text = "こんにちは元気"
-        source.screen = frame(bar = true)
-        cycle()
-        assertEquals("shown on its first cycle", listOf("こんにちは元気"), shownTexts())
-    }
-
-    @Test fun `pinhole, text coming back after an idle stretch is shown on its first cycle`() {
-        startPinhole()
-        textReturnsAfterAnIdleStretch {
-            // A game input: the boxes come down, and the next look finds
-            // the screen empty.
-            reader.text = null
-            source.screen = frame()
-            mode!!.dismiss()
-        }
-    }
-
-    @Test fun `reconciler, text coming back after an idle stretch is shown on its first cycle`() {
-        startReconciler()
-        textReturnsAfterAnIdleStretch {
-            reader.text = null
-            source.screen = frame()
-        }
-    }
-
-    // ── The reconciler tier alone ──────────────────────────────────────
-
-    /** The pinhole tier has no such cell: once a read finds text it places a
-     *  box, and its own change gate decides the cycles after. */
-    @Test fun `a screen with text on it is read on every cycle, unchanged or not`() {
-        startReconciler()
-        cycle()
+    @Test fun `una pantalla quieta sin texto se lee una vez, y de nuevo cada mucho por seguridad`() = eachTier {
+        val grabs = source.grabs
+        repeat(PinholeCalibration.GATE_RECONCILE_EVERY_SKIPS) { cycle() }
         assertEquals(1, reader.reads)
+        assertTrue("se sigue mirando", source.grabs >= grabs + 20)
+        repeat(5) { cycle() }
+        assertEquals("la lectura de seguridad", 2, reader.reads)
+    }
+
+    @Test fun `un cambio del tamano de un texto se lee, un punto suelto no`() = eachTier {
+        cycle()
+        source.screen = frame(dot = true)
+        repeat(3) { cycle() }
+        assertEquals(1, reader.reads)
+        source.screen = frame(bar = true)
+        repeat(3) { cycle() }
+        assertEquals("se lee una vez y la nueva pasa a ser la vista", 2, reader.reads)
+        source.screen = frame()
+        repeat(3) { cycle() }
+        assertEquals(3, reader.reads)
+    }
+
+    @Test fun `un texto que ya esta traducido y no cambia no se vuelve a leer`() {
+        startReconciler()
         reader.text = "こんにちは。"
         source.screen = frame(bar = true)
-        cycle()
-        assertEquals("the change read", 2, reader.reads)
+        repeat(3) { cycle() }
+        assertEquals(listOf("こんにちは。"), shownTexts())
         val before = reader.reads
-        repeat(4) { cycle() }
-        assertTrue(
-            "only an empty read is remembered (reads ${reader.reads - before} of 4 cycles)",
-            reader.reads >= before + 4,
-        )
+        repeat(10) { cycle() }
+        assertEquals(before, reader.reads)
+    }
+
+    @Test fun `cambiar motor o ajustes vuelve a leer la misma pantalla`() = eachTier {
+        cycle()
+        mode!!.refresh()
+        repeat(3) { cycle() }
+        assertEquals(2, reader.reads)
+    }
+
+    @Test fun `el dialogo desaparece y el siguiente sale en cuanto se mira`() {
+        for (start in listOf(::startPinhole, ::startReconciler)) {
+            reader.reads = 0
+            start()
+            reader.text = "こんにちは"
+            source.screen = frame(bar = true)
+            repeat(2) { cycle() }
+            assertEquals(listOf("こんにちは"), shownTexts())
+            reader.text = null
+            source.screen = frame()
+            if (mode is PinholeOverlayMode) mode!!.dismiss()
+            repeat(4) { cycle() }
+            assertEquals(emptyList<String>(), shownTexts())
+            reader.text = "こんにちは元気。"
+            source.screen = frame(bar = true)
+            repeat(2) { cycle() }
+            assertEquals(listOf("こんにちは元気。"), shownTexts())
+            mode!!.stop()
+            idle(2_000)
+            source.screen = frame()
+            reader.text = null
+        }
+    }
+
+    /** Un traductor de tres segundos y un diálogo que avanza antes de que termine. */
+    @org.robolectric.annotation.Config(qualifiers = "w320dp-h240dp-mdpi") // la pantalla mide lo que la captura
+    @Test fun `la traduccion de una frase que ya no esta se abandona y sale la nueva`() {
+        val done = ArrayList<String>()
+        TranslationBackendRegistry.init(listOf(object : com.yumikata.app.translation.TranslationBackend {
+            override val id = "lento"
+            override val displayName = "Lento"
+            override val priority = 1
+            override val requiresInternet = false
+            override val isDegradedFallback = false
+            override fun isUsable(source: String, target: String) = true
+            override suspend fun translate(text: String, source: String, target: String): String {
+                kotlinx.coroutines.delay(3_000)
+                done += text
+                return "T:$text"
+            }
+        }))
+        for (start in listOf(::startPinhole, ::startReconciler)) {
+            done.clear()
+            reader.reads = 0
+            TranslationCache.shared.resetForTest()
+            start()
+            source.overlay = { if (mode is PinholeOverlayMode) controller.renderTranslationOverlayOffscreen(Display.DEFAULT_DISPLAY) else null }
+            reader.text = "最初の言葉です。"
+            source.screen = frame(bar = true)
+            idle(1_500)
+            reader.text = "次の言葉が来た。"
+            source.screen = frame(fill = Color.rgb(10, 60, 120))
+            idle(9_000)
+            assertEquals(mode!!.javaClass.simpleName, listOf("次の言葉が来た。"), done)
+            assertEquals(listOf("T:次の言葉が来た。"), mode!!.getCachedState()!!.boxes.map { it.translatedText })
+            mode!!.stop()
+            idle(2_000)
+            source.screen = frame()
+            reader.text = null
+        }
+    }
+
+    // ── La decisión sola ───────────────────────────────────────────────
+
+    private val all = Rect(0, 0, w, h)
+
+    /** El fondo se mueve entero en cada captura; con [box], un recuadro quieto encima. */
+    private fun scene(step: Int, box: Int? = null): Bitmap {
+        val px = IntArray(w * h) { i -> if (((i % w + step * 11) / 16 + (i / w) / 16) % 2 == 0) Color.DKGRAY else Color.LTGRAY }
+        if (box != null) for (y in 160 until 230) for (x in 0 until w) px[y * w + x] = box
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, w, 0, 0, w, h) }
+    }
+
+    private fun readsIn(mode: Performance, seconds: Int): Int {
+        val gate = LookGate()
+        val step = (mode.intervalSec * 1000).toLong()
+        var reads = 0
+        for (i in 0 until seconds * 1000 / step) {
+            val now = 10_000 + i * step
+            val shot = scene(i.toInt())
+            if (gate.look(shot, all, emptyList(), mode.animatedReadMs, now) == LookGate.Look.READ) {
+                reads++
+                gate.read(foundNew = false, atMs = now, frame = shot, crop = all)
+            }
+        }
+        return reads
+    }
+
+    @Test fun `en una escena que no para cada modo lee menos veces de las que mira`() {
+        val reads = Performance.entries.associateWith { readsIn(it, 60) }
+        println("Lecturas en un minuto de escena en movimiento: $reads")
+        assertTrue("$reads", reads.getValue(Performance.BATTERY) in 12..18)
+        assertTrue("$reads", reads.getValue(Performance.BALANCED) in 20..35)
+        assertTrue("$reads", reads.getValue(Performance.DIALOGUE) in 50..75)
+    }
+
+    @Test fun `un dialogo nuevo sobre un fondo animado se lee dentro del plazo del modo`() {
+        for (mode in Performance.entries) {
+            val gate = LookGate()
+            val step = (mode.intervalSec * 1000).toLong()
+            var now = 10_000L
+            var i = 0
+            fun reads(box: Int): Boolean {
+                now += step
+                val shot = scene(++i, box)
+                return (gate.look(shot, all, emptyList(), mode.animatedReadMs, now) == LookGate.Look.READ)
+                    .also { if (it) gate.read(foundNew = false, atMs = now, frame = shot, crop = all) }
+            }
+            repeat(20) { reads(Color.BLACK) }
+            val since = now
+            while (!reads(Color.WHITE)) Unit
+            assertTrue("$mode: ${now - since} ms", now - since <= mode.animatedReadMs + step)
+        }
+    }
+
+    @Test fun `lo excluido puede moverse sin que se lea`() {
+        val gate = LookGate()
+        gate.read(true, 0, scene(0), all)
+        repeat(10) { assertEquals(LookGate.Look.SKIP, gate.look(scene(it), all, listOf(all), 0, 1_000L * it)) }
+    }
+
+    @Test fun `solo se abandona si cambian todas las frases pendientes`() {
+        val old = frame(bar = true)
+        val text = Rect(40, 150, 200, 170)
+        val other = Rect(0, 0, 60, 30)
+        assertTrue(allChanged(frame(), old, listOf(text)))
+        assertTrue(!allChanged(frame(), old, listOf(text, other)))
+        assertTrue(!allChanged(frame(bar = true, dot = true), old, listOf(text)))
     }
 
     @Test fun `a refresh that meets a black frame still asks about the screen that comes back`() {
@@ -305,7 +383,7 @@ class LiveNoTextMemoTest {
         // The tier handles a black frame without a read, so the refresh's
         // question is still owed when the screen returns as it was.
         source.screen = frame(fill = Color.BLACK)
-        svc.refreshLiveOverlay()
+        mode!!.refresh()
         repeat(2) { cycle() }
         assertEquals("a black frame is not read", 1, reader.reads)
         source.screen = screen

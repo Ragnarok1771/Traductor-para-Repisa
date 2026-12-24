@@ -8,6 +8,7 @@ import android.util.Log
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.capture.LiveCaptureSource
 import com.yumikata.app.capture.StreamKind
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.language.TextDirection
 import com.yumikata.app.overlay.WindowChurnGate
@@ -18,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -142,6 +145,13 @@ class ReconcilerLiveMode(
 
     private val typewriterGate = TypewriterGate()
 
+    /** Lo que evita volver a leer una pantalla que no ha cambiado. */
+    private val lookGate = LookGate()
+
+    /** Falso tras abandonar una traducción por texto cambiado: la siguiente se termina siempre, o un fondo
+     *  que no para detrás de las letras no dejaría traducir nunca. */
+    private var mayAbandon = true
+
     /** Earliest open hold's cap deadline (uptime ms) — the delivery gate
      *  parks only until this, so a typewriter that finishes into a static
      *  screen still gets its releasing read. */
@@ -155,7 +165,7 @@ class ReconcilerLiveMode(
     private val engine = LiveCycleEngine(
         scope, service, displayId, TAG,
         source = ::liveSource,
-        parkDeadlineMs = { holdDeadlineMs },
+        parkDeadlineMs = { listOfNotNull(holdDeadlineMs, lookGate.deadlineMs, service.languageCheckAtMs).minOrNull() },
         firstCycleGate = { service.awaitFirstCycleClear() },
     ) { runCycle() }
 
@@ -270,6 +280,7 @@ class ReconcilerLiveMode(
         cachedBoxes?.let { presenter.onAnchorsDropped(it) }
         cachedBoxes = null
         typewriterGate.clear()
+        lookGate.forget()
         holdDeadlineMs = null
         cropLeft = 0
         cropTop = 0
@@ -334,7 +345,7 @@ class ReconcilerLiveMode(
         }
 
         cycleNum++
-        engine.consumeForce()
+        val forced = engine.consumeForce()
 
         // Which frame a non-painting presenter takes on a contaminated
         // source (one whose frames contain this app's own overlay windows)
@@ -373,13 +384,13 @@ class ReconcilerLiveMode(
         // under a running instance (the app coming forward on a second
         // screen takes the results to its own page with no rebuild).
         val contaminated = !presenter.rendersOverlays && mgr.framesIncludeSystemUi
-        val frame = service.withFirstGrabCardBlink(displayId, mgr) {
+        val frame = LiveStats.timed(LiveStats.Stage.CAPTURE) { service.withFirstGrabCardBlink(displayId, mgr) {
             if (contaminated) {
                 mgr.requestClean(displayId)
             } else {
                 mgr.requestRaw(displayId)
             }
-        }
+        } }
         if (frame == null) {
             // Generators of a null capture, enumerated: transient failure
             // (retry), consent loss (requestRaw's checkConsentLost stops live
@@ -403,6 +414,13 @@ class ReconcilerLiveMode(
         // The hold's cap anchor: stamped by the source at serve time
         // (CapturedFrame) — not a caller-side clock read.
         val captureAtMs = frame.capturedAtMs
+        LiveStats.captures++
+        val crop = OverlayToolkit.computeOcrCrop(
+            raw.width, raw.height, service.activeRegionForDisplay(displayId),
+            service.statusBarHeightForFrame(displayId, frame.includesSystemUi),
+        )
+        /** Si la lectura trajo algo nuevo; nulo mientras no se haya completado. */
+        var found: Boolean? = null
 
         try {
             // Rotation / display reconfig: crop-space bounds are void.
@@ -438,10 +456,25 @@ class ReconcilerLiveMode(
             }
             blackSinceMs = 0L
 
+            val settled = holdDeadlineMs == null && !overlayHidden && !deliveryOwed &&
+                cachedBoxes.orEmpty().none { it.translatedText.isEmpty() }
+            if (!forced && settled) {
+                val ignored = service.unreadRects(displayId, raw.width, raw.height, crop) +
+                    if (frame.includesOwnOverlays) CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
+                    else emptyList()
+                val look = lookGate.look(raw, crop, ignored, prefs.performance.animatedReadMs, SystemClock.uptimeMillis())
+                if (look != LookGate.Look.READ) {
+                    LiveStats.unchanged++
+                    if (look == LookGate.Look.SKIP) return pacing(prefs)
+                    engine.recheckNext()
+                    return mgr.minCaptureIntervalMs
+                }
+            }
+
             // OCR the full crop. No status-bar exclusion: a task stream contains no system UI —
             // those top rows are game content.
             val ocrStartMs = SystemClock.uptimeMillis()
-            val read = service.runLiveOcrRead(
+            val read = service.runOcrRead(
                 raw, displayId, frame.includesSystemUi, frame.includesOwnOverlays,
             )
             val pipeline = read.result
@@ -458,6 +491,8 @@ class ReconcilerLiveMode(
                 // contract applies, or a stale hold deadline pins pacing()
                 // at the floor forever on a textless screen.
                 holdDeadlineMs = typewriterGate.sweepEmptyBatch(SystemClock.uptimeMillis())
+                LiveStats.waiting(holdDeadlineMs != null)
+                found = false
                 presenter.emitNoText(read.attribution)
                 return pacing(prefs)
             }
@@ -498,6 +533,7 @@ class ReconcilerLiveMode(
                 Log.i(TAG, "typewriter stats c$cycleNum: ${typewriterGate.stats.summary()}")
             }
             holdDeadlineMs = holdOut.nextDeadlineMs
+            LiveStats.waiting(holdDeadlineMs != null)
 
             val kept = verdicts.keptBoxes + holdOut.heldBoxes
             val toTranslate = holdOut.toTranslate
@@ -516,6 +552,7 @@ class ReconcilerLiveMode(
 
             val mutated = verdicts.removals.isNotEmpty() || toTranslate.isNotEmpty() ||
                 holdOut.dropNow.isNotEmpty() || verdicts.repositioned > 0
+            found = mutated || holdDeadlineMs != null
             if (!mutated) {
                 // Steady state: what's displayed is already exactly right
                 // (kept verbatim + held verbatim) — but if the WINDOW was
@@ -581,13 +618,36 @@ class ReconcilerLiveMode(
             // so at most one OCR and one present pass (MT / tokenizer) are
             // ever in flight (the loop's backpressure). Provisional renders
             // (skeletons, cache fills) may land first via onPartial.
-            val finalAnchors = presenter.present(
-                toTranslate, frame, cropLeft, cropTop,
-                onPartial = { partial ->
-                    cachedBoxes = kept + partial
-                    showBoxes(kept + partial, groups)
+            val translate = suspend {
+                presenter.present(
+                    toTranslate, frame, cropLeft, cropTop,
+                    onPartial = { partial ->
+                        cachedBoxes = kept + partial
+                        showBoxes(kept + partial, groups)
+                    },
+                )
+            }
+            val zones = toTranslate.map { Rect(it.bounds).apply { offset(cropLeft, cropTop) } }
+            val finalAnchors = if (contaminated || !mayAbandon) translate() else unlessGone(
+                maxOf(prefs.captureIntervalMs, WATCH_MIN_MS),
+                gone = {
+                    // Esta captura cuenta como vista: el ciclo siguiente mira por su cuenta.
+                    engine.forceNext()
+                    val now = mgr.requestRaw(displayId)?.bitmap
+                    (now != null && allChanged(now, raw, zones)).also { now?.recycle() }
                 },
+                work = translate,
             )
+            mayAbandon = finalAnchors != null
+            if (finalAnchors == null) {
+                // Lo que se traducía ya no está en pantalla: no se enseña.
+                LiveStats.cancelled++
+                cachedBoxes?.filter { it !in kept }?.let { presenter.onAnchorsDropped(it) }
+                cachedBoxes = kept.ifEmpty { null }
+                if (kept.isEmpty()) CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
+                else showBoxes(kept, groups)
+                return mgr.minCaptureIntervalMs
+            }
             // Recording backend (Text History / LLM context): the presenter
             // return is the one seam where source, translation, and rect
             // co-locate for BOTH fresh and cache-hit boxes. Purely additive —
@@ -603,7 +663,8 @@ class ReconcilerLiveMode(
                 }
             }
             cachedBoxes = kept + finalAnchors
-            showBoxes(kept + finalAnchors, groups)
+            LiveStats.timed(LiveStats.Stage.SHOW) { showBoxes(kept + finalAnchors, groups) }
+            LiveStats.add(LiveStats.Stage.TOTAL, SystemClock.uptimeMillis() - captureAtMs)
             presenter.emitApplied(
                 kept + finalAnchors, pipeline?.ocrResult,
                 frame.includesSystemUi, frame.includesOwnOverlays,
@@ -612,7 +673,9 @@ class ReconcilerLiveMode(
             )
             return pacing(prefs)
         } finally {
-            if (!raw.isRecycled) raw.recycle()
+            val complete = found.takeIf { currentCoroutineContext().isActive }
+            if (complete != null) lookGate.read(complete, captureAtMs, raw, crop)
+            else if (!raw.isRecycled) raw.recycle()
         }
     }
 

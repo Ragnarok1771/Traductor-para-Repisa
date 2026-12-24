@@ -30,6 +30,11 @@ class AutoLanguage(private val context: Context) {
     private var lastProbeAt = 0L
     private var pending: SourceLangId? = null
 
+    /** Cuándo toca confirmar un idioma visto una sola vez, en el reloj de [SystemClock.uptimeMillis]. */
+    val confirmAtMs: Long?
+        get() = if (pending == null) null
+            else SystemClock.uptimeMillis() + lastProbeAt + PROBE_INTERVAL_MS - SystemClock.elapsedRealtime()
+
     fun reset() {
         lastProbeAt = 0L
         pending = null

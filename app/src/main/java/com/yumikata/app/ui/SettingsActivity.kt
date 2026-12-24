@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import com.yumikata.app.BuildConfig
 import com.yumikata.app.CaptureService
 import com.yumikata.app.OcrManager
+import com.yumikata.app.Performance
 import com.yumikata.app.PlayTranslateAccessibilityService
 import com.yumikata.app.Prefs
 import com.yumikata.app.R
@@ -362,16 +363,14 @@ class SettingsActivity : PageActivity() {
     // ── Rendimiento ──────────────────────────────────────────────────────
 
     private fun Page.performance() {
-        section("Perfil")
-        row("Ahorrar batería", "Lectura ligera (ML Kit o Paddle rápido) y pausa de 2 s.") {
-            applyProfile(2f, fast = true)
+        section("Cuánto trabaja Traductor")
+        for (mode in Performance.entries) {
+            row(mode.title, mode.summary, if (mode == prefs.performance) "Activo" else null) { prefs.performance = mode; redraw() }
         }
-        row("Equilibrado", "El motor recomendado para tu idioma y pausa de 1 s.") { applyProfile(1f, fast = false) }
-        note(
-            "La pausa actual es de %.1f s y el motor de lectura, %s. Ambos se pueden afinar en Captura y en OCR.".format(
-                prefs.captureIntervalSec, choices.ocrEngines().firstOrNull { it.first == choices.ocrEngine }?.second ?: "—",
-            ),
-        )
+        note("Se puede cambiar con la traducción en marcha y cada juego recuerda el suyo. La pausa actual es de %.1f s; se afina en Captura."
+            .format(prefs.captureIntervalSec))
+        section("Medir")
+        row("Diagnóstico", "Tiempos de cada paso, capturas ahorradas, memoria y comparación de motores.") { open<DiagnosticsActivity>() }
         section("Memoria")
         row("Liberar los modelos cargados", "Vacía de la memoria los motores que no se estén usando. Se vuelven a cargar solos.") {
             CaptureService.instance?.stopCaptureSession("free_memory")
@@ -385,15 +384,6 @@ class SettingsActivity : PageActivity() {
             GroupTranslator.clearShared()
             toast("Caché vacía")
         }
-    }
-
-    private fun applyProfile(seconds: Float, fast: Boolean) {
-        prefs.captureIntervalSec = seconds
-        val engines = choices.ocrEngines().map { it.first }
-        (if (fast) listOf("mlkit", "paddle-fast").firstOrNull(engines::contains) else engines.firstOrNull())
-            ?.let(choices::setOcrEngine)
-        redraw()
-        offerMissing()
     }
 
     // ── Apariencia ───────────────────────────────────────────────────────

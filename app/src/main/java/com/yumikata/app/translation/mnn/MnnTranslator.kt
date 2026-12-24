@@ -44,6 +44,7 @@ class MnnTranslator private constructor(private val context: Context) {
     private val mutex = Mutex()
 
     @Volatile private var loadedModelPath: String? = null
+    val isLoaded: Boolean get() = loadedModelPath != null
 
     // Same cache discipline as the prior :llama translator: when [translate]
     // produces the same system block as the resident one, skip the

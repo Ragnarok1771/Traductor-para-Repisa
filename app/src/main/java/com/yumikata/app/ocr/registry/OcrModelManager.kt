@@ -32,6 +32,9 @@ import kotlinx.coroutines.withContext
  * registry resolves fresh on the next `engineFor`.
  */
 object OcrModelManager {
+    /** Motor que se está comparando ahora ([com.yumikata.app.diagnostics.EngineTrial]); manda sobre el elegido sin guardarse. */
+    @Volatile var trialToken: String? = null
+
 
     private const val TAG = "OcrModelManager"
 
@@ -134,7 +137,7 @@ object OcrModelManager {
     ): OcrBackend? {
         return resolveSelectedBackend(
             available = availableBackends(ctx, id),
-            token = Prefs(ctx).ocrBackendToken(id),
+            token = trialToken ?: Prefs(ctx).ocrBackendToken(id),
             mlKitFloor = SourceLanguageProfiles[id].mlKitFloor,
             isInstalled = isInstalled,
         )

@@ -30,7 +30,7 @@ import com.yumikata.app.model.OcrProvenance
 import com.yumikata.app.model.TranslationResult
 import com.yumikata.app.ocr.DeviceFrameReader
 import com.yumikata.app.ocr.FrameReaders
-import com.yumikata.app.ocr.NoTextMemo
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.ocr.ReadRequest
 import com.yumikata.app.ocr.ReaderAttribution
 import com.yumikata.app.translation.GroupTranslation
@@ -245,7 +245,11 @@ class CaptureService : Service() {
         // the user's requested result one settled cycle later
         // ([LivePanelRecord]).
     }
+    /** Cuándo leer de nuevo aunque nada cambie, para confirmar el idioma detectado. */
+    internal val languageCheckAtMs: Long? get() = autoLanguage.confirmAtMs
+
     internal fun emitError(message: String) {
+        LiveStats.error(message)
         _panelState.value = PanelState.Error(message)
         livePanelRecord.clear()
         panelEmissions.clear()
@@ -776,6 +780,7 @@ class CaptureService : Service() {
         }
         if (!notificationShows()) return
 
+        LiveStats.reset()
         liveFeedback?.dispose()
         dismissSlowOcrPrompt()
         liveFeedback = LiveSessionFeedback(
@@ -1542,7 +1547,6 @@ class CaptureService : Service() {
      *  hold-release). With per-display modes, all of them refresh together
      *  since hold pause is global. */
     fun refreshLiveOverlay() {
-        liveNoTextMemos.values.forEach { it.forget() }
         if (!isLive) return
         Log.d(TAG, "REFRESH: refreshLiveOverlay called for ${liveModes.size} mode(s)")
         liveModes.values.forEach { it.refresh() }
@@ -1802,7 +1806,7 @@ class CaptureService : Service() {
      * [com.yumikata.app.capture.CapturedFrame]'s stamped fact, forwarded by the caller.
      *
      *  The read goes through the router ([FrameReaders.readerFor]) stating
-     *  no device-only: the live tiers ([runLiveOcrRead]) and the
+     *  no device-only: the live tiers ([runOcrRead]) and the
      *  press-and-hold overlay read where it routes, and a re-OCR, the one
      *  read of a capture the user's engine pick keeps on the device, runs
      *  through [runFrameCycle], not here.
@@ -1814,7 +1818,6 @@ class CaptureService : Service() {
         displayId: Int,
         frameIncludesSystemUi: Boolean = true,
         frameIncludesOwnOverlays: Boolean,
-        noTextMemo: NoTextMemo? = null,
     ): OverlayToolkit.OcrPipelineRead {
         val prefs = Prefs(this)
         autoLanguage.probe(raw)
@@ -1830,7 +1833,7 @@ class CaptureService : Service() {
         val request = ReadRequest(srcId, screenshotWidth = raw.width, targetLang = prefs.targetLang, frameId = frameId)
             .copy(beforeDeviceOcr = { passToken = feedback?.beginOcrPass(displayId) })
         try {
-            val read = OverlayToolkit.runOcrPipeline(
+            val read = LiveStats.timed(LiveStats.Stage.READ) { OverlayToolkit.runOcrPipeline(
                 raw,
                 activeRegionForDisplay(displayId),
                 statusBarHeight,
@@ -1847,8 +1850,7 @@ class CaptureService : Service() {
                 } else emptyList(),
                 zones = prefs.activeZones(displayId).map { it.toRect(raw.width, raw.height) },
                 excluded = prefs.activeExclusions(displayId).map { it.toRect(raw.width, raw.height) },
-                noTextMemo = noTextMemo,
-            )
+            ) }
             // A completed pass — a null result means "nothing to translate",
             // which is also an answer — ends the startup card's narration.
             // cardDisplayLive tells the session whether the card's display
@@ -1865,40 +1867,10 @@ class CaptureService : Service() {
         }
     }
 
-    /**
-     * Each tier warms for its first read at its start ([FrameReaders.warm]).
-     *
-     *  A live read whose OCR input is the one the display's last read found
-     *  nothing in, byte for byte, is that answer again without a read
-     *  ([liveNoTextMemos]): a session left on a screen with no text and no
-     *  motion reads it once, where every cycle read it.
-     */
-    internal suspend fun runLiveOcrRead(
-        raw: Bitmap,
-        displayId: Int,
-        frameIncludesSystemUi: Boolean = true,
-        frameIncludesOwnOverlays: Boolean,
-    ): OverlayToolkit.OcrPipelineRead = runOcrRead(
-        raw, displayId,
-        frameIncludesSystemUi = frameIncludesSystemUi,
-        frameIncludesOwnOverlays = frameIncludesOwnOverlays,
-        noTextMemo = liveNoTextMemos.getOrPut(displayId) { NoTextMemo() },
-    )
-
-    /**
-     * Per display, the live tiers' memory of their last read that found nothing ([NoTextMemo]), made at a
-     * display's first live read. Main thread, like the reads.
-     */
-    private val liveNoTextMemos = HashMap<Int, NoTextMemo>()
-
     /** Stops [displayId]'s live mode and drops what belongs to it: the one
      *  way a mode leaves [liveModes]. */
     private fun stopLiveMode(displayId: Int) {
         liveModes.remove(displayId)?.stop()
-        liveNoTextMemos.remove(displayId)?.let {
-            Log.i(TAG, "D$displayId ${it.summary()}")
-            it.forget()
-        }
     }
 
     /**
@@ -2206,11 +2178,12 @@ class CaptureService : Service() {
     /** [GroupTranslator.translateGroupsSeparately] on this service's translator. */
     internal suspend fun translateGroupsSeparately(
         groupTexts: List<String>,
-    ): List<GroupTranslation> = translator.translateGroupsSeparately(groupTexts)
+    ): List<GroupTranslation> =
+        LiveStats.timed(LiveStats.Stage.TRANSLATE) { translator.translateGroupsSeparately(groupTexts) }
 
     /** [GroupTranslator.cachedTranslations] on this service's translator. */
     internal fun cachedTranslations(groupTexts: List<String>): List<GroupTranslation?> =
-        translator.cachedTranslations(groupTexts)
+        translator.cachedTranslations(groupTexts).also { found -> LiveStats.reused += found.count { it != null } }
 
     /**
      * Returns the status bar height in pixels for [displayId], or 0 if there is no

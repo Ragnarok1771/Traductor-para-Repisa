@@ -101,6 +101,43 @@ class MainActivityTest {
         one.snapshot("idioma-ja")
     }
 
+    @Test fun `el modo de rendimiento y el diagnostico se alcanzan desde la pantalla inferior`() {
+        prefs.performance = Performance.DIALOGUE
+        val home = open()
+        home.onConfigurationChanged(home.resources.configuration) // rellena los botones sin pasar por onResume
+        home.snapshot("principal-modos")
+        assertTrue(home.find("Rendimiento").text.contains("Diálogos rápidos"))
+        val page = Robolectric.buildActivity(
+            com.yumikata.app.ui.SettingsActivity::class.java,
+            android.content.Intent().putExtra("category", "PERFORMANCE"),
+        ).setup().get()
+        page.snapshot("rendimiento")
+        val diagnosis = Robolectric.buildActivity(com.yumikata.app.ui.DiagnosticsActivity::class.java).setup().get()
+        waitFor { texts(diagnosis.window.decorView).any { it.text.contains("Capturas miradas") } }
+        diagnosis.snapshot("diagnostico")
+        assertTrue(diagnosis.find("Comparar ahora").isShown)
+    }
+
+    @Test fun `el historial ensena mas de doscientas entradas`() = kotlinx.coroutines.runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val store = com.yumikata.app.translationlog.TranslationHistoryStore
+        repeat(450) {
+            store.insert(
+                app, 1_000L * it, "texto $it", "traducción $it", "ja", com.yumikata.app.language.SourceLangId.JA, "es",
+                store.PROVENANCE_AUTO, "s", "k$it", android.graphics.Rect(0, 0, 1, 1), "Prueba",
+            )
+        }
+        val activity = Robolectric.buildActivity(com.yumikata.app.ui.HistoryActivity::class.java).setup().get()
+        fun shown() = texts(activity.window.decorView).count { it.text.startsWith("traducción ") }
+        waitFor { shown() == 200 }
+        activity.find("Ver más antiguas").performClick()
+        waitFor { shown() == 400 }
+        activity.find("Ver más antiguas").performClick()
+        waitFor { shown() == 450 }
+        assertTrue(texts(activity.window.decorView).none { it.text.contains("Ver más antiguas") })
+        store.resetForTest(app)
+    }
+
     private fun waitFor(ready: () -> Boolean) {
         val end = System.currentTimeMillis() + 15_000
         while (!ready() && System.currentTimeMillis() < end) {

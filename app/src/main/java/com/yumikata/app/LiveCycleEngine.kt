@@ -2,6 +2,7 @@ package com.yumikata.app
 
 import android.os.SystemClock
 import android.util.Log
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.capture.LiveCaptureSource
 import com.yumikata.app.translation.MissingOfflineModelException
 import kotlinx.coroutines.CancellationException
@@ -86,6 +87,13 @@ internal class LiveCycleEngine(
      *  before its capture attempt ([consumeForce]). */
     private var forceNextCycle = true
 
+    /** Mirar otra vez aunque no llegue otra imagen, sin obligar a leer. */
+    private var recheckNext = false
+
+    fun recheckNext() {
+        recheckNext = true
+    }
+
     /** Timestamp until which cycles pace at the backend floor because game
      *  input predicted a change (audit A4). */
     private var inputBurstUntilMs = 0L
@@ -129,6 +137,7 @@ internal class LiveCycleEngine(
                 // going dormant. Force the retry — self-healing must not
                 // depend on the screen changing.
                 Log.e(tag, "runCycle failed, rescheduling", e)
+                LiveStats.error("La lectura falló y se repitió (${e.javaClass.simpleName})")
                 if (e is MissingOfflineModelException) service.emitError(e.message.orEmpty())
                 ensureActive()
                 forceNextCycle = true
@@ -200,8 +209,14 @@ internal class LiveCycleEngine(
     }
 
     private suspend fun awaitCycleReason() {
-        val signal = source()?.deliverySignal ?: return
-        while (!forceNextCycle && !service.livePausedOn(displayId) &&
+        val recheck = recheckNext
+        recheckNext = false
+        val signal = source()?.deliverySignal
+        if (signal == null) {
+            if (parkDeadlineMs()?.let { it <= SystemClock.uptimeMillis() } == true) forceNextCycle = true
+            return
+        }
+        while (!forceNextCycle && !recheck && !service.livePausedOn(displayId) &&
             signal.seqNow() <= signal.lastServedSeq
         ) {
             val deadline = parkDeadlineMs()

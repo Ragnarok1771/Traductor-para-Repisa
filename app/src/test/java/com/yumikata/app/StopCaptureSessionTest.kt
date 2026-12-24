@@ -123,6 +123,22 @@ class StopCaptureSessionTest {
         assertEquals(CaptureService.SessionState.STOPPED, svc().sessionState.value)
     }
 
+    @Test fun `veinte arranques y paradas seguidos no dejan nada detras`() {
+        select(first)
+        repeat(20) { round ->
+            svc().startLive()
+            // Uno de cada tres se detiene sin haber llegado a arrancar.
+            if (round % 3 != 0) settle()
+            svc().stopCaptureSession("test")
+            settle()
+            assertFalse("vuelta $round", svc().isLive || svc().isLiveStartPending || projection().hasConsent)
+            assertEquals(CaptureService.SessionState.STOPPED, svc().sessionState.value)
+        }
+        svc().startLive()
+        settle()
+        assertTrue("y sigue pudiendo empezar", svc().isLive)
+    }
+
     @Test fun `con las notificaciones apagadas no arranca nada`() {
         select(first)
         shadowOf(ctx.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)

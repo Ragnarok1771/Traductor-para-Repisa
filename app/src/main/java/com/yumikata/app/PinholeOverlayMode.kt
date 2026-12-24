@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.language.TextDirection
@@ -20,6 +21,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -84,6 +87,14 @@ class PinholeOverlayMode(
      *  prefix box placed over still-typing text composites into the frame,
      *  gets detected as changed, and flashes out within a cycle. */
     private val typewriterGate = TypewriterGate()
+
+    /** Lo que evita volver a leer una pantalla sin cajas que no ha cambiado, y espacia las lecturas de
+     *  las que no dejan de moverse. */
+    private val lookGate = LookGate()
+
+    /** Falso tras abandonar una traducción por texto cambiado: la siguiente se termina siempre, o un fondo
+     *  que no para detrás de las letras no dejaría traducir nunca. */
+    private var mayAbandon = true
 
     /** Debug-only quiet-pixel telemetry for the parked accelerator. */
 
@@ -150,7 +161,7 @@ class PinholeOverlayMode(
     private val engine = LiveCycleEngine(
         scope, service, displayId, "PinholeOverlayMode",
         source = ::liveSource,
-        parkDeadlineMs = { typewriterDeadlineMs },
+        parkDeadlineMs = { listOfNotNull(typewriterDeadlineMs, lookGate.deadlineMs, service.languageCheckAtMs).minOrNull() },
         firstCycleGate = { service.awaitFirstCycleClear() },
     ) { runCycle() }
 
@@ -252,6 +263,7 @@ class PinholeOverlayMode(
         overlayBitmap?.recycle()
         overlayBitmap = null
         outsideGrid.reset()
+        lookGate.forget()
         tombstones.clear()
         // Holds only — region memory and ARMING survive. The input path
         // dismisses per message (tap → dismiss → next message types);
@@ -391,8 +403,8 @@ class PinholeOverlayMode(
         // pipeline itself works on the unwrapped bitmap (this mode never
         // runs on CLEAN streams (routing), so frames are always
         // full-display).
-        val frame = service.withFirstGrabCardBlink(displayId, mgr) {
-            mgr.requestRaw(displayId)
+        val frame = LiveStats.timed(LiveStats.Stage.CAPTURE) {
+            service.withFirstGrabCardBlink(displayId, mgr) { mgr.requestRaw(displayId) }
         }
 
         if (frame == null) {
@@ -403,6 +415,16 @@ class PinholeOverlayMode(
             return prefs.captureIntervalMs
         }
         val raw = frame.bitmap
+        LiveStats.captures++
+        val crop = OverlayToolkit.computeOcrCrop(
+            raw.width, raw.height,
+            service.activeRegionForDisplay(displayId),
+            // Sanctioned manual crop: pinhole never runs on CLEAN
+            // streams (routing), so its frames always have the bar.
+            service.getStatusBarHeightForDisplay(displayId),
+        )
+        /** Si la lectura trajo algo nuevo; nulo mientras no se haya completado. */
+        var found: Boolean? = null
 
         try {
             // Mid-cycle dimension changes (rotation, display resize) invalidate cleanRef and the
@@ -540,7 +562,17 @@ class PinholeOverlayMode(
             // quiet — exactly what the pixel skip keys on.
             val typewriterActive = typewriterDeadlineMs != null
             run gate@{
-                val gateBoxes = cachedBoxes ?: return@gate
+                val gateBoxes = cachedBoxes
+                if (gateBoxes == null) {
+                    if (forcedLook || typewriterActive) return@gate
+                    val ignored = chromeRects + service.unreadRects(displayId, raw.width, raw.height, crop)
+                    val look = lookGate.look(raw, crop, ignored, prefs.performance.animatedReadMs, SystemClock.uptimeMillis())
+                    if (look == LookGate.Look.READ) return@gate
+                    LiveStats.unchanged++
+                    if (look == LookGate.Look.SKIP) return prefs.captureIntervalMs
+                    engine.recheckNext()
+                    return mgr.minCaptureIntervalMs
+                }
                 val gateRef = cleanRefBitmap ?: return@gate
                 if (overlayBitmap == null) return@gate
                 if (gateBoxes.isEmpty() || bitmapRects.size != gateBoxes.size) return@gate
@@ -552,13 +584,6 @@ class PinholeOverlayMode(
                     checkPinholes(raw, gateRef, bitmapRects[i], gateBoxes[i], chromeRects)
                 }
                 val allKeep = outcomes.all { it.result == PinholeResult.KEEP }
-                val crop = OverlayToolkit.computeOcrCrop(
-                    raw.width, raw.height,
-                    service.activeRegionForDisplay(displayId),
-                    // Sanctioned manual crop: pinhole never runs on CLEAN
-                    // streams (routing), so its frames always have the bar.
-                    service.getStatusBarHeightForDisplay(displayId),
-                )
                 val inflate = PinholeCalibration.GATE_EXCLUDE_INFLATE_PX
                 val exclude = bitmapRects.mapIndexed { i, r ->
                     // Footprint-shaped exclusion from the DRAWN channel: a
@@ -584,16 +609,17 @@ class PinholeOverlayMode(
                     OutsideChangeGate.check(raw, gateRef, crop, exclude, gateBuffers, outsideGrid)
                 reconcileCycle =
                     gateSkipStreak >= PinholeCalibration.GATE_RECONCILE_EVERY_SKIPS
-                // Volatile tiles disable skipping outright (product rule:
-                // text inside endless animation must never wait past shipped
-                // cadence — see OutsideBlockGrid). Such screens run the full
-                // cycle every wake, exactly like the shipped app.
-                if (!forcedLook && !typewriterActive && allKeep && !outside.fired &&
-                    !reconcileCycle && outside.volatileBlocks == 0
+                // Una escena que no para no deja saber si hay texto nuevo en
+                // ella: se lee igual, pero no más a menudo que lo que fija el
+                // modo de rendimiento ([LookGate.tooSoon]).
+                val quiet = !outside.fired && outside.volatileBlocks == 0
+                if (!forcedLook && !typewriterActive && allKeep && !reconcileCycle &&
+                    (quiet || lookGate.tooSoon(outside.fired, prefs.performance.animatedReadMs, SystemClock.uptimeMillis()))
                 ) {
                     // A moving-but-differing block must get a floor-paced
                     // follow-up look even if the screen has gone silent.
-                    if (outside.pendingSettle) engine.forceNext()
+                    if (outside.pendingSettle) engine.recheckNext()
+                    LiveStats.unchanged++
                     gateSkipStreak++
                     // Skipped cycles pace at the floor while any block is
                     // mid-settle — K=2 settle discipline at floor pacing
@@ -650,7 +676,7 @@ class PinholeOverlayMode(
             // 6. OCR — try/finally ensures the copy is recycled even if the read throws (e.g.
             // CancellationException from resetState).
             val read = try {
-                service.runLiveOcrRead(
+                service.runOcrRead(
                     ocrImage, displayId,
                     frameIncludesOwnOverlays = frame.includesOwnOverlays,
                 )
@@ -680,7 +706,9 @@ class PinholeOverlayMode(
             // screen.
             if (pipeline == null && !hasOverlays() && shownUndrawn.isEmpty()) {
                 typewriterDeadlineMs = typewriterGate.sweepEmptyBatch(SystemClock.uptimeMillis())
+                LiveStats.waiting(typewriterDeadlineMs != null)
                 service.handleNoTextDetected(displayId, read.attribution)
+                found = false
                 return prefs.captureIntervalMs
             }
 
@@ -871,11 +899,13 @@ class PinholeOverlayMode(
                 captureAtMs = frame.capturedAtMs, nowMs = gateNowMs,
             )
             typewriterDeadlineMs = farOutcome.nextDeadlineMs
+            LiveStats.waiting(typewriterDeadlineMs != null)
             typewriterGate.touchRegions(nextBoxes.map { it.bounds }, gateNowMs)
             if (cycleNum % 120 == 0) {
                 Log.i("PinholeOverlayMode", "typewriter stats c$cycleNum: ${typewriterGate.stats.summary()}")
             }
             val placeGroups = farOutcome.dispatch
+            found = anyChanged || placeGroups.isNotEmpty() || typewriterDeadlineMs != null
 
             // Limits for this look's commits (minimum text size): the crop,
             // and the text of this look that no committed box covers, so
@@ -975,14 +1005,30 @@ class PinholeOverlayMode(
                     // Every box still a skeleton goes through one translate call,
                     // after the first paint above is on screen.
                     if (anyUnfilled) {
-                        val translated = OverlayToolkit.translatePlaceholders(service, placeholders, farTexts)
-                        showPlaced(translated)
+                        val translate = suspend { OverlayToolkit.translatePlaceholders(service, placeholders, farTexts) }
+                        val pending = partial.indices.filter { partial[it].translatedText.isEmpty() }.map { before.size + it }
+                        val translated = if (!mayAbandon) translate() else unlessGone(
+                            maxOf(prefs.captureIntervalMs, WATCH_MIN_MS),
+                            gone = { textGone(mgr, coords, pending, chromeRects) },
+                            work = translate,
+                        )
+                        mayAbandon = translated != null
+                        if (translated == null) {
+                            // Lo que se traducía ya no está en pantalla: no se enseña.
+                            LiveStats.cancelled++
+                            showPlaced(emptyList())
+                            cachedBoxes = before.ifEmpty { null }
+                            engine.forceNext()
+                            return mgr.minCaptureIntervalMs
+                        }
+                        LiveStats.timed(LiveStats.Stage.SHOW) { showPlaced(translated) }
                         // Freshly translated boxes only: the boxes filled in
                         // the first paint already recorded (gate dedupe would
                         // absorb a double, but don't lean on it).
                         recordShown(placeGroups, recordSrc, recordTgt) { i ->
                             if (partial[i].translatedText.isEmpty()) translated[i] else null
                         }
+                    LiveStats.add(LiveStats.Stage.TOTAL, SystemClock.uptimeMillis() - frame.capturedAtMs)
                     }
 
                 }
@@ -1039,7 +1085,32 @@ class PinholeOverlayMode(
                 mgr.minCaptureIntervalMs,
             )
         } finally {
-            if (!raw.isRecycled) raw.recycle()
+            val complete = found.takeIf { currentCoroutineContext().isActive }
+            if (complete != null && cachedBoxes == null) lookGate.read(complete, frame.capturedAtMs, raw, crop)
+            else {
+                complete?.let { lookGate.read(it, frame.capturedAtMs) }
+                if (!raw.isRecycled) raw.recycle()
+            }
+        }
+    }
+
+    /** Si los textos que se traducen, los de las cajas [pending], ya cambiaron en el juego. */
+    private suspend fun textGone(
+        mgr: LiveCaptureSource, coords: FrameCoordinates, pending: List<Int>, chrome: List<Rect>,
+    ): Boolean {
+        // Esta captura cuenta como vista: el ciclo siguiente mira por su cuenta.
+        engine.forceNext()
+        val now = mgr.requestRaw(displayId)?.bitmap ?: return false
+        try {
+            val ref = cleanRefBitmap ?: return false
+            if (now.width != ref.width || now.height != ref.height) return true
+            val shown = CaptureBackendResolver.activeOverlayUi?.boxFootprints(displayId).orEmpty().map { it.rect }
+            val boxes = cachedBoxes.orEmpty()
+            if (shown.size != boxes.size) return false
+            val rects = coords.viewListToBitmap(shown)
+            return pending.all { it in boxes.indices && checkPinholes(now, ref, rects[it], boxes[it], chrome).result == PinholeResult.REMOVE }
+        } finally {
+            now.recycle()
         }
     }
 

@@ -1,6 +1,5 @@
 package com.yumikata.app.ui
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -15,7 +14,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isEmpty
@@ -267,8 +265,6 @@ class TranslationOverlayView(
     private var screenshotW = 1
     private var screenshotH = 1
 
-    private val skeletonBars = mutableListOf<View>()
-    private var shimmerAnimator: ValueAnimator? = null
 
     /** Cached full-view pinhole mask bitmap. Created on size change, recycled on detach. */
     private var pinholeMaskBitmap: Bitmap? = null
@@ -384,8 +380,6 @@ class TranslationOverlayView(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        shimmerAnimator?.cancel()
-        shimmerAnimator = null
         pinholeMaskBitmap?.recycle()
         pinholeMaskBitmap = null
     }
@@ -403,9 +397,6 @@ class TranslationOverlayView(
     }
 
     private fun rebuildChildren() {
-        shimmerAnimator?.cancel()
-        shimmerAnimator = null
-        skeletonBars.clear()
         removeAllViews()
         undrawn = emptyList()
         if (boxes.isEmpty()) return
@@ -635,7 +626,6 @@ class TranslationOverlayView(
         }
 
         undrawn = hidden
-        if (hasPlaceholders) startShimmer()
     }
 
     /** Minimum on-screen width (px) for a legible horizontal line of [text]: the widest run that
@@ -703,7 +693,6 @@ class TranslationOverlayView(
                         cornerRadius = skeletonCornerRadius
                     }
                 }
-                skeletonBars.add(bar)
                 val barLp = LayoutParams(skeletonBarHeight, barH).apply {
                     leftMargin = barLeft
                     topMargin = sideMargin
@@ -727,7 +716,6 @@ class TranslationOverlayView(
                         cornerRadius = skeletonCornerRadius
                     }
                 }
-                skeletonBars.add(bar)
                 val barLeft = if (alignment == TextAlignment.CENTER) {
                     ((boxW - barW) / 2).coerceAtLeast(sideMargin)
                 } else if (alignment == TextAlignment.RIGHT) {
@@ -930,22 +918,6 @@ class TranslationOverlayView(
     private fun boxBackground(color: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = renderConfig.cornerDp * dp
-    }
-
-    private fun startShimmer() {
-        shimmerAnimator = ValueAnimator.ofFloat(0.8f, 0.3f).apply {
-            duration = 800
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            addUpdateListener { anim ->
-                val a = anim.animatedValue as Float
-                for (bar in skeletonBars) {
-                    bar.alpha = a
-                }
-            }
-            start()
-        }
     }
 }
 
