@@ -1,5 +1,9 @@
 # Actualizar sin perder tus ajustes
 
+> **Documento histórico.** Desde la 0.4.4 la aplicación lleva la firma permanente y se actualiza
+> encima directamente. **No refirmes un APK con la clave de Windows:** Android lo rechazaría. Lo
+> vigente está en [firma/README.md](../../firma/README.md).
+
 Android solo instala encima si la firma es la misma. Tu 0.3.0 lleva la clave de
 depuración de tu Windows. El APK entregado lleva otra, así que hay dos caminos.
 

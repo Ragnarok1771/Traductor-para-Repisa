@@ -51,6 +51,9 @@ En una columna estrecha el español se parte por sílabas o se encoge. Se deja c
 ## D-059. Cada fila de una lista conserva sus bordes (0.4.4)
 El agrupador heredado daba a todas las filas el ancho del bloque. Se perdían la sangría y la alineación a la derecha, y el sitio para crecer ya lo da el fondo libre medido.
 
+## D-061. Firma permanente validada; sin clave propia no se firma
+La actualización de la 0.4.1 a la 0.4.4 funcionó en la AYN Thor conservando los datos, así que la clave temporal se eliminó con autorización del propietario. Gradle ya no recurre a la clave de depuración en la variante de entrega: sin clave propia el APK sale sin firmar, y solo GitHub Actions produce uno instalable encima. Sustituye en eso a D-034 y a D-041.
+
 ## D-060. La firma pasa a una clave permanente con traspaso v3 (posterior a la 0.4.4)
 La clave de depuración vive en un contenedor temporal. Android 9 admite un traspaso firmado, así que no hace falta desinstalar. La clave la crea y la guarda la persona propietaria; aquí solo entra su certificado público. GitHub Actions firma en una máquina distinta de la que compila.
 

@@ -22,7 +22,7 @@ jobs:
         with:
           name: sin-firmar
           path: |
-            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release-unsigned.apk
             releases/mapping-*.txt
           retention-days: 1
 
@@ -46,7 +46,7 @@ jobs:
           export TRADUCTOR_KEYSTORE="$RUNNER_TEMP/traductor.jks"
           trap 'rm -f "$TRADUCTOR_KEYSTORE"' EXIT
           printf %s "$CLAVE" | base64 -d > "$TRADUCTOR_KEYSTORE"
-          scripts/firmar.sh entrada/app/build/outputs/apk/release/app-release.apk Traductor-arm64.apk
+          scripts/firmar.sh entrada/app/build/outputs/apk/release/app-release-unsigned.apk Traductor-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Traductor-arm64

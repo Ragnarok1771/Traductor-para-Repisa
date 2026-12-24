@@ -8,8 +8,8 @@ comprobado y qué no), `docs/0.4.4/INFORME_TECNICO.md`, `docs/0.4.0/ARQUITECTURA
   aprobó iniciar, capturar, traducir y detener; de la 0.4.4 no hay nada probado en consola.
 - [ ] Medir PWR, temperatura y FPS en la consola (prueba 17) antes de volver a tocar el rendimiento.
 - [ ] Averiguar qué interrumpe la traducción al hacer una captura de pantalla (prueba 29).
-- [ ] Clave de firma permanente, 0.4.4 ya firmada con ella. Falta confirmar la actualización en la consola;
-  hasta entonces no se borra la clave temporal: `firma/README.md`.
+- [x] Clave de firma permanente, validada en la AYN Thor el 24-12-2026; clave temporal eliminada: `firma/README.md`.
+- [ ] Comprobar en la consola que el historial se conserva al actualizar: en la 0.4.4 estaba vacío.
 - [ ] OpenCV reducido a dos módulos (ahorraría unos 20 MB): exige compilar OpenCV aparte.
 - [ ] Decidir con pruebas en la Thor si alguno de los modelos grandes sobra.
 

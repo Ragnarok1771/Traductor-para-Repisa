@@ -2,7 +2,7 @@
 
 ## 0.4.4 — 2026-12-24 (terminada; se entrega con la firma permanente)
 - Reúne la 0.4.2, la 0.4.3 y la 0.4.4. Informes en `docs/0.4.4/`.
-- APK: `Traductor-arm64.apk` (arm64-v8a, optimizado, versionCode 107, SHA-256 `65841a6ef77c8a8897b3a821472d4fbb69f49cbc5db4ab5daffbe7b2c5e7cee4`), compilado, probado y firmado con la clave permanente en [GitHub Actions](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51517014645). La misma versión con la clave temporal ocupaba 85.854.117 bytes; la 0.4.1, 86.185.615. Actualización en la AYN Thor: sin confirmar.
+- APK: `Traductor-arm64.apk` (arm64-v8a, optimizado, versionCode 107, SHA-256 `65841a6ef77c8a8897b3a821472d4fbb69f49cbc5db4ab5daffbe7b2c5e7cee4`), compilado, probado y firmado con la clave permanente en [GitHub Actions](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51517014645). La misma versión con la clave temporal ocupaba 85.854.117 bytes; la 0.4.1, 86.185.615. Actualización en la AYN Thor: **validada por el propietario** (0.4.1 → 0.4.4 sin desinstalar, firma `1a8c9f33` activa y `648dc484` en el historial; se conservan idiomas, modelos y ajustes; el historial estaba vacío, sin verificar).
 - **Verificado con pruebas unitarias (JVM):** 1.405 pruebas, 0 fallos, 1 omitida. Son menos que en la 0.4.1 porque se borraron las del código retirado.
 - **Verificado con pantallas sintéticas:** 32 de 32 sin fallos contados. Antes de ajustar nada, 5 de las 6 últimas (`docs/0.4.4/COMPATIBILIDAD.md`).
 - **Verificado en GitHub Actions:** una máquina limpia, solo con el repositorio, compila y pasa las pruebas en 9 minutos. El paso de firma se detiene porque la clave permanente todavía no existe.

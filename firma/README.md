@@ -16,8 +16,17 @@ públicos: **la clave y su contraseña no se guardan nunca en el repositorio.**
   En la AYN Thor estaba instalada la 0.4.1 con `648dc484` (caso 2A).
   Secretos creados. La 0.4.4 (versionCode 107) se firmó en GitHub Actions el 24-12-2026
   ([ejecución](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51517014645), APK `65841a6ef77c8a8897b3a821472d4fbb69f49cbc5db4ab5daffbe7b2c5e7cee4`).
-- **Falta:** confirmar la actualización en la consola: debe mostrar `signatures:[1a8c9f33]`.
-  Hasta entonces no se borra la clave vieja del contenedor.
+- **Validado en la AYN Thor** (24-12-2026, por el propietario, con ADB): actualización directa de la
+  0.4.1 a la 0.4.4 sin desinstalar, versionCode 107, firma activa `1a8c9f33` y firma anterior
+  `648dc484` reconocida en el historial de firmas. Se conservaron idiomas descargados, modelos,
+  configuraciones y demás datos. El historial de traducciones estaba vacío: su conservación queda
+  **sin verificar** en la consola.
+- **Clave temporal eliminada** ese mismo día con autorización expresa, tras comprobar que era la de
+  `06fc2af5…8172`, que no había otra copia en el contenedor y que solo había firmado Traductor.
+  Ya no hace falta: `traductor.lineage` conserva el traspaso.
+- **Definitivo:** todas las versiones se firman con la clave permanente en GitHub Actions. Se conservan
+  siempre `traductor.lineage`, `certificado.sha256`, los dos secretos, `scripts/firmar.sh`,
+  `scripts/Traspaso.java`, esta guía y las copias de la clave del propietario.
 - Los APK entregados hasta la 0.4.1 llevan una clave de depuración creada en un contenedor temporal:
   `06fc2af55ef765b46bf470d5467c063cb480f9c657a44b571ab7ae8373098172`.
 - Android 9 o posterior admite cambiar de clave **sin desinstalar** si la vieja firma un traspaso a
@@ -49,7 +58,7 @@ ajustes, historial y modelos. Solo habría que desinstalar si se perdiera la cla
 instalado antes de hacer el traspaso.
 
 El cambio de clave es de ida: después, Android rechaza un APK con la firma vieja. Probado en un
-emulador Android 11 con una clave desechable: conserva los datos. En la consola, sin probar.
+emulador Android 11 con una clave desechable y en la AYN Thor con la permanente: conserva los datos.
 
 ## 1. Crear la clave (la persona propietaria, en su Windows)
 

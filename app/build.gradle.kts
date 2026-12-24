@@ -48,7 +48,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName(if (ownKeystore != null) "own" else "debug")
+            // Sin clave propia sale sin firmar: la firma de las entregas la pone GitHub Actions (D-061).
+            signingConfig = if (ownKeystore != null) signingConfigs.getByName("own") else null
         }
     }
 

@@ -41,10 +41,11 @@ Indica dónde está el SDK con `ANDROID_HOME` o con `sdk.dir=…` en
 ./gradlew :app:testDebugUnitTest
 ```
 
-El APK queda en `app/build/outputs/apk/release/`. Lleva R8 y va firmado con la
-clave de depuración de **este equipo** (`~/.android/debug.keystore`): dos
-equipos distintos producen firmas distintas, y Android no deja actualizar entre
-ellas sin desinstalar. Cada compilación deja en `releases/` el archivo que
+El APK queda en `app/build/outputs/apk/release/`. Lleva R8 y sale **sin
+firmar** (`app-release-unsigned.apk`): la firma permanente la pone GitHub
+Actions. Para probar en un emulador, firma con una clave desechable
+(`-Ptraductor.keystore=… -Ptraductor.keystore.password=…`, alias `traductor`)
+o usa la variante `debug`. Cada compilación deja en `releases/` el archivo que
 traduce los nombres acortados de un error (`scripts/retrace.sh`).
 
 - **Firma de las entregas:** `firma/README.md`.
