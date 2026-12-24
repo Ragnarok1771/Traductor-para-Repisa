@@ -39,7 +39,7 @@ interface LivePresenter {
         cropLeft: Int,
         cropTop: Int,
         everyMs: Long,
-        gone: suspend (pending: List<TextBox>) -> Boolean,
+        moved: suspend (pending: List<TextBox>) -> List<Boolean>,
         onReady: suspend (List<TextBox>) -> Unit,
     ): List<TextBox>?
 

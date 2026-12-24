@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.yumikata.app.CaptureService
 import com.yumikata.app.BuildConfig
+import com.yumikata.app.Heat
 import com.yumikata.app.Prefs
 import com.yumikata.app.R
 import com.yumikata.app.diagnostics.EngineTrial
@@ -119,6 +120,7 @@ class DiagnosticsActivity : PageActivity() {
         appendLine("Lectura: $ocr")
         appendLine("Traducción: ${used?.displayName ?: "sin motor"}" + if (used?.id == LingvaBackend.ID) " (en línea)" else "")
         appendLine("Modelo avanzado: " + if (MnnTranslator.getInstance(applicationContext).isLoaded) "cargado" else "sin cargar")
+        appendLine("Temperatura según Android: ${Heat.title}")
         appendLine("Memoria de Traductor: ${memoryMb?.let { "$it MB" } ?: "…"}")
         appendLine()
         appendLine("Estado real: ${state()}")
@@ -126,13 +128,18 @@ class DiagnosticsActivity : PageActivity() {
         appendLine("Capturas miradas: ${LiveStats.captures}")
         appendLine("Descartadas sin leer, por no traer cambios: ${LiveStats.unchanged}")
         appendLine("Lecturas con OCR: ${LiveStats.reads}")
+        appendLine("Lecturas ahorradas, por ser una pantalla ya leída: ${LiveStats.reusedReads}")
+        appendLine("Líneas que no se volvieron a reconocer, por ser las mismas: ${LiveStats.linesReused}")
+        appendLine("Botones y toques notados: ${LiveStats.inputs}")
         appendLine("Traducciones hechas: ${LiveStats.translated}")
         appendLine("Traducciones reutilizadas: ${LiveStats.reused}")
         appendLine("Traducciones abandonadas porque el texto ya no estaba: ${LiveStats.cancelled}")
+        appendLine("Traducciones no enseñadas porque su texto se movió o cambió antes: ${LiveStats.withheld}")
+        appendLine("Traducciones quitadas porque su texto cambió: ${LiveStats.lifted}")
         appendLine("Lecturas repetidas por un fallo: ${LiveStats.restarts}")
         appendLine("Cambios de regiones: ${LiveStats.regionChanges}")
         appendLine()
-        for (stage in LiveStats.Stage.entries) appendLine("${stage.title}: ${LiveStats.of(stage) ?: "sin medidas"}")
+        for (stage in LiveStats.Stage.entries) appendLine("${stage.title}: ${LiveStats.of(stage) ?: missing(stage)}")
         appendLine()
         val clock = SimpleDateFormat("HH:mm:ss", Locale.ROOT)
         fun last(event: Pair<Long, String>?) = event?.let { (at, what) -> "${clock.format(Date(at))}, $what" } ?: "nada todavía"
@@ -142,6 +149,10 @@ class DiagnosticsActivity : PageActivity() {
         append("Errores recientes: ")
         append(LiveStats.errors.joinToString("") { (at, what) -> "\n${clock.format(Date(at))} $what" }.ifEmpty { "ninguno" })
     }
+
+    private fun missing(stage: LiveStats.Stage) =
+        if (stage.name.startsWith("INPUT") && LiveStats.inputs == 0) "no disponible: Android no ha avisado de ningún botón ni toque"
+        else "no disponible: no ha ocurrido en esta sesión"
 
     private fun copy(text: String) {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Traductor", text))

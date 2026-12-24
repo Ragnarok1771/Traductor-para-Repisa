@@ -141,7 +141,10 @@ object TextFilter {
         val decision = decide(text, glossary, Rules(), targetLang)
         val out = when {
             decision.action == Action.REPLACE -> decision.text
-            targetLang == "es" && glossary.none { it.source.equals(text.trim(), ignoreCase = true) } -> GameTerms.find(text)
+            // Una corrección de la persona sobre parte de la etiqueta también manda.
+            targetLang == "es" -> GameTerms.find(text)?.takeIf { known ->
+                glossary.none { it.regex.containsMatchIn(text) && !wordRegex(it.target).containsMatchIn(known) }
+            }
             else -> null
         } ?: return null
         val letters = text.filter { it.isLetter() }

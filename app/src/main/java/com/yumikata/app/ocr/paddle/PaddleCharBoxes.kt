@@ -32,14 +32,24 @@ internal fun synthesizeCharBoxes(
     // the two ends mirror the adjacent half-cell so a box hugs its glyph rather than the
     // strip's padded edge. (Firing fractions are strictly increasing — one emission per
     // timestep, in timestep order — so each cell is non-empty and ordered.)
+    // Donde el salto es mucho mayor que entre letras hay un hueco (un icono, dos acciones de una barra de botones):
+    // la celda se queda junto a su letra y el hueco queda a la vista de [com.yumikata.app.filter.ControlBar].
+    val reach = if (n < 3) 1f else c.toList().zipWithNext { a, b -> b - a }.sorted().let { it[it.size / 2] }
     val bound = FloatArray(n + 1)
-    for (i in 1 until n) bound[i] = (c[i - 1] + c[i]) / 2f
+    val end = FloatArray(n)
+    for (i in 1 until n) {
+        val middle = (c[i - 1] + c[i]) / 2f
+        val hole = c[i] - c[i - 1] > 2 * reach
+        end[i - 1] = if (hole) c[i - 1] + 0.6f * reach else middle
+        bound[i] = if (hole) c[i] - 0.6f * reach else middle
+    }
     if (n == 1) {
         bound[0] = 0f; bound[1] = 1f
     } else {
         bound[0] = (2f * c[0] - bound[1]).coerceIn(0f, bound[1])
         bound[n] = (2f * c[n - 1] - bound[n - 1]).coerceIn(bound[n - 1], 1f)
     }
+    end[n - 1] = bound[n]
 
     if (box.isRotated) {
         val frame = AngleFrame(box.angleDeg, box.bounds.centerX(), box.bounds.centerY())
@@ -48,7 +58,7 @@ internal fun synthesizeCharBoxes(
         val h = DeskewGeometry.roundHalfUp(box.orientedHeight).coerceAtLeast(1)
         return decoded.mapIndexed { i, d ->
             val uLo = (bound[i] - 0.5f) * box.orientedWidth
-            val uHi = (bound[i + 1] - 0.5f) * box.orientedWidth
+            val uHi = (end[i] - 0.5f) * box.orientedWidth
             val uc = (uLo + uHi) / 2f
             val bx = DeskewGeometry.rotateX(cx + uc, cy, cx, cy, frame.cosT, frame.sinT)
             val by = DeskewGeometry.rotateY(cx + uc, cy, cx, cy, frame.cosT, frame.sinT)
@@ -64,7 +74,7 @@ internal fun synthesizeCharBoxes(
     val origin = if (stripVertical) bounds.top else bounds.left
     return decoded.mapIndexed { i, d ->
         val lo = origin + (bound[i] * span).toInt()
-        val hi = origin + (bound[i + 1] * span).toInt()
+        val hi = origin + (end[i] * span).toInt()
         val rect = if (stripVertical) {
             Rect(bounds.left, lo, bounds.right, hi)
         } else {

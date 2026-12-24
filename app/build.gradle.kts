@@ -19,8 +19,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // Se incrementa en cada compilación entregada: Android rechaza actualizar a un número menor.
-        versionCode = 108
-        versionName = "0.4.5"
+        versionCode = 109
+        versionName = "0.4.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -72,7 +72,11 @@ android {
         buildConfig = true
     }
 
+    // OpenCV con solo lo que se usa, si se ha compilado con scripts/opencv/compilar.sh (la entrega siempre lo hace).
+    sourceSets["main"].jniLibs.srcDir("build/opencv")
+
     packaging {
+        jniLibs.pickFirsts += "**/libopencv_java4.so"
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/LICENSE.md"
@@ -86,7 +90,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.isReturnDefaultValues = true
-        unitTests.all { it.maxParallelForks = 3 }
+        unitTests.all {
+            it.maxParallelForks = 3
+            // Las pantallas simuladas ocupan memoria nativa que no se libera hasta cerrar el proceso.
+            it.setForkEvery(25)
+        }
     }
 }
 

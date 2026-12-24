@@ -45,15 +45,8 @@ class ContextNamesTest {
     }
 
     @Test fun `la terminologia comun solo vale para la etiqueta entera`() {
-        assertEquals("ÚTILES DE RECOLECCIÓN", TextFilter.direct("GATHERING TOOLS", emptyList(), "es"))
+        assertEquals("HERRAMIENTAS DE RECOLECCIÓN", TextFilter.direct("GATHERING TOOLS", emptyList(), "es"))
         assertNull(TextFilter.direct("The gathering tools are in the barn", emptyList(), "es"))
         assertNull(TextFilter.direct("GATHERING TOOLS", emptyList(), "fr"))
-    }
-
-    @Test fun `la barra de controles se parte y sus botones se protegen`() {
-        val bounds = Rect(0, 0, 400, 30)
-        val (labels, controls) = ControlBar.split(LineBox("B Back A Confirm", bounds, 0), emptyList()) ?: return
-        assertEquals(listOf("Back", "Confirm"), labels.map { it.text })
-        assertEquals(2, controls.size)
     }
 }

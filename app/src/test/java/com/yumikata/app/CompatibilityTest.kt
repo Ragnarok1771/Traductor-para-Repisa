@@ -186,7 +186,7 @@ class CompatibilityTest {
         }
         if (shake) return out
         save(out, game, view)
-        judge(out, truths, icons, zones, boxes.mapIndexed { i, b -> b to view.getChildAt(i) }.filter { it.second.visibility == android.view.View.VISIBLE }, game)
+        judge(out, truths, icons, zones, view.undrawn.map { it.sourceText to it.translatedText }, boxes.mapIndexed { i, b -> b to view.getChildAt(i) }.filter { it.second.visibility == android.view.View.VISIBLE }, game)
         return out
     }
 
@@ -220,7 +220,7 @@ class CompatibilityTest {
     }
 
     private fun judge(
-        out: Outcome, truths: List<Truth>, icons: List<Pair<String, Rect>>, zones: List<Rect>,
+        out: Outcome, truths: List<Truth>, icons: List<Pair<String, Rect>>, zones: List<Rect>, undrawn: List<Pair<String, String>>,
         drawn: List<Pair<com.yumikata.app.ui.TextBox, android.view.View>>, game: Bitmap,
     ) {
         fun frame(v: android.view.View) = Rect().also { r ->
@@ -249,6 +249,12 @@ class CompatibilityTest {
                         val lines = box.first.lineCount
                         out.sizes += ink.height() / (if (lines == 1) t.box.height().toFloat() else box.first.glyphHeight.toFloat())
                     }
+                }
+                // No cabe junto a su botón: el juego se queda como está y la traducción sale en la pantalla inferior.
+                "panel" -> {
+                    out.toKeep++
+                    if (over.isEmpty() && undrawn.any { plain(it.first) == plain(t.text) && plain(it.second) == plain(t.spanish) }) out.kept++
+                    else out.faults += "«${t.text}» debía ir al panel y sale «$text»"
                 }
                 else -> {
                     out.toKeep++

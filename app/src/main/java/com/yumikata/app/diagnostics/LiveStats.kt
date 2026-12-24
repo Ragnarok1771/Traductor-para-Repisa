@@ -10,6 +10,7 @@ object LiveStats {
         CHANGE_WAIT("Espera a que cambie la pantalla"),
         CAPTURE("Obtener la imagen"),
         CHANGES("Buscar cambios"),
+        SETTLE("Espera a que la pantalla se quede quieta"),
         READ("Lectura completa"),
         PREPARE("  Preparar la imagen y las regiones"),
         OCR("  Reconocer el texto (OCR)"),
@@ -21,9 +22,16 @@ object LiveStats {
         TRANSLATE("Traducción"),
         GLOSSARY("  Glosario y nombres"),
         LAYOUT("Posiciones y tamaños"),
+        VERIFY("Comprobar que el texto sigue ahí"),
         SHOW("Dibujo"),
-        FIRST("Total hasta el primer texto"),
-        TOTAL("Total hasta el último texto"),
+        INPUT_LOOK("Botón o toque → primera mirada"),
+        INPUT_READ("Botón o toque → imagen que se leyó"),
+        INPUT_FIRST("Botón o toque → primer texto a la vista"),
+        INPUT_TOTAL("Botón o toque → traducción completa"),
+        FIRST("Cambio detectado → primer texto a la vista"),
+        TOTAL("Cambio detectado → traducción completa"),
+        AUTO_FIRST("  Sin tocar nada: hasta el primer texto"),
+        AUTO_TOTAL("  Sin tocar nada: hasta la traducción completa"),
     }
 
     /** Qué hace el ciclo en este momento. */
@@ -38,6 +46,8 @@ object LiveStats {
     @Volatile var regionChanges = 0
 
     private const val KEEP = 100
+    /** Un cambio que llega después de esto ya no se le atribuye al botón. */
+    private const val INPUT_REACH_MS = 2_500L
     private val times = HashMap<Stage, ArrayDeque<Long>>()
     private val first = HashMap<Stage, Long>()
     private val recentErrors = ArrayDeque<Pair<Long, String>>()
@@ -47,6 +57,59 @@ object LiveStats {
     @Volatile var unchanged = 0
     @Volatile var reused = 0
     @Volatile var cancelled = 0
+
+    /** Traducciones quitadas porque el texto cambió, no enseñadas porque ya no estaba, y pantallas conocidas sin releer. */
+    @Volatile var lifted = 0
+    @Volatile var withheld = 0
+    @Volatile var reusedReads = 0
+    @Volatile var linesReused = 0
+    @Volatile var inputs = 0
+
+    // ── El cambio de pantalla en curso ───────────────────────────────────
+
+    private var inputAt = 0L
+    private var inputLooked = false
+    private var changeAt = 0L
+    private var byInput = false
+
+    /** Una ráfaga de botones cuenta desde el primero. */
+    fun input(now: Long) {
+        inputs++
+        if (inputAt == 0L || changeAt == 0L && now - inputAt > INPUT_REACH_MS) {
+            inputAt = now
+            inputLooked = false
+        }
+    }
+
+    fun looked(takenAt: Long, changed: Boolean) {
+        if (inputAt != 0L && !inputLooked && takenAt >= inputAt) {
+            inputLooked = true
+            add(Stage.INPUT_LOOK, takenAt - inputAt)
+        }
+        if (changed && changeAt == 0L) {
+            changeAt = takenAt
+            byInput = inputAt != 0L && takenAt - inputAt in 0..INPUT_REACH_MS
+        }
+    }
+
+    fun readFrom(takenAt: Long) {
+        if (changeAt != 0L && byInput) add(Stage.INPUT_READ, takenAt - inputAt)
+    }
+
+    fun shown(now: Long, complete: Boolean) {
+        if (changeAt == 0L) return
+        add(if (complete) Stage.TOTAL else Stage.FIRST, now - changeAt)
+        if (byInput) add(if (complete) Stage.INPUT_TOTAL else Stage.INPUT_FIRST, now - inputAt)
+        else add(if (complete) Stage.AUTO_TOTAL else Stage.AUTO_FIRST, now - changeAt)
+        if (complete) changeOver()
+    }
+
+    /** El cambio se leyó entero, trajera texto nuevo o no. */
+    fun changeOver() {
+        changeAt = 0
+        inputAt = 0
+        byInput = false
+    }
 
     val errors: List<Pair<Long, String>> @Synchronized get() = recentErrors.toList()
 
@@ -77,6 +140,12 @@ object LiveStats {
         first.clear()
         recentErrors.clear()
         waitingSince = 0
+        changeOver()
+        lifted = 0
+        withheld = 0
+        reusedReads = 0
+        linesReused = 0
+        inputs = 0
         captures = 0
         unchanged = 0
         reused = 0

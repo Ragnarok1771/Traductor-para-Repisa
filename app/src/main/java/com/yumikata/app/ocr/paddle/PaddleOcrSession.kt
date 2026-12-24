@@ -1,6 +1,8 @@
 package com.yumikata.app.ocr.paddle
 
 import android.graphics.Bitmap
+import android.util.LruCache
+import com.yumikata.app.diagnostics.LiveStats
 import androidx.core.graphics.scale
 import android.graphics.Rect
 import android.util.Log
@@ -135,7 +137,16 @@ class PaddleOcrSession private constructor(
         }
     }
 
+    /** Renglones ya leídos, por sus píxeles exactos: el mismo recorte da siempre el mismo texto. */
+    private val known = LruCache<Long, CropResult>(128)
+
     private fun recognizeMat(crop: Mat): CropResult {
+        val key = fingerprint(ByteArray(crop.cols() * crop.rows() * crop.channels()).also { crop.get(0, 0, it) }, crop.cols())
+        known.get(key)?.let { LiveStats.linesReused++; return it }
+        return readMat(crop).also { known.put(key, it) }
+    }
+
+    private fun readMat(crop: Mat): CropResult {
         // Sharpen in place (in-channel) before normalization to preserve fine
         // diacritic detail through the height-48 resample.
         Imgproc.filter2D(crop, crop, -1, sharpenKernel)
@@ -273,6 +284,10 @@ class PaddleOcrSession private constructor(
     }
 
     companion object {
+        /** FNV-1a de 64 bits: entre los 128 renglones que se guardan, dos distintos no coinciden en la práctica. */
+        internal fun fingerprint(pixels: ByteArray, width: Int): Long =
+            pixels.fold(-0x340d631b7bdddcdbL xor width.toLong()) { h, b -> (h xor (b.toLong() and 0xff)) * 0x100000001b3L }
+
         private const val TAG = "PaddleOcrSession"
 
         /** Pure CTC greedy decode (no session state; [labels] is the resolved table,

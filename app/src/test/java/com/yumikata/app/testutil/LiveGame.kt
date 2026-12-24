@@ -58,6 +58,15 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
 
     class Word(val text: String, var at: Rect, val color: Int)
 
+    /** Una captura con mínimo entre imágenes, como la de accesibilidad; la de proyección casi no lo tiene. */
+    var floorMs = 250L
+
+    /** Lo que se dibuja en cada imagen además de las palabras: un fondo animado. */
+    var scenery: (Canvas) -> Unit = {}
+
+    private var input: () -> Unit = {}
+    fun press() = input()
+
     val prefs = Prefs(ctx)
     val choices = Choices(ctx)
     val words = ArrayList<Word>()
@@ -65,6 +74,9 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     /** Lo que tarda cada lectura y cada traducción, en el reloj simulado. */
     var ocrMs = 0L
     var translateMs = 0L
+
+    /** El sistema deja de entregar imágenes. */
+    var captureLost = false
 
     /** Fallos por venir, uno por llamada, y lecturas que se quedan colgadas aunque se cancelen. */
     var failReads = emptyList<Throwable>()
@@ -89,11 +101,29 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
 
     // ── Pantalla ─────────────────────────────────────────────────────────
 
+    /** Un bloque de su color con huecos propios de cada texto, como los trazos de las letras. */
+    private fun draw(canvas: Canvas, w: Word) {
+        val ink = Paint().apply { color = w.color }
+        val gap = Paint().apply { color = Color.BLACK }
+        canvas.drawRect(w.at, ink)
+        val strokes = java.util.Random(w.text.hashCode().toLong())
+        var x = w.at.left + 4
+        while (x < w.at.right - 8) {
+            if (strokes.nextBoolean()) canvas.drawRect(Rect(x, w.at.top + 2, x + 3, w.at.bottom - 2), gap)
+            x += 5
+        }
+    }
+
+    private var composed = 0
+
     private fun compose(withOverlays: Boolean): Bitmap {
+        // Cada pantalla son 8 MB que la máquina virtual no ve: sin esto no los suelta a tiempo.
+        if (++composed % 60 == 0) System.gc()
         val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawColor(background)
-        for (w in words) canvas.drawRect(w.at, Paint().apply { color = w.color })
+        scenery(canvas)
+        for (w in words) draw(canvas, w)
         if (withOverlays) ui.translationOverlayForDisplay(0)?.let { if (it.width > 0) it.draw(canvas) }
         return out
     }
@@ -115,14 +145,14 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
 
     val source = object : LiveCaptureSource {
         override val framesIncludeSystemUi get() = !clean
-        override val minCaptureIntervalMs = 500L
+        override val minCaptureIntervalMs get() = floorMs
         override val deliverySignal = object : DeliverySignal {
             override fun seqNow() = seq.value
             override var lastServedSeq = 0L
             override suspend fun awaitSeqAfter(seq: Long) { this@LiveGame.seq.first { it > seq } }
         }
         override suspend fun requestRaw(displayId: Int, onCaptured: (() -> Unit)?, maskOwnWindows: Boolean): CapturedFrame? {
-            val frame = latched ?: return null
+            val frame = latched?.takeUnless { captureLost } ?: return null
             deliverySignal.lastServedSeq = seq.value
             onCaptured?.invoke()
             return CapturedFrame(frame.copy(Bitmap.Config.ARGB_8888, true), !clean, !clean)
@@ -149,7 +179,7 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
         override val requiresAccessibilityService = false
         override fun canCapture(context: Context, displayId: Int) = displayId == Display.DEFAULT_DISPLAY
         override val fallbackDisplay = Display.DEFAULT_DISPLAY
-        override fun startInputMonitoring(displayId: Int, onGameInput: () -> Unit) = Unit
+        override fun startInputMonitoring(displayId: Int, onGameInput: () -> Unit) { input = onGameInput }
         override fun stopInputMonitoring(displayId: Int) = Unit
     }
 

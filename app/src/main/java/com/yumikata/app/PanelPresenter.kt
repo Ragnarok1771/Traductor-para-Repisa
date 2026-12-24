@@ -34,7 +34,7 @@ class PanelPresenter(
         cropLeft: Int,
         cropTop: Int,
         everyMs: Long,
-        gone: suspend (pending: List<TextBox>) -> Boolean,
+        moved: suspend (pending: List<TextBox>) -> List<Boolean>,
         onReady: suspend (List<TextBox>) -> Unit,
     ): List<TextBox>? {
         // No color sampling, no skeleton pass — nothing renders on screen.
@@ -53,7 +53,7 @@ class PanelPresenter(
                 sourceConfMean = cMean,
             )
         }
-        return OverlayToolkit.translatePlaceholders(service, placeholders, everyMs, gone) {}
+        return OverlayToolkit.translatePlaceholders(service, placeholders, everyMs, moved) {}
     }
 
     override suspend fun emitApplied(

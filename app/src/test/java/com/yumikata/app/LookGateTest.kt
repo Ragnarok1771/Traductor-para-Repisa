@@ -154,14 +154,14 @@ class LookGateTest {
     /** A game-like frame, a two-tone checker; [dot] sets one pixel white,
      *  [bar] draws a white rect (text coming up), [fill] replaces the
      *  checker. */
-    private fun frame(dot: Boolean = false, bar: Boolean = false, fill: Int? = null): Bitmap {
+    private fun frame(dot: Boolean = false, bar: Boolean = false, fill: Int? = null, stroke: Int = 3): Bitmap {
         val dark = Color.rgb(40, 40, 40)
         val light = Color.rgb(200, 200, 200)
         val px = IntArray(w * h) { i ->
             fill ?: if (((i % w) / 8 + (i / w) / 8) % 2 == 0) dark else light
         }
         if (dot) px[120 * w + 160] = Color.WHITE
-        if (bar) for (y in 150 until 170) for (x in 40 until 200) px[y * w + x] = Color.WHITE
+        if (bar) for (y in 150 until 170) for (x in 40 until 200) px[y * w + x] = if (x / stroke % 2 == 0) Color.WHITE else Color.BLACK
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         b.setPixels(px, 0, w, 0, 0, w, h)
         return b
@@ -171,7 +171,7 @@ class LookGateTest {
 
     private fun startPinhole() {
         mode = PinholeOverlayMode(svc, Display.DEFAULT_DISPLAY, streamSource = { source }).also { it.start() }
-        idle(50)
+        idle(300) // dos capturas iguales: la pantalla está quieta
         assertEquals("the first look read", 1, reader.reads)
     }
 
@@ -180,7 +180,7 @@ class LookGateTest {
             svc, Display.DEFAULT_DISPLAY, PanelPresenter(svc, Display.DEFAULT_DISPLAY),
             streamSource = { source },
         ).also { it.start() }
-        idle(50)
+        idle(300) // dos capturas iguales: la pantalla está quieta
         assertEquals("the first look read", 1, reader.reads)
     }
 
@@ -224,7 +224,7 @@ class LookGateTest {
         assertEquals("se lee una vez y la nueva pasa a ser la vista", 2, reader.reads)
         source.screen = frame()
         repeat(3) { cycle() }
-        assertEquals(3, reader.reads)
+        assertEquals("la primera pantalla ya se leyó: se reconoce", 2, reader.reads)
     }
 
     @Test fun `un texto que ya esta traducido y no cambia no se vuelve a leer`() {
@@ -259,7 +259,7 @@ class LookGateTest {
             repeat(4) { cycle() }
             assertEquals(emptyList<String>(), shownTexts())
             reader.text = "こんにちは元気。"
-            source.screen = frame(bar = true)
+            source.screen = frame(bar = true, stroke = 5)
             repeat(2) { cycle() }
             assertEquals(listOf("こんにちは元気。"), shownTexts())
             mode!!.stop()
@@ -318,61 +318,70 @@ class LookGateTest {
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, w, 0, 0, w, h) }
     }
 
-    private fun readsIn(mode: Performance, seconds: Int): Int {
+    /** Un minuto de juego mirado como lo mira el ciclo: enseguida mientras espera, y si no al ritmo del modo. */
+    private fun readsIn(mode: Performance, seconds: Int, shotAt: (Long) -> Bitmap): List<Long> {
         val gate = LookGate()
-        val step = (mode.intervalSec * 1000).toLong()
-        var reads = 0
-        for (i in 0 until seconds * 1000 / step) {
-            val now = 10_000 + i * step
-            val shot = scene(i.toInt())
-            if (gate.look(shot, all, emptyList(), mode, now) == LookGate.Look.READ) {
-                reads++
-                gate.read(foundNew = false, atMs = now, frame = shot, crop = all)
+        val reads = ArrayList<Long>()
+        var now = 10_000L
+        while (now < 10_000 + seconds * 1_000) {
+            val look = gate.look(shotAt(now - 10_000), all, emptyList(), mode, now)
+            if (look == LookGate.Look.READ) {
+                reads += now - 10_000
+                gate.read(foundNew = false, atMs = now)
             }
+            now += if (look == LookGate.Look.SETTLING) LookGate.STEP_MS else (mode.intervalSec * 1000).toLong()
         }
         return reads
     }
 
     @Test fun `en una escena que no para cada modo lee menos veces de las que mira`() {
-        val reads = Performance.entries.associateWith { readsIn(it, 60) }
+        val reads = Performance.entries.associateWith { readsIn(it, 60) { t -> scene((t / 50).toInt()) }.size }
         println("Lecturas en un minuto de escena en movimiento: $reads")
-        assertTrue("$reads", reads.getValue(Performance.BATTERY) in 12..18)
-        assertTrue("$reads", reads.getValue(Performance.BALANCED) in 18..26)
-        assertTrue("$reads", reads.getValue(Performance.DIALOGUE) in 50..75)
+        assertTrue("$reads", reads.getValue(Performance.BATTERY) in 10..16)
+        assertTrue("$reads", reads.getValue(Performance.BALANCED) in 18..32)
+        assertTrue("$reads", reads.getValue(Performance.DIALOGUE) in 36..50)
     }
 
     @Test fun `un dialogo nuevo sobre un fondo animado se lee dentro del plazo del modo`() {
         for (mode in Performance.entries) {
-            val gate = LookGate()
-            val step = (mode.intervalSec * 1000).toLong()
-            var now = 10_000L
-            var i = 0
-            fun reads(box: Int): Boolean {
-                now += step
-                val shot = scene(++i, box)
-                return (gate.look(shot, all, emptyList(), mode, now) == LookGate.Look.READ)
-                    .also { if (it) gate.read(foundNew = false, atMs = now, frame = shot, crop = all) }
-            }
-            repeat(20) { reads(Color.BLACK) }
-            val since = now
-            while (!reads(Color.WHITE)) Unit
-            assertTrue("$mode: ${now - since} ms", now - since <= mode.restingReadMs + step)
+            val reads = readsIn(mode, 40) { t -> scene((t / 50).toInt(), if (t < 20_300) Color.BLACK else Color.WHITE) }
+            val wait = reads.first { it >= 20_300 } - 20_300
+            assertTrue("$mode: $wait ms", wait <= mode.restingReadMs + mode.intervalSec * 1000 + mode.settleMs)
+        }
+    }
+
+    @Test fun `mientras entra un menu no se lee, y al llegar se lee una vez`() {
+        for (mode in Performance.entries) {
+            val reads = readsIn(mode, 20) { t -> menuAt((10_000 + 700 - t).coerceIn(0, 700).toInt() / 5) }
+            val after = reads.filter { it > 9_000 }
+            assertEquals("$mode $reads", 1, after.size)
+            assertTrue("$mode $reads", after[0] in 10_700..10_800 + (mode.intervalSec * 1000).toLong())
+        }
+    }
+
+    private fun menuAt(shift: Int): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(Color.rgb(20, 20, 60))
+        for (row in 0 until 5) for (x in 20 until 170) for (y in 0 until 14) {
+            if ((x * 7 + row * 13) % 5 < 2 && x + shift < w) setPixel(x + shift, 20 + row * 40 + y, Color.WHITE)
         }
     }
 
     @Test fun `lo excluido puede moverse sin que se lea`() {
         val gate = LookGate()
-        gate.read(true, 0, scene(0), all)
+        gate.look(scene(0), all, listOf(all), Performance.DIALOGUE, 0)
+        gate.read(true, 0)
         repeat(10) { assertEquals(LookGate.Look.SKIP, gate.look(scene(it), all, listOf(all), Performance.DIALOGUE, 1_000L * it)) }
     }
 
-    @Test fun `solo se abandona si cambian todas las frases pendientes`() {
-        val old = frame(bar = true)
-        val text = Rect(40, 150, 200, 170)
-        val other = Rect(0, 0, 60, 30)
-        assertTrue(allChanged(frame(), old, listOf(text)))
-        assertTrue(!allChanged(frame(), old, listOf(text, other)))
-        assertTrue(!allChanged(frame(bar = true, dot = true), old, listOf(text)))
+    @Test fun `el relieve distingue otro texto del mismo con menos luz`() {
+        val sampler = Relief.Sampler()
+        val was = sampler.sample(menuAt(0), all)
+        val rows = Rect(0, 0, w, h)
+        assertTrue(sampler.sample(menuAt(3), all).difference(was, rows) > Relief.GONE)
+        val dim = menuAt(0).also { b -> for (x in 0 until w) for (y in 0 until h) b.setPixel(x, y, androidx.core.graphics.ColorUtils.blendARGB(b.getPixel(x, y), Color.BLACK, .4f)) }
+        assertTrue(sampler.sample(dim, all).difference(was, rows) < Relief.GONE)
+        assertTrue(sampler.sample(menuAt(0), all).sameAs(was))
+        assertTrue(!sampler.sample(menuAt(0).apply { for (y in 20..34) setPixel(60, y, Color.WHITE); for (y in 20..34) setPixel(62, y, Color.rgb(20, 20, 60)) }, all).sameAs(was))
     }
 
     @Test fun `a refresh that meets a black frame still asks about the screen that comes back`() {

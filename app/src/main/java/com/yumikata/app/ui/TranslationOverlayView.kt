@@ -31,6 +31,7 @@ import com.yumikata.app.OcrManager
 import com.yumikata.app.PinholeCalibration
 import com.yumikata.app.Prefs
 import com.yumikata.app.R
+import com.yumikata.app.filter.GameTerms
 import com.yumikata.app.language.TextAlignment
 import com.yumikata.app.language.TextOrientation
 import androidx.core.graphics.createBitmap
@@ -439,6 +440,9 @@ class TranslationOverlayView(
     /** Dónde quedó cada caja la última vez: lo que ya se ve no se mueve ni cambia de letra porque llegue otra. */
     private var drawn: Map<Any, ResolvedBox> = emptyMap()
 
+    /** Botones en los que solo cabe la forma breve de su etiqueta ([GameTerms.short]). */
+    private val shortened = HashSet<Any>()
+
     private fun placeKey(box: TextBox): Any =
         listOf(box.sourceText, box.translatedText, box.bounds, box.drawBounds, box.angleDeg, box.lineCount)
 
@@ -482,16 +486,24 @@ class TranslationOverlayView(
         undrawn = emptyList()
         if (boxes.isEmpty()) return
 
+        shortened.retainAll(boxes.mapTo(HashSet(), ::placeKey))
         // Measure each vertical box's min legible horizontal width at the display density.
         // Gated by rebuildChildren's content/size-change cadence (never per-frame) and cheaper
         // than the autosize pass each child already runs; horizontal boxes skip it.
         val measured = boxes.map { box ->
             if (box.orientation == TextOrientation.VERTICAL && box.translatedText.isNotEmpty())
                 box.copy(minWidthPx = computeMinWidthPx(box.translatedText))
-            else box
+            else GameTerms.short(box.sourceText, box.translatedText)?.takeIf { placeKey(box) in shortened }?.let { box.copy(translatedText = it) } ?: box
         }
 
         val resolved = LiveStats.timed(LiveStats.Stage.LAYOUT) { resolve(measured) }
+        val tight = boxes.indices.filter {
+            isUndrawn(measured[it], resolved[it]) && GameTerms.short(measured[it].sourceText, measured[it].translatedText) != null
+        }
+        if (tight.isNotEmpty()) {
+            tight.mapTo(shortened) { placeKey(boxes[it]) }
+            return rebuildChildren()
+        }
         drawn = measured.indices.associate { placeKey(measured[it]) to resolved[it] }
 
         val hasPlaceholders = boxes.any { it.translatedText.isEmpty() }
@@ -510,12 +522,12 @@ class TranslationOverlayView(
         val scaleY = height.toFloat() / screenshotH
 
         val hidden = ArrayList<TextBox>()
-        measured.zip(resolved).forEach { (box, resolvedBox) ->
+        measured.zip(resolved).forEachIndexed { i, (box, resolvedBox) ->
             if (isUndrawn(box, resolvedBox)) {
-                hidden += box
+                hidden += boxes[i]
                 // El hueco conserva la correspondencia entre hijos y cajas.
                 addView(View(context).apply { visibility = GONE })
-                return@forEach
+                return@forEachIndexed
             }
             val mode = resolvedBox.mode
             // Desplazar solo mueve el texto: la caja crece y sigue tapando el original.

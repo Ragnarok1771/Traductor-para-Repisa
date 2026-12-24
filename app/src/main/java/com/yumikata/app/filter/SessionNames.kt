@@ -50,7 +50,7 @@ object SessionNames {
     @Synchronized fun reset() { session = "" }
 
     /** Una palabra con pinta de nombre; el nivel pegado («SPARKY L5») no cuenta. */
-    private fun name(text: String): String? = LEVEL.replace(text.trim(), "").takeIf { NAME.matches(it) && GameTerms.find(it) == null }
+    private fun name(text: String): String? = LEVEL.replace(text.trim(), "").takeIf { NAME.matches(it) && !GameTerms.isKnown(it) }
 
     /** [label] está justo encima del párrafo y arranca cerca de donde arranca él. */
     private fun heads(label: Rect, p: OcrGroup): Boolean {

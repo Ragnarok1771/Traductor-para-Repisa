@@ -914,7 +914,7 @@ class FlowGraphStrategy(
         return seg.zipWithNext().all { (a, b) ->
             // Con el mismo ancho, centrado e izquierda no se distinguen: solo vale si juntos son un término conocido.
             val centred = kotlin.math.abs(a.extent - b.extent) >= 0.25 * em ||
-                com.yumikata.app.filter.GameTerms.find(seg.joinToString(" ") { it.text }) != null
+                com.yumikata.app.filter.GameTerms.isFixed(seg.joinToString(" ") { it.text })
             centred && b.center - a.center <= 1.45 * em && ratio(a.em, b.em) <= linkScaleCap &&
                 kotlin.math.abs(a.inCenter - b.inCenter) <= 0.35 * em
         }

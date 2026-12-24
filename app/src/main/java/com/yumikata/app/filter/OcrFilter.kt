@@ -15,6 +15,8 @@ import kotlin.math.abs
  *  dibuje: lo que se conserva no genera caja ni queda tapado por otra. */
 object OcrFilter {
 
+    private const val MAX_BAR_TILT = 6f
+
     /** El motivo por el que [text] no se tradujo, para la captura comparativa. */
     fun why(text: String, prefs: Prefs): String {
         val own = TextFilter.parseGlossary(prefs.activeGlossary)
@@ -40,6 +42,7 @@ object OcrFilter {
             prefs.filterNumbers, prefs.filterTimes, prefs.filterSpanish, english = prefs.sourceLangId == SourceLangId.EN,
         )
         val target = prefs.targetLang
+        GameTerms.look("${prefs.gameProfile}/${prefs.sourceLangId}", result.groups.flatMap { g -> g.lines.map { it.text } + g.text }.distinct())
         return apply(result, { text -> glossary.any { it.isName && it.source.equals(text.trim(), ignoreCase = true) } }) {
             val action = TextFilter.decide(it, glossary, rules, target).action
             if (action == Action.TRANSLATE && TextFilter.direct(it, glossary, target) != null) Action.REPLACE else action
@@ -63,18 +66,26 @@ object OcrFilter {
     private fun split(
         group: OcrGroup, kept: MutableList<Rect>, isName: (String) -> Boolean, decide: (String) -> Action,
     ): List<OcrGroup> {
-        if (group.lines.isEmpty() || group.angleDeg != 0f) {
-            if (decide(group.text) != Action.KEEP) return listOf(group)
-            kept += group.bounds
-            return emptyList()
+        if (group.lines.isEmpty()) return if (keep(group, kept, decide)) emptyList() else listOf(group)
+        // Una barra puede verse un poco inclinada; un rótulo inclinado de verdad no se parte.
+        val bars = if (abs(group.angleDeg) > MAX_BAR_TILT) emptyList() else group.lines.map { ControlBar.split(it, partsOf(it)) }
+        if (bars.any { it != null } && bars.count { it != null } * 2 >= bars.size) {
+            return group.lines.flatMapIndexed { i, line ->
+                val (labels, controls) = bars[i] ?: (listOf(line) to emptyList())
+                kept += controls
+                labels.flatMap { label ->
+                    val one = rebuild(group, listOf(label)).copy(angleDeg = 0f, orientedWidth = 0f, orientedHeight = 0f)
+                    // Ya es una sola acción: partirla otra vez no lleva a nada.
+                    if (keep(one, kept, decide)) emptyList() else listOf(one)
+                }
+            }
         }
+        if (group.angleDeg != 0f) return if (keep(group, kept, decide)) emptyList() else listOf(group)
         val whole = group.lines.size > 1 && isLabel(group.lines) && group.lines.any { decide(it.text) == Action.TRANSLATE }
-        if (whole || group.lines.size > 1 && decide(group.text) == Action.REPLACE && isLabel(group.lines)) return listOf(group)
-        val single = group.lines.singleOrNull()
-        ControlBar.split(single ?: group.lines[0], single?.let(::partsOf).orEmpty())?.let { (labels, controls) ->
-            kept += controls
-            return labels.flatMap { split(rebuild(group, listOf(it)), kept, isName, decide) }
-        }
+        if (whole || group.lines.size > 1 && isLabel(group.lines) && decide(group.text) == Action.REPLACE &&
+            // «Sword / Shield» son dos opciones aunque juntas parezcan un nombre; «Gathering / Tools», no.
+            (GameTerms.isFixed(group.text) || group.lines.any { decide(it.text) != Action.REPLACE })
+        ) return listOf(group)
         val lines = group.lines.map { trimIcons(it, isName, decide) }
         // Tampoco el icono que se ha quitado del renglón puede acabar bajo una caja.
         lines.zip(group.lines) { now, was ->
@@ -102,6 +113,10 @@ object OcrFilter {
         flush()
         return out
     }
+
+    /** Si [group] se queda como está en el juego. */
+    private fun keep(group: OcrGroup, kept: MutableList<Rect>, decide: (String) -> Action): Boolean =
+        (decide(group.text) == Action.KEEP).also { if (it) kept += group.bounds }
 
     /** Dos o tres renglones cortos, juntos y centrados entre sí: una sola etiqueta que no cabía a lo ancho. */
     private fun isLabel(lines: List<LineBox>): Boolean {

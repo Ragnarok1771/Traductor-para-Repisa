@@ -313,7 +313,6 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
             // and-recaptures. Gamepad input is unaffected — it routes through
             // fireOnGameInput (not ForDisplay), not this sentinel.
             if (Prefs(this).touchesRefreshTranslation) {
-                LiveStats.hidden("un toque en el juego")
                 fireOnGameInputForDisplay(displayId)
             }
         }

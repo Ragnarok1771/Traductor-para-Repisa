@@ -249,6 +249,9 @@ class CaptureService : Service() {
     /** Cuándo leer de nuevo aunque nada cambie, para confirmar el idioma detectado. */
     internal val languageCheckAtMs: Long? get() = autoLanguage.confirmAtMs
 
+    /** Si ya toca confirmarlo: hay que leer de verdad. */
+    internal fun languageCheckDue() = languageCheckAtMs?.let { it <= android.os.SystemClock.uptimeMillis() } == true
+
     internal fun emitError(message: String) {
         LiveStats.error(message)
         _panelState.value = PanelState.Error(message)
@@ -301,6 +304,7 @@ class CaptureService : Service() {
         Log.i(TAG, "onCreate")
         instance = this
         createNotificationChannel()
+        Heat.watch(this)
         ContextCompat.registerReceiver(
             this, sessionReceiver,
             IntentFilter().apply {
@@ -341,6 +345,7 @@ class CaptureService : Service() {
         Log.i(TAG, "onDestroy")
         stopCaptureSession("service_destroyed")
         runCatching { unregisterReceiver(sessionReceiver) }
+        Heat.unwatch(this)
         if (mediaProjectionOverlayUiLazy.isInitialized()) mediaProjectionOverlayUi.destroy()
         if (mediaProjectionCaptureSourceLazy.isInitialized()) mediaProjectionCaptureSource.destroy()
         mediaProjectionControllerIfInitialized?.destroy()

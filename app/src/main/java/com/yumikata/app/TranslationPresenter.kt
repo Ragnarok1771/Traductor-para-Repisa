@@ -25,7 +25,7 @@ class TranslationPresenter(
         cropLeft: Int,
         cropTop: Int,
         everyMs: Long,
-        gone: suspend (pending: List<TextBox>) -> Boolean,
+        moved: suspend (pending: List<TextBox>) -> List<Boolean>,
         onReady: suspend (List<TextBox>) -> Unit,
     ): List<TextBox>? {
         val texts = work.map { it.text }
@@ -40,7 +40,7 @@ class TranslationPresenter(
             work.map { Triple(it.angleDeg, it.orientedWidth, it.orientedHeight) },
             drawBounds = work.map { it.group?.drawBounds ?: it.bounds },
         )
-        return OverlayToolkit.translatePlaceholders(service, placeholders, everyMs, gone, onReady)
+        return OverlayToolkit.translatePlaceholders(service, placeholders, everyMs, moved, onReady)
     }
 
     /** Full displayed state to the in-app panel — same shape as the pinhole

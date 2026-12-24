@@ -129,7 +129,11 @@ class Prefs(context: Context) {
     var captureIntervalSec: Float
         get() = captureIntervalStored
         set(v) { captureIntervalStored = v }
-    val captureIntervalMs: Long get() = (captureIntervalSec * 1000).toLong()
+    val captureIntervalMs: Long
+        get() = (maxOf(captureIntervalSec, if (Heat.slowsDown) Performance.BATTERY.intervalSec else 0f) * 1000).toLong()
+
+    /** El modo con el que se trabaja ahora: el elegido, salvo que el aparato esté frenando por calor ([Heat]). */
+    val pace: Performance get() = if (Heat.slowsDown) Performance.BATTERY else performance
 
     /** Elegir un modo fija también la pausa, que se puede afinar después en Captura. */
     var performance: Performance

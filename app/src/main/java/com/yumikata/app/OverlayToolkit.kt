@@ -572,11 +572,11 @@ object OverlayToolkit {
     /** [placeholders] ya traducidas; ver [translateAsReady]. Solo lo que no está en la caché llega al motor. */
     internal suspend fun translatePlaceholders(
         service: CaptureService, placeholders: List<TextBox>,
-        everyMs: Long, gone: suspend (List<TextBox>) -> Boolean, show: suspend (List<TextBox>) -> Unit,
+        everyMs: Long, moved: suspend (List<TextBox>) -> List<Boolean>, show: suspend (List<TextBox>) -> Unit,
     ): List<TextBox>? = translateAsReady(
         placeholders, service.cachedTranslations(placeholders.map { it.sourceText }),
         translate = { service.translator.translateGroupsSeparately(listOf(it)).single() },
-        everyMs, gone, show,
+        everyMs, moved, show,
     )
 
     // ── Factory ───────────────────────────────────────────────────────────

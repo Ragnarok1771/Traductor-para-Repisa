@@ -35,7 +35,7 @@ class TranslateAsReadyTest {
     /** [ms] que tarda cada texto; negativo, falla. */
     private fun run(
         boxes: List<TextBox>, ms: Map<String, Long>, known: Map<String, String> = emptyMap(),
-        everyMs: Long = Long.MAX_VALUE, gone: (List<TextBox>) -> Boolean = { false },
+        everyMs: Long = Long.MAX_VALUE, moved: (List<TextBox>) -> List<Boolean> = { it.map { false } },
     ): List<String>? {
         val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Main.immediate)
         val work = scope.async {
@@ -48,7 +48,7 @@ class TranslateAsReadyTest {
                         if (wait < 0) throw if (text == "a1") CancellationException("ajena") else IllegalStateException(text)
                         GroupTranslation("es:$text", null, "")
                     },
-                    everyMs, { gone(it) },
+                    everyMs, { moved(it) },
                 ) { ready -> shows += ready.map { it.translatedText } }
             }
         }
@@ -68,7 +68,7 @@ class TranslateAsReadyTest {
     }
 
     @Test fun `un grupo lento se enseña por partes, sin repetir ninguna`() {
-        run(menu, mapOf("a1" to 1000, "a2" to 3000, "b1" to 5000, "b2" to 7000))
+        run(menu, mapOf("a1" to 1000, "a2" to 4000, "b1" to 7000, "b2" to 10000))
         assertEquals(listOf(1, 2, 3, 4), shows.map { it.size })
     }
 
@@ -77,14 +77,24 @@ class TranslateAsReadyTest {
         assertThrows(IllegalStateException::class.java) { run(menu.drop(1), mapOf("a2" to -1, "b1" to -1, "b2" to -1)) }
     }
 
-    @Test fun `si lo que falta ya no esta en pantalla se abandona, y solo se pregunta por eso`() {
+    @Test fun `lo que ya no esta en pantalla no se enseña, y su grupo tampoco`() {
+        // Un texto del menú se movió: el menú entero espera a la lectura siguiente y el diálogo sale.
+        val ms = mapOf("a1" to 1L, "a2" to 1L, "b1" to 1L, "b2" to 1L, "talk" to 1L)
+        assertEquals(listOf("es:talk"), run(menu + talk, ms, moved = { p -> p.map { it.sourceText == "b1" } }))
+        assertEquals(listOf(listOf("es:talk")), shows)
+        shows.clear()
+        assertNull(run(menu, ms, moved = { p -> p.map { true } }))
+        assertTrue(shows.isEmpty())
+    }
+
+    @Test fun `una traduccion lenta se abandona en cuanto su texto se va`() {
         val asked = ArrayList<List<String>>()
         val out = run(
             menu + talk, mapOf("a1" to 1, "a2" to 1, "b1" to 1, "b2" to 1, "talk" to 9000), everyMs = 500,
-            gone = { pending -> asked += pending.map { it.sourceText }; asked.size == 3 },
+            moved = { pending -> asked += pending.map { it.sourceText }; pending.map { asked.size == 4 } },
         )
-        assertNull(out)
-        assertEquals(List(3) { listOf("talk") }, asked)
+        assertEquals("el menú ya enseñado se queda", listOf("es:a1", "es:a2", "es:b1", "es:b2"), out)
+        assertEquals(List(3) { listOf("talk") }, asked.drop(1))
         assertEquals(1, shows.size)
     }
 }

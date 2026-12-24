@@ -226,4 +226,12 @@ def m38():
     for i,(k,t,s,v,vs) in enumerate((('espadas','Auto attack','Ataque automático','Enabled','Activado'),('escudo','Guard timing','Momento de defensa','Easy','Fácil'),('bota','Dash type','Tipo de carrera','Hold','Mantener'),('circulo','Lock target','Fijar objetivo','Nearest','Más cercano'))):
         y=230+i*170; e.p((260,y-60,1660,y+60),(244,236,214) if i!=2 else (255,206,96),16,(110,80,40),4); C=dict(c=(56,42,32),w=700); e.ico((290,y-36,362,y+36),k,(150,84,40),None); e.t(t,390,y,42,s,a='lm',**C); e.ico((980,y-26,1032,y+26),'circulo',(150,84,40),None); e.t(v,1620,y,42,vs,a='rm',**C)
     e.t('A',1240,980,34,rol='control',borde=2); e.t('Accept',1290,980,34,'Aceptar',borde=2); e.t('B',1460,980,34,rol='control',borde=2); e.t('Cancel',1510,980,34,'Cancelar',borde=2); return e
-for k in [int(a) for a in sys.argv[2:]] or range(1,39): (globals().get(f'm{k}') or globals().get(f's{k}') or globals()[f'r{k}'])().fin()
+def barra(n,titulo,px,gap,ic,L,arriba,font=SANS,lang='en',bajo=False):
+    e=E(n,titulo,lang=lang); e.fondo('paisaje'); x=1900
+    for t,es,k in reversed(L):
+        b=e.t(t,x,1044,px,es.strip('*'),font=font,rol='panel' if '*' in es else 'traducir',a='rm',borde=2,w=600); x=b[0]-gap; e.ico((x-ic,1044-ic//2,x,1044+ic//2),k,(30,30,36),(236,236,240)); x-=ic+gap
+    e.t(arriba[0],60,60,40,arriba[1],font=font,borde=2); return e
+def m39(): return barra(39,'Barra de botones apretada',26,6,34,(('Menu','Menú','circulo'),('Memo','Nota','escudo'),('Photo Mode','Modo foto','circulo'),('Run On','Correr','bota'),('Gathering Tools','Herramientas de recolección','espadas'),('Event Log','Registro de eventos','escudo')),('Ember Island','Isla de las Brasas'))
+def m40(): return barra(40,'Barra de botones en japonés',28,8,34,(('メニュー','Menú','circulo'),('写真モード','Modo foto','escudo'),('採集道具','Herramientas de recolección*','espadas'),('記録','Registro*','bota'),('戻る','Volver*','circulo')),('港の市場','Puerto'),JP,'ja')
+def m41(): return barra(41,'Barra de botones en minúsculas y muy apretada',22,3,26,(('map','Mapa*','circulo'),('change weapon set','Cambiar de armas','espadas'),('sort items','Ordenar objetos','escudo'),('close','Cerrar*','circulo')),('Harbor Storage','Almacén del puerto'))
+for k in [int(a) for a in sys.argv[2:]] or range(1,42): (globals().get(f'm{k}') or globals().get(f's{k}') or globals()[f'r{k}'])().fin()

@@ -58,7 +58,6 @@ object MediaProjectionCaptureBackend : CaptureBackend {
             val refresh = CaptureService.instance
                 ?.let { Prefs(it).touchesRefreshTranslation } ?: true
             if (refresh) {
-                com.yumikata.app.diagnostics.LiveStats.hidden("un toque en el juego")
                 onGameInput()
             }
         }

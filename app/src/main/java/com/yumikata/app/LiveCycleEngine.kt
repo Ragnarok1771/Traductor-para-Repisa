@@ -99,10 +99,14 @@ internal class LiveCycleEngine(
     /** Timestamp until which cycles pace at the backend floor because game
      *  input predicted a change (audit A4). */
     private var inputBurstUntilMs = 0L
-    private var lastInputKickMs = 0L
+    private var closeWatchUntilMs = 0L
+
+    /** El ciclo está leyendo o traduciendo, no esperando. */
+    private var busy = false
+    private var kicked = false
 
     /** The one-time [firstCycleGate] COMPLETED. Cancellation must not set
-     *  it: [onGameInput] cancels the current job and relaunches, and a gate
+     *  it: [onGameInput] cancels a waiting job and relaunches, and a gate
      *  killed mid-park (warm-up unjoined) must run again on the relaunch. A
      *  non-cancellation failure DOES set it — a broken gate must not
      *  re-park the loop forever (the gate itself is idempotent, so
@@ -148,13 +152,21 @@ internal class LiveCycleEngine(
                 problem = service.nothingToRead(displayId)
                 missed = false
                 // Con todo excluido no se captura siquiera; quitar una exclusión despierta el ciclo.
-                val nextDelay = if (problem != null) BLOCKED_MS.also { forceNextCycle = false } else cycle()
+                busy = true
+                val began = SystemClock.uptimeMillis()
+                kicked = false
+                val nextDelay = try {
+                    if (problem != null) BLOCKED_MS.also { forceNextCycle = false } else cycle()
+                } finally {
+                    if (currentJob === self) busy = false
+                }
                 // A cancelled job must never launch its successor — see the
                 // class doc's loop-integrity contract.
                 ensureActive()
                 if (!missed) failures = 0
                 service.liveProblem.value = problem
-                scheduleNext(nextDelay)
+                // El intervalo cuenta desde la mirada anterior: lo que se tardó en leer ya fue espera.
+                scheduleNext(maxOf(minOf(nextDelay, LookGate.STEP_MS), nextDelay - (SystemClock.uptimeMillis() - began)))
             } catch (e: CancellationException) {
                 // Normal cancellation (stop/refresh/dismiss) — propagate. Una cancelación que no pidió nadie
                 // de aquí (un cliente cerrado, un plazo interno) no puede acabar con la cadena: la sesión
@@ -232,46 +244,40 @@ internal class LiveCycleEngine(
         return forced
     }
 
-    /** True while cycles should pace at the backend floor (audit A4). */
     fun inInputBurst(): Boolean = SystemClock.uptimeMillis() < inputBurstUntilMs
+
+    /** Cuánto esperar antes de la siguiente mirada: menos si se acaba de pulsar algo. */
+    fun pace(): Long {
+        val interval = Prefs(service).captureIntervalMs
+        return when {
+            SystemClock.uptimeMillis() < closeWatchUntilMs -> LookGate.STEP_MS
+            inInputBurst() -> maxOf(source()?.minCaptureIntervalMs ?: 500L, interval / 4)
+            else -> interval
+        }
+    }
 
     /** Disarm the input burst (mode state reset). */
     fun resetInputBurst() {
         inputBurstUntilMs = 0L
+        closeWatchUntilMs = 0L
     }
 
     /**
-     * Game input as a scoped change hint (audit A4): hide nothing, reset
-     * nothing. The burst window makes the next ~2.5s of cycles pace at the
-     * backend floor, the force opens the delivery gate, and the rate-limited
-     * kick wakes a parked loop immediately — so an input whose response is
-     * subtle (or still rendering) gets looked at right away instead of a full
-     * interval later. Detection then lifts only the regions that actually
-     * changed: static HUD boxes survive a tap, and tapping through dialogue
-     * doesn't blank every overlay on screen.
-     *
-     * This is [ReconcilerLiveMode]'s policy, and it is sound only there: on a clean task mirror the game
-     * text under a displayed box stays directly readable, so a faster look IS the entire answer to an
-     * input. So this is deliberately NOT the shared default: a live mode picks the policy its occlusion
-     * model can support.
-     *
-     * Whether touches reach this at all is gated by the touches-refresh pref
-     * at the sentinel layer; gamepad keys (accessibility backend) always do.
+     * Se pulsó o se tocó algo: es probable que la pantalla cambie, así que se mira antes y más seguido. Solo se
+     * mira: no se oculta nada, no se obliga a leer y no se interrumpe lo que esté en marcha, para que una ráfaga
+     * de pulsaciones no deje al juego sin traducir ni a la consola leyendo sin parar.
      */
     fun onGameInput() {
         val now = SystemClock.uptimeMillis()
+        LiveStats.input(now)
         inputBurstUntilMs = now + PinholeCalibration.INPUT_BURST_MS
-        forceNextCycle = true
-        val floor = source()?.minCaptureIntervalMs ?: 500L
-        if (now - lastInputKickMs >= floor) {
-            lastInputKickMs = now
-            // Same cancel-and-relaunch the old dismiss path used; the new
-            // job's gate sees the force and runs at once. Cancelling a
-            // mid-flight cycle (even mid-translation) matches the previous
-            // input behavior.
-            cancelCurrent()
-            scheduleNext()
-        }
+        // Andar con la cruceta también es pulsar: la vigilancia más seguida no se renueva con cada pulsación.
+        if (now - closeWatchUntilMs >= CLOSE_WATCH_REST_MS) closeWatchUntilMs = now + CLOSE_WATCH_MS
+        recheckNext = true
+        if (busy || kicked || !firstCycleGateRan) return
+        kicked = true
+        cancelCurrent()
+        scheduleNext(KICK_MS)
     }
 
     private suspend fun awaitCycleReason() {
@@ -300,6 +306,10 @@ internal class LiveCycleEngine(
     }
 
     private companion object {
+        /** Lo que tarda un juego en empezar a responder a un botón. */
+        const val KICK_MS = 60L
+        const val CLOSE_WATCH_MS = 600L
+        const val CLOSE_WATCH_REST_MS = 1_200L
         const val MAX_WAIT_PREVIOUS_MS = 5_000L
         const val MAX_RETRY_MS = 15_000L
         const val MAX_CAPTURE_RETRY_MS = 4_000L
