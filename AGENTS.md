@@ -56,7 +56,10 @@ Freebuff hasta la 0.3.0 y Claude Code desde la 0.4.0.
   de pruebas para la AYN Thor: qué tocar, qué debe pasar, qué anotar si falla y
   qué no está disponible todavía.
 - No instalar nada en la consola del propietario: las pruebas físicas son suyas.
-- No publicar versiones, ni reescribir el historial, sin autorización.
-- No subir claves, `local.properties`, APK ni capturas de juegos: el
-  repositorio es público.
+- Entregas: `docs/ENTREGAS.md`. Todo APK para auditoría física sale como
+  Pre-release firmada en GitHub Actions; en el chat, su enlace y el directo del APK.
+- Nunca una release definitiva sin que el propietario apruebe esa versión
+  expresamente. No reescribir el historial sin autorización.
+- No subir claves, `local.properties` ni capturas de juegos, ni APK a las
+  ramas: el repositorio es público.
 - No tocar otros proyectos.

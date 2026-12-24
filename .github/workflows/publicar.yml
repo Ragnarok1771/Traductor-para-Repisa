@@ -1,0 +1,99 @@
+# Publica como Pre-release el APK que ya firmó una ejecución de «APK firmado», sin recompilar, y guarda su mapa
+# de errores aparte. Lo llama apk.yml; a mano sirve para un APK ya hecho. Procedimiento: docs/ENTREGAS.md.
+name: Publicar Pre-release
+on:
+  workflow_dispatch:
+    inputs:
+      ejecucion:
+        description: Número de la ejecución de «APK firmado»
+        required: true
+      sha256:
+        description: SHA-256 registrado del APK. Vacío, solo guarda el mapa
+        default: ""
+  workflow_call:
+    inputs:
+      ejecucion:
+        type: string
+        required: true
+      sha256:
+        type: string
+        required: true
+permissions:
+  contents: write
+  actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  EJECUCION: ${{ inputs.ejecucion }}
+  SHA256: ${{ inputs.sha256 }}
+
+jobs:
+  # Los mapas van a un borrador que no se publica: no caduca, no está en las descargas y solo lo ve quien
+  # puede escribir en el repositorio.
+  archivar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sin-firmar
+          path: entrada
+          run-id: ${{ inputs.ejecucion }}
+          github-token: ${{ github.token }}
+      - run: |
+          gh release view interno --json isDraft --jq .isDraft > /dev/null || gh release create interno --draft \
+            --title "Archivos internos de desarrollo (no publicar ni borrar)" \
+            --notes "Mapas para leer los errores de cada APK entregado. Procedimiento: docs/ENTREGAS.md."
+          [ "$(gh release view interno --json isDraft --jq .isDraft)" = true ] || { echo "El archivo interno está publicado"; exit 1; }
+          for mapa in entrada/releases/mapping-*.txt; do
+            test -s "$mapa"
+            gzip -9n "$mapa"
+            nombre=$(basename "$mapa").gz
+            gh release view interno --json assets --jq '.assets[].name' | grep -qxF "$nombre" || gh release upload interno "$mapa.gz"
+            gh release view interno --json assets --jq '.assets[].name' | grep -xF "$nombre"
+          done
+
+  publicar:
+    if: inputs.sha256 != ''
+    needs: archivar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Traductor-arm64
+          path: entrada
+          run-id: ${{ inputs.ejecucion }}
+          github-token: ${{ github.token }}
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" > /dev/null
+      - name: Comprobar y publicar
+        run: |
+          apk=entrada/Traductor-arm64.apk
+          echo "$SHA256  $apk" | sha256sum -c
+          scripts/comprobar.sh "$apk"
+          datos=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk")
+          grep -qx "native-code: 'arm64-v8a'" <<< "$datos"
+          version=$(sed -n "1s/.*versionName='\([0-9.]*\)'.*/\1/p" <<< "$datos")
+          codigo=$(sed -n "1s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$datos")
+          notas="docs/$version/PRELIMINAR.md"
+          test -n "$version" && test -s "$notas"
+          archivo="Traductor-$version-arm64.apk"
+          mv "$apk" "$archivo"
+          commit=$(gh api "repos/$GH_REPO/actions/runs/$EJECUCION" --jq .head_sha)
+          {
+            cat "$notas"
+            printf '\n## Datos del archivo\n'
+            printf -- '- **Archivo:** `%s`, versionCode %s, ARM64\n' "$archivo" "$codigo"
+            printf -- '- **SHA-256:** `%s`\n' "$SHA256"
+            printf -- '- **Certificado permanente:** `%s`\n' "$(cat firma/certificado.sha256)"
+            printf -- '- **Código:** confirmación `%s`, [compilación](%s/%s/actions/runs/%s)\n' "${commit:0:7}" "$GITHUB_SERVER_URL" "$GH_REPO" "$EJECUCION"
+          } > cuerpo.md
+          # Si la versión ya existe, falla: una entrega no se sustituye en silencio.
+          gh release create "v$version" "$archivo" --prerelease --latest=false --target "$commit" \
+            --title "Traductor $version (versión de prueba)" --notes-file cuerpo.md
+          # Se baja como lo hará la consola, sin cuenta.
+          enlace="$GITHUB_SERVER_URL/$GH_REPO/releases/download/v$version/$archivo"
+          curl -fsSL --retry 5 --retry-all-errors -o bajado.apk "$enlace"
+          echo "$SHA256  bajado.apk" | sha256sum -c
+          echo "Descarga directa: $enlace" | tee -a "$GITHUB_STEP_SUMMARY"

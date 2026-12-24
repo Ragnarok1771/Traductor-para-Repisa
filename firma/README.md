@@ -25,7 +25,7 @@ públicos: **la clave y su contraseña no se guardan nunca en el repositorio.**
   `06fc2af5…8172`, que no había otra copia en el contenedor y que solo había firmado Traductor.
   Ya no hace falta: `traductor.lineage` conserva el traspaso.
 - **Definitivo:** todas las versiones se firman con la clave permanente en GitHub Actions. Se conservan
-  siempre `traductor.lineage`, `certificado.sha256`, los dos secretos, `scripts/firmar.sh`,
+  siempre `traductor.lineage`, `certificado.sha256`, los dos secretos, `scripts/firmar.sh`, `scripts/comprobar.sh`,
   `scripts/Traspaso.java`, esta guía y las copias de la clave del propietario.
 - Los APK entregados hasta la 0.4.1 llevan una clave de depuración creada en un contenedor temporal:
   `06fc2af55ef765b46bf470d5467c063cb480f9c657a44b571ab7ae8373098172`.
@@ -113,16 +113,9 @@ GitHub no vuelve a enseñar un secreto: **no sirve como única copia.**
 
 ## 4. Sacar un APK
 
-1. Subir `versionCode` en `app/build.gradle.kts` y subir el cambio.
-2. **Actions → APK firmado → Run workflow**, o desde una sesión de Claude Code:
-   `gh api -X POST repos/Ragnarok1771/Traductor-para-Repisa/actions/workflows/apk.yml/dispatches -f ref=RAMA`.
-   Compila, pasa las pruebas y firma en otra máquina.
-3. `scripts/firmar.sh` se niega a entregar si el certificado, el paquete o el versionCode no cuadran.
-4. El APK queda tres días en «Artifacts». No se publica ninguna versión, pero **en un repositorio
-   público puede descargarlo cualquiera con cuenta de GitHub.**
-5. Una sesión de Claude Code puede lanzar la compilación, pero no bajar el APK mientras su entorno no
-   permita el almacén de GitHub (`*.blob.core.windows.net`). Se baja a mano desde «Artifacts».
-6. Al entregarlo, poner su versionCode en `ultima-entrega`.
+El procedimiento completo, con la publicación como Pre-release, está en `docs/ENTREGAS.md`.
+`scripts/firmar.sh` y `scripts/comprobar.sh` se niegan a entregar si el certificado, el paquete, el traspaso o el
+versionCode no cuadran. Al entregar, poner el versionCode en `ultima-entrega`.
 
 Para firmar en un equipo propio, sin GitHub: `scripts/firmar.sh` con las dos variables que explica.
 

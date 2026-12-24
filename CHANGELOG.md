@@ -1,5 +1,8 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## Entregas — 2026-12-24
+- Las versiones de prueba se publican como Pre-release con el APK directo, notas y SHA-256. Los mapas de errores se conservan aparte. La app no cambia.
+
 ## 0.4.5 — 2026-12-24
 Solo correcciones de la prueba física de la 0.4.4. versionCode 108. Detalle, con lo demostrado y lo que
 es hipótesis, en `docs/0.4.5/INFORME_TECNICO.md`.

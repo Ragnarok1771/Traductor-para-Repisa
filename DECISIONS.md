@@ -1,5 +1,8 @@
 # DECISIONS — Traductor (antes Yumikata)
 
+## D-067. Las versiones de prueba salen como Pre-release (24-12-2026)
+Lo pidió el propietario: los artefactos de Actions son ZIP, exigen cuenta y caducan. El trabajo que publica no recibe la clave. Pasar una versión a definitiva queda a mano, tras su aprobación expresa. Los mapas de errores van a un borrador permanente: en una rama pesarían en cada copia del repositorio y en la Pre-release se confundirían con la descarga. Procedimiento en `docs/ENTREGAS.md`.
+
 ## D-062. Un ciclo que falla no termina la sesión (0.4.5)
 Toda salida de un ciclo, también una cancelación que nadie pidió, programa el siguiente: espera creciente hasta 15 s y aviso tras tres fallos seguidos. El origen queda en el registro y en Diagnóstico. No se reinicia la captura ni se vuelve a pedir permiso.
 
