@@ -136,4 +136,3 @@ Debe: no cambiar de tamaño ni bailar. Anota: qué texto se mueve.
 - Integración con Repisa.
 - Comparar motores con imágenes de tus juegos: usa textos dibujados por la app.
 - Medir la batería desde la app: hay que leer el PWR de la consola.
-- Clave de firma definitiva.
