@@ -8,8 +8,8 @@ comprobado y qué no), `docs/0.4.4/INFORME_TECNICO.md`, `docs/0.4.0/ARQUITECTURA
   aprobó iniciar, capturar, traducir y detener; de la 0.4.4 no hay nada probado en consola.
 - [ ] Medir PWR, temperatura y FPS en la consola (prueba 17) antes de volver a tocar el rendimiento.
 - [ ] Averiguar qué interrumpe la traducción al hacer una captura de pantalla (prueba 29).
-- [ ] Clave de firma permanente, creada y guardada por el propietario: `firma/README.md`. **Urgente:** el traspaso
-  exige la clave de depuración, que solo está en el contenedor actual.
+- [ ] Clave de firma permanente, traspaso ya hecho y guardado. Faltan los dos secretos de GitHub, firmar la
+  0.4.4 y confirmarla en la consola: `firma/README.md`.
 - [ ] OpenCV reducido a dos módulos (ahorraría unos 20 MB): exige compilar OpenCV aparte.
 - [ ] Decidir con pruebas en la Thor si alguno de los modelos grandes sobra.
 
