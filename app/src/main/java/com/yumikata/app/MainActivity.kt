@@ -40,6 +40,7 @@ import com.yumikata.app.translation.OnlineServiceStore
 import com.yumikata.app.ui.CapturePermission
 import com.yumikata.app.ui.Choices
 import com.yumikata.app.ui.HistoryActivity
+import com.yumikata.app.ui.RegionsActivity
 import com.yumikata.app.ui.ResourcesActivity
 import com.yumikata.app.ui.SettingsActivity
 import com.yumikata.app.ui.confirm
@@ -89,7 +90,7 @@ class MainActivity : AppCompatActivity() {
 
     private enum class Tile(val title: String) {
         OCR("Lectura (OCR)"), ENGINE("Traducción"), DISPLAY("Pantalla"),
-        REGION("Zona"), PRESENTATION("Se muestra"), GAME("Juego"),
+        REGION("Regiones"), PRESENTATION("Se muestra"), GAME("Juego"),
     }
 
     private val connection = object : ServiceConnection {
@@ -249,7 +250,7 @@ class MainActivity : AppCompatActivity() {
         tile(Tile.OCR, choices.ocrEngines().firstOrNull { it.first == choices.ocrEngine }?.second ?: "No disponible")
         tile(Tile.ENGINE, Choices.ENGINES.first { it.first == prefs.translationEngine }.second.substringBefore(" ("))
         tile(Tile.DISPLAY, choices.displays().firstOrNull { it.first == choices.display }?.second ?: "Desconectada")
-        tile(Tile.REGION, choices.regions().firstOrNull { it.first == choices.region }?.second ?: "Pantalla completa")
+        tile(Tile.REGION, choices.regionSummary)
         tile(Tile.PRESENTATION, if (prefs.hideGameOverlays) "Solo aquí" else "Sobre el juego")
         tile(Tile.GAME, prefs.gameProfile.ifEmpty { "Ninguno" })
         showAlert()
@@ -338,16 +339,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             Tile.DISPLAY -> pick(tile.title, choices.displays(), choices.display) { changed { choices.setDisplay(it) } }
-            Tile.REGION -> pick(tile.title, choices.regions() + (DRAW to "Dibujar o excluir zonas…"), choices.region) {
-                if (it == DRAW) startActivity(SettingsActivity.intent(this, SettingsActivity.Category.CAPTURE))
-                else changed { choices.setRegion(it) }
-            }
+            Tile.REGION -> open<RegionsActivity>()
             Tile.PRESENTATION ->
                 pick(tile.title, listOf(false to "Sobre el juego", true to "Solo en este panel"), prefs.hideGameOverlays) {
                     changed { choices.setPanelOnly(it) }
                     updateResult(currentPanel(), force = true)
                 }
-            Tile.GAME -> startActivity(SettingsActivity.intent(this, SettingsActivity.Category.TRANSLATION))
+            Tile.GAME -> choices.pickGame(this) { changed {} }
         }
     }
 
@@ -594,7 +592,6 @@ class MainActivity : AppCompatActivity() {
         android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics).toInt()
 
     companion object {
-        private const val DRAW = "dibujar"
 
         /** La palabra que hay en [offset], o la primera del texto. */
         internal fun wordAt(text: CharSequence, offset: Int): String {

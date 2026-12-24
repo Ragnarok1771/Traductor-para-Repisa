@@ -42,9 +42,9 @@ class MainActivityTest {
         else -> emptyList()
     }
 
-    private fun MainActivity.find(text: String) = texts(window.decorView).first { it.text.contains(text) }
+    private fun android.app.Activity.find(text: String) = texts(window.decorView).first { it.text.contains(text) }
 
-    private fun MainActivity.snapshot(name: String) {
+    private fun android.app.Activity.snapshot(name: String) {
         val root = window.decorView
         val out = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         root.draw(Canvas(out))
@@ -65,6 +65,25 @@ class MainActivityTest {
         prefs.hideGameOverlays = false
     }
 
+    @Test fun `el editor de regiones guarda lo dibujado con el dedo`() {
+        prefs.setTranslationZones(0, listOf(RegionEntry("Diálogo", .7f, .95f, .1f, .9f, "d")))
+        prefs.setExclusionZones(0, listOf(RegionEntry("FPS", 0f, .12f, 0f, .2f, "f")))
+        val activity = Robolectric.buildActivity(com.yumikata.app.ui.RegionsActivity::class.java).setup().get()
+        fun zones(v: View): com.yumikata.app.ui.ZonesView? = v as? com.yumikata.app.ui.ZonesView
+            ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { zones(g.getChildAt(it)) } }
+        activity.snapshot("regiones")
+        val view = zones(activity.window.decorView)!!
+        fun touch(action: Int, x: Float, y: Float) = view.dispatchTouchEvent(
+            android.view.MotionEvent.obtain(0, 0, action, x * view.width, y * view.height, 0),
+        )
+        touch(0, .5f, .3f); touch(2, .8f, .5f); touch(1, .8f, .5f)
+        assertEquals(listOf("Diálogo", "Región 1"), prefs.activeZones(0).map { it.label })
+        assertEquals(.8f, prefs.activeZones(0)[1].right, .01f)
+        activity.find("Volver a pantalla completa").let { (it.parent.parent as View).performClick() }
+        assertTrue(prefs.activeZones(0).isEmpty())
+        assertEquals(2, prefs.translationZones(0).size)
+    }
+
     @Test fun `la palabra pulsada es la entera`() {
         assertEquals("Lent", MainActivity.wordAt("Hey, Lent! Run", 7))
         assertEquals("Lent", MainActivity.wordAt("Hey, Lent! Run", 9))
@@ -73,7 +92,7 @@ class MainActivityTest {
 
     @Test fun `un termino del juego manda sobre el general y sustituye al anterior`() {
         prefs.setGameGlossary("Atelier", "")
-        prefs.gameProfile = "Atelier"
+        prefs.switchGame("Atelier")
         prefs.textGlossary = "Lent=Cuaresma\nHP=PS"
         prefs.addTerm("Lent", "", toGame = true)
         prefs.addTerm(" Lent ", null, toGame = true)

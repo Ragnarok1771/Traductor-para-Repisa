@@ -3,6 +3,7 @@ package com.yumikata.app
 import android.app.Notification
 import android.app.NotificationChannel
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.app.NotificationManager
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -188,26 +189,16 @@ class CaptureService : Service() {
      *  been set. */
     private var hasCaptureStateConfigured: Boolean = false
 
-    /**
-     * Per-display capture-region overrides. [activeRegionForDisplay] consults this map first, then falls
-     * back to the persisted per-display selection (and ultimately to a full-screen region).
-     */
-    private val overrideRegions: MutableMap<Int, RegionEntry> = mutableMapOf()
+    /** La superficie que se lee en [displayId]: la que contiene sus regiones activas, o toda la pantalla.
+     *  Los modos la piden en cada ciclo, así que un cambio vale desde el siguiente. */
+    fun activeRegionForDisplay(displayId: Int): RegionEntry =
+        Zones.union(Prefs(this).activeZones(displayId)) ?: DEFAULT_REGION
 
-    /**
-     * Resolve the active region for [displayId]: override map first, then
-     * persisted per-display selection from Prefs ([Prefs.selectedRegionIdForDisplay]),
-     * finally a full-screen fallback. Modes call this every cycle so a mid-
-     * session region change picks up without a configureSaved round-trip.
-     */
-    fun activeRegionForDisplay(displayId: Int): RegionEntry {
-        overrideRegions[displayId]?.let { return it }
+    /** Lo que no se lee dentro de [crop]: un cambio ahí no justifica volver a leer. */
+    fun unreadRects(displayId: Int, width: Int, height: Int, crop: Rect): List<Rect> {
         val prefs = Prefs(this)
-        val regionId = prefs.selectedRegionIdForDisplay(displayId)
-        if (regionId.isNotEmpty()) {
-            prefs.getRegionList().firstOrNull { it.id == regionId }?.let { return it }
-        }
-        return DEFAULT_REGION
+        return prefs.activeExclusions(displayId).map { it.toRect(width, height) } +
+            Zones.outside(prefs.activeZones(displayId).map { it.toRect(width, height) }, crop)
     }
 
     /**
@@ -331,6 +322,7 @@ class CaptureService : Service() {
             ACTION_STOP_SESSION -> stopCaptureSession("intent")
             ACTION_TRANSLATE_NOW -> translateNow()
             ACTION_START_LIVE -> if (!isLive && !isLiveStartPending) toggleLive()
+            ACTION_PREVIEW -> takePreview()
         }
         updateForegroundState()
         return START_NOT_STICKY
@@ -358,28 +350,6 @@ class CaptureService : Service() {
     }
 
     // ── Public API ────────────────────────────────────────────────────────
-
-    /** Apply a temporary override region to [displayId]. Does not change
-     *  language/engines. Persisted region selection on Prefs is unchanged —
-     *  this is a transient runtime override (e.g. a one-shot drag-defined
-     *  region) that masks the persisted choice until [clearOverride]
-     *  (or a fresh [configureSaved]) clears it. */
-    fun configureOverride(displayId: Int, region: RegionEntry) {
-        overrideRegions[displayId] = region
-        afterRegionChange(setOf(displayId))
-    }
-
-    /** Clear the override for [displayId] and signal a region change so
-     *  live mode caches and the in-app region label re-resolve from Prefs.
-     *  Always fires [afterRegionChange] — the floating-menu clear-region
-     *  path rewrites Prefs *before* calling this, so side effects must run
-     *  even when there was no runtime override to drop, otherwise the
-     *  cleared display's overlay/cleanRef/region label stay pinned to the
-     *  prior region. */
-    fun clearOverride(displayId: Int) {
-        overrideRegions.remove(displayId)
-        afterRegionChange(setOf(displayId))
-    }
 
     /** Side effects shared by every region-changing entry point: hide
      *  any region indicator + active translation overlay so they don't
@@ -411,7 +381,7 @@ class CaptureService : Service() {
     }
 
     /** Configure capture-time state (the set of displays). Region for each
-     *  display is resolved per-call from [Prefs.selectedRegionIdForDisplay]
+     *  display is resolved per-call from [Prefs.activeZones]
      *  — there is no longer a "the saved region" on the service. Any
      *  outstanding per-display overrides are cleared (a fresh configure
      *  treats the persisted Prefs as the source of truth). Callers pass
@@ -471,7 +441,6 @@ class CaptureService : Service() {
             // to primaryGameDisplayId's own fallback chain.
             lastInteractedDisplayId = displayIds.firstOrNull()
         }
-        overrideRegions.clear()
         hasCaptureStateConfigured = true
         translator.reconcileBackendPreference()
         livePanelRecord.clear()
@@ -511,19 +480,11 @@ class CaptureService : Service() {
      *  and regions exactly as every later one does. A no-op once
      *  configured: a reconfigure would clear the per-display overrides
      *  and cancel the one-shots in flight.
-     *
-     *  An override already applied to the cold service (the floating
-     *  menu's region pick, the region editor's drawn region) is the user's
-     *  latest word on the region and is carried across: [configureSaved]
-     *  resets overrides to the persisted selection, right for a fresh
-     *  configure from Settings, wrong here, where the hold would OCR the
-     *  saved region instead of the one just chosen (Codex review). */
+     * */
     internal fun configureSavedIfNeeded(primaryDisplayId: Int? = null) {
         if (isConfigured) return
-        val pending = overrideRegions.toMap()
         if (primaryDisplayId != null) configureSaved(primaryDisplayId)
         else configureSaved(displayIds = Prefs(this).captureDisplayIds)
-        for ((id, region) in pending) configureOverride(id, region)
     }
 
     /** This service's translate handshake over the process's one cache
@@ -1554,7 +1515,7 @@ class CaptureService : Service() {
     }
 
     /** La región o las exclusiones de [displayId] cambiaron en las preferencias. */
-    internal fun regionsChanged(displayId: Int) = clearOverride(displayId)
+    internal fun regionsChanged(displayId: Int) = afterRegionChange(setOf(displayId))
 
     fun livePausedOn(@Suppress("UNUSED_PARAMETER") displayId: Int): Boolean = livePaused
 
@@ -1663,6 +1624,27 @@ class CaptureService : Service() {
     }
 
     private var oneShotJob: Job? = null
+
+    /** Imagen del juego para el editor de regiones: solo en memoria, hasta que la pantalla se cierra. */
+    val preview = MutableStateFlow<Bitmap?>(null)
+
+    private fun takePreview() {
+        if (!notificationShows()) return
+        val job = serviceScope.launch {
+            if (!CaptureBackendResolver.active().ensureCaptureReady()) {
+                emitError(getString(R.string.error_screen_capture_denied))
+                return@launch
+            }
+            configureSavedIfNeeded()
+            updateForegroundState()
+            ensureActive()
+            preview.value = CaptureBackendResolver.active().captureSource?.requestClean(primaryGameDisplayId())?.bitmap
+        }
+        if (isLive) return
+        oneShotJob?.cancel()
+        oneShotJob = job
+        job.invokeOnCompletion { mainHandler.post { updateForegroundState() } }
+    }
 
     /** Selected capture displays minus the ones we shouldn't capture
      *  right now. Used by the global one-shot triggers (hotkey, in-app
@@ -1800,7 +1782,7 @@ class CaptureService : Service() {
         val ui = CaptureBackendResolver.activeOverlayUi ?: return
         val dm = getSystemService(DisplayManager::class.java)
         val display = dm.getDisplay(displayId) ?: return
-        ui.showRegionIndicator(display, activeRegionForDisplay(displayId))
+        ui.showRegionIndicator(display, Prefs(this).activeZones(displayId))
     }
 
     /**
@@ -1864,10 +1846,11 @@ class CaptureService : Service() {
                 // The rects are where that chrome is NOW — right for frames OCR'd in-cycle; for a
                 // cached frame re-entering OCR later they are today's positions, which only drift
                 // if the user moved the icon since or a pill came or went (accepted).
-                blackoutRects = prefs.exclusionZones(displayId).map { it.toRect(raw.width, raw.height) } +
-                    if (frameIncludesOwnOverlays) {
-                        CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
-                    } else emptyList(),
+                blackoutRects = if (frameIncludesOwnOverlays) {
+                    CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
+                } else emptyList(),
+                zones = prefs.activeZones(displayId).map { it.toRect(raw.width, raw.height) },
+                excluded = prefs.activeExclusions(displayId).map { it.toRect(raw.width, raw.height) },
                 noTextMemo = noTextMemo,
             )
             // A completed pass — a null result means "nothing to translate",
@@ -2204,6 +2187,7 @@ class CaptureService : Service() {
 
         const val ACTION_STOP_SESSION = "com.yumikata.app.action.STOP_SESSION"
         const val ACTION_START_LIVE = "com.yumikata.app.action.START_LIVE"
+        const val ACTION_PREVIEW = "com.yumikata.app.action.PREVIEW"
         const val ACTION_TRANSLATE_NOW = "com.yumikata.app.action.TRANSLATE_NOW"
 
         /** Empty-id, full-screen region used as the initial saved/active value

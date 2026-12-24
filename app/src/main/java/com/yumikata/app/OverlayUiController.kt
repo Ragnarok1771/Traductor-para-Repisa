@@ -364,17 +364,10 @@ class OverlayUiController(
 
     // ── Región ────────────────────────────────────────────────────────────
 
-    private val regionController = RegionOverlayController(context, overlayHost) { hideTranslationOverlay() }
+    private val regionController = RegionOverlayController(context, overlayHost)
 
-    val isRegionEditorActive: Boolean get() = regionController.isRegionEditorActive
-
-    fun showRegionEditor(display: Display, mode: RegionOverlayController.Mode) =
-        regionController.showRegionEditor(display, mode)
-
-    fun hideRegionEditor() = regionController.hideRegionEditor()
-
-    fun showRegionIndicator(display: Display, region: RegionEntry) =
-        regionController.showRegionIndicator(display, region)
+    fun showRegionIndicator(display: Display, regions: List<RegionEntry>) =
+        regionController.showRegionIndicator(display, regions)
 
     fun hideRegionIndicator() = regionController.hideRegionIndicator()
 

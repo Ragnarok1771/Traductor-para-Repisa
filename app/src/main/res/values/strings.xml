@@ -34,7 +34,6 @@
     <string name="stream_kind_prompt_message">La traducción en vivo funciona de forma distinta con una sola aplicación que con toda la pantalla, y el sistema no indica cuál se compartió.</string>
     <string name="stream_kind_share_one_app">Compartir una aplicación</string>
     <string name="stream_kind_share_entire_screen">Compartir toda la pantalla</string>
-    <string name="region_overlay_drag_instruction">Arrastra los bordes para limitar las capturas de pantalla a esta región</string>
     <string name="label_edit">Editar</string>
     <string name="label_done">Listo</string>
     <string name="deepl_settings_title" translatable="false">DeepL</string>
@@ -192,7 +191,6 @@
     <string name="check_ocr_failed">La lectura de prueba falló: %1$s</string>
     <string name="check_translation_failed">La traducción de prueba falló: %1$s</string>
     <string name="check_ok">Funciona sin conexión con %1$s: «%2$s» → «%3$s» (%4$d ms).</string>
-    <string name="exclusion_editor_instruction">Marca lo que Traductor no debe leer nunca</string>
     <string name="notif_action_translate">Traducir ahora</string>
     <string name="notif_text_live">Traduciendo la pantalla del juego</string>
     <string name="notif_text_ready">Sesión de captura abierta</string>

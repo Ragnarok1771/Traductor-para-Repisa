@@ -363,19 +363,23 @@ object OverlayToolkit {
         excludeRect: Rect? = null,
         blackoutRects: List<Rect> = emptyList(),
         noTextMemo: NoTextMemo? = null,
+        /** Regiones activas y excluidas, en coordenadas de [raw]. */
+        zones: List<Rect> = emptyList(),
+        excluded: List<Rect> = emptyList(),
     ): OcrPipelineRead {
         val crop = computeOcrCrop(raw.width, raw.height, activeRegion, statusBarHeight)
+        val hidden = blackoutRects + excluded + Zones.outside(zones, crop)
         val needsCrop = crop.top > 0 || crop.left > 0 || crop.bottom < raw.height || crop.right < raw.width
         var bitmap = if (needsCrop)
             Bitmap.createBitmap(raw, crop.left, crop.top, (crop.right - crop.left).coerceAtLeast(1), (crop.bottom - crop.top).coerceAtLeast(1))
         else raw
-        if (blackoutRects.isNotEmpty()) {
+        if (hidden.isNotEmpty()) {
             // In-place only into the pipeline-owned crop copy. When the crop
             // was a no-op, `bitmap` IS the caller-owned frame — reused after
             // this call as the untouched screen image — so the fill must land
             // on a copy no matter how mutable the frame is.
             val blacked = blackoutRects(
-                bitmap, crop.left, crop.top, blackoutRects,
+                bitmap, crop.left, crop.top, hidden,
                 allowInPlace = bitmap !== raw,
             )
             if (blacked !== bitmap) {
@@ -392,14 +396,20 @@ object OverlayToolkit {
             // The same input, asked the same question, already came back
             // with nothing: that answer again, and no read.
             noTextMemo?.recall(bitmap, asked)?.let { return OcrPipelineRead(result = null, it) }
-            val reading = reader.read(bitmap, request)
+            val inCrop = zones.map { Rect(it).apply { offset(-crop.left, -crop.top) } }
+                .filter { it.intersect(0, 0, bitmap.width, bitmap.height) }
+            val reading = readZones(bitmap, inCrop, reader, request)
 
             var ocrResult = reading.ocr
             if (exCropped != null && ocrResult != null) {
                 ocrResult = dropGroupsIntersecting(ocrResult, exCropped)
             }
             val sourceLang = SourceLanguageProfiles[request.sourceLangId].translationCode
-            ocrResult = ocrResult?.let { it.copy(groups = SourceLayout.align(it.groups, bitmap)) }
+            ocrResult = ocrResult?.let {
+                // Un recuadro tampoco puede crecer encima de lo excluido.
+                val excludedInCrop = excluded.map { r -> Rect(r).apply { offset(-crop.left, -crop.top) } }
+                it.copy(groups = SourceLayout.align(it.groups, bitmap), keptBounds = it.keptBounds + excludedInCrop)
+            }
             val dedupKey = ocrResult?.fullText
                 ?.filter { c -> OcrManager.isSourceLangChar(c, sourceLang) }
                 .orEmpty()
@@ -421,6 +431,27 @@ object OverlayToolkit {
             // Always clean up the crop (NOT raw — caller manages that)
             if (bitmap !== raw && !bitmap.isRecycled) bitmap.recycle()
         }
+    }
+
+    /** Una lectura, o una por cada grupo de regiones alejadas ([Zones.reads]). */
+    private suspend fun readZones(
+        bitmap: Bitmap, zones: List<Rect>, reader: FrameReader, request: ReadRequest,
+    ): FrameReading {
+        val reads = Zones.reads(zones)
+        if (reads.size < 2) return reader.read(bitmap, request)
+        val parts = ArrayList<Pair<Rect, OcrManager.OcrResult>>()
+        var attribution: ReaderAttribution? = null
+        for (at in reads) {
+            val piece = Bitmap.createBitmap(bitmap, at.left, at.top, at.width(), at.height())
+            try {
+                val reading = reader.read(piece, request)
+                attribution = attribution ?: reading.attribution
+                reading.ocr?.let { parts += at to it }
+            } finally {
+                piece.recycle()
+            }
+        }
+        return FrameReading(Zones.merge(parts), attribution)
     }
 
     private val iconBlackoutPaint = Paint().apply { color = Color.BLACK }

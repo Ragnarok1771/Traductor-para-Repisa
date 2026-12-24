@@ -578,7 +578,8 @@ class PinholeOverlayMode(
                         orientedW = f.drawnW * sx + 2 * inflate,
                         orientedH = f.drawnH * sy + 2 * inflate,
                     )
-                } + chromeRects.map { OutsideChangeGate.Exclusion(it) }
+                } + (chromeRects + service.unreadRects(displayId, raw.width, raw.height, crop))
+                    .map { OutsideChangeGate.Exclusion(it) }
                 val outside =
                     OutsideChangeGate.check(raw, gateRef, crop, exclude, gateBuffers, outsideGrid)
                 reconcileCycle =

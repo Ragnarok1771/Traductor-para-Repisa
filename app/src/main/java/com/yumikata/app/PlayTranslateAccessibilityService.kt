@@ -30,7 +30,6 @@ import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.overlay.OverlayHost
 import com.yumikata.app.overlay.OverlayPlacement
 import com.yumikata.app.ui.OverlayAlert
-import com.yumikata.app.ui.RegionDragView
 import com.yumikata.app.ui.TranslationOverlayView
 import com.yumikata.app.overlay.OwnWindows
 import kotlinx.coroutines.CoroutineScope

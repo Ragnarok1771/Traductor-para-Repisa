@@ -4,7 +4,9 @@ import com.yumikata.app.language.UI_LOCALE
 import android.content.Context
 import android.hardware.display.DisplayManager
 import com.google.mlkit.nl.translate.TranslateLanguage
+import androidx.appcompat.app.AppCompatActivity
 import com.yumikata.app.CaptureService
+import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.Prefs
 import com.yumikata.app.language.ChineseScriptVariant
 import com.yumikata.app.language.SourceLangId
@@ -120,19 +122,55 @@ class Choices(private val ctx: Context) {
         service?.onHideGameOverlaysChanged()
     }
 
-    fun setRegion(id: String) {
-        prefs.setSelectedRegionIdForDisplay(display, id)
+    fun regionsChanged() {
         service?.regionsChanged(display)
         service?.refreshLiveOverlay()
     }
 
-    val region: String get() = prefs.selectedRegionIdForDisplay(display).ifEmpty { Prefs.DEFAULT_REGION_LIST[0].id }
+    val regionSummary: String
+        get() {
+            val read = prefs.activeZones(display).size
+            val skipped = prefs.activeExclusions(display).size
+            return when (read) {
+                0 -> "Pantalla completa"
+                1 -> "1 región"
+                else -> "$read regiones"
+            } + when (skipped) {
+                0 -> ""
+                1 -> " · 1 excluida"
+                else -> " · $skipped excluidas"
+            }
+        }
 
-    fun regions(): List<Pair<String, String>> = prefs.getRegionList()
-        .filter { !it.id.startsWith("propia-") || it.id == "propia-$display" }
-        .map { it.id to if (it.id.startsWith("propia-")) "Mi zona dibujada" else it.displayName(ctx) }
+    // ── Perfil del juego ─────────────────────────────────────────────────
+
+    fun setGame(game: String) {
+        prefs.switchGame(game)
+        GroupTranslator.clearShared()
+        OnlineServiceMutations.applyOnlineOrder(ctx)
+        GroupTranslator.reconcileShared(ctx)
+        CaptureBackendResolver.activeOverlayUi?.refreshTranslationStyle()
+        regionsChanged()
+    }
+
+    /** Elegir, crear o quitar el juego activo; [then] corre después de cada cambio. */
+    fun pickGame(activity: AppCompatActivity, then: () -> Unit) = activity.pick(
+        "Juego", listOf("" to "Ninguno") + prefs.gameProfiles.map { it to it } + (NEW_GAME to "Añadir un juego…"),
+        prefs.gameProfile,
+    ) { game ->
+        if (game == NEW_GAME) activity.askText("Nombre del juego", "") { typed ->
+            val name = typed.trim().ifEmpty { return@askText }
+            if (name !in prefs.gameProfiles) prefs.setGameGlossary(name, "")
+            setGame(name)
+            then()
+        } else {
+            setGame(game)
+            then()
+        }
+    }
 
     companion object {
+        private const val NEW_GAME = "nuevo juego…"
         private const val ZH_HANT = "zh-Hant"
         private val FIRST_SOURCES = listOf(SourceLangId.JA, SourceLangId.EN)
         private val FIRST_TARGETS = listOf(TranslateLanguage.SPANISH, TranslateLanguage.ENGLISH)

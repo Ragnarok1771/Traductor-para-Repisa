@@ -17,7 +17,6 @@ import com.yumikata.app.OcrManager
 import com.yumikata.app.PlayTranslateAccessibilityService
 import com.yumikata.app.Prefs
 import com.yumikata.app.R
-import com.yumikata.app.RegionOverlayController
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.diagnostics.CrashHandler
 import com.yumikata.app.ocr.mangaocr.MangaOcrProvisioning
@@ -89,27 +88,8 @@ class SettingsActivity : PageActivity() {
             "Pantalla del juego", "La pantalla que Traductor lee. En la AYN Thor, la superior es la principal.",
             choices.displays(), choices.display,
         ) { choices.setDisplay(it); redraw() }
-        choice(
-            "Zona de lectura", "Leer solo una parte acelera el OCR y evita textos que no interesan.",
-            choices.regions(), choices.region,
-        ) { choices.setRegion(it); redraw() }
-        row("Dibujar mi zona", "Se marca con el dedo sobre la pantalla del juego.") {
-            editRegion(RegionOverlayController.Mode.CAPTURE)
-        }
-
-        section("Zonas excluidas")
-        val zones = prefs.exclusionZones(choices.display).size
-        row(
-            "Añadir zona excluida",
-            "Tapa contadores de FPS, relojes o el marcador del emulador: lo que quede dentro no se lee nunca.",
-            if (zones == 0) "Ninguna" else "$zones",
-        ) { editRegion(RegionOverlayController.Mode.EXCLUDE) }
-        row("Quitar todas las zonas excluidas", enabled = zones > 0) {
-            confirm("¿Quitar $zones zonas excluidas?", "Su contenido volverá a leerse y traducirse.", "Quitar") {
-                prefs.clearExclusionZones(choices.display)
-                CaptureService.instance?.refreshLiveOverlay()
-                redraw()
-            }
+        row("Regiones", "Qué partes de la pantalla se leen y cuáles no se leen nunca.", choices.regionSummary) {
+            open<RegionsActivity>()
         }
 
         section("Cuándo se captura")
@@ -122,19 +102,6 @@ class SettingsActivity : PageActivity() {
             "Actualizar al tocar la pantalla", "Un toque en la pantalla del juego borra la traducción y vuelve a leer.",
             prefs.touchesRefreshTranslation,
         ) { prefs.touchesRefreshTranslation = it }
-    }
-
-    /** El editor se dibuja sobre la pantalla del juego, así que hace falta un
-     *  método de captura ya autorizado. */
-    private fun editRegion(mode: RegionOverlayController.Mode) {
-        val ui = CaptureBackendResolver.activeOverlayUi
-        val display = getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(choices.display)
-        if (ui == null || display == null || !CapturePermission.granted(this)) {
-            CapturePermission.ask(this)
-            return
-        }
-        ui.showRegionEditor(display, mode)
-        toast("Marca la zona en la pantalla del juego")
     }
 
     // ── OCR ──────────────────────────────────────────────────────────────
@@ -207,21 +174,12 @@ class SettingsActivity : PageActivity() {
             Choices.ENGINES, prefs.translationEngine,
         ) { choices.setTranslationEngine(it); redraw(); offerMissing() }
 
-        section("Glosario")
-        choice(
-            "Juego actual", "Cada juego puede tener sus propios nombres y términos, además de los generales.",
-            listOf("" to "Ninguno") + prefs.gameProfiles.map { it to it } + (NEW_GAME to "Añadir un juego…"),
-            prefs.gameProfile,
-        ) { game ->
-            if (game == NEW_GAME) {
-                askText("Nombre del juego", "") { name ->
-                    if (name.isNotBlank()) {
-                        prefs.setGameGlossary(name.trim(), "")
-                        setGame(name.trim())
-                    }
-                }
-            } else setGame(game)
-        }
+        section("Juego y glosario")
+        row(
+            "Juego actual",
+            "Cada juego recuerda sus idiomas, motores, regiones, aspecto, rendimiento y términos. Se elige a mano.",
+            prefs.gameProfile.ifEmpty { "Ninguno" },
+        ) { choices.pickGame(this@SettingsActivity) { redraw() } }
         if (prefs.gameProfile.isNotEmpty()) {
             row("Términos de ${prefs.gameProfile}", "Uno por línea: término=traducción, o solo el nombre para no traducirlo.") {
                 askText("Términos de ${prefs.gameProfile}", prefs.gameGlossary(prefs.gameProfile), multiline = true) {
@@ -230,9 +188,11 @@ class SettingsActivity : PageActivity() {
                 }
             }
             row("Borrar el perfil de ${prefs.gameProfile}") {
-                confirm("¿Borrar ${prefs.gameProfile}?", "Se pierden sus términos. El glosario general no cambia.", "Borrar") {
-                    prefs.deleteGame(prefs.gameProfile)
-                    glossaryChanged()
+                confirm("¿Borrar ${prefs.gameProfile}?", "Se pierden sus términos y sus ajustes. El glosario general no cambia.", "Borrar") {
+                    val game = prefs.gameProfile
+                    choices.setGame("")
+                    prefs.deleteGame(game)
+                    redraw()
                 }
             }
         }
@@ -256,11 +216,6 @@ class SettingsActivity : PageActivity() {
             "Apagados de fábrica. Al activar uno, el texto leído se envía a ese servicio; nunca la imagen.",
             if (enabled == 0) "Apagados" else "$enabled activos",
         ) { open<OnlineServicesActivity>() }
-    }
-
-    private fun setGame(game: String) {
-        prefs.gameProfile = game
-        glossaryChanged()
     }
 
     private fun glossaryChanged() {
@@ -560,7 +515,6 @@ class SettingsActivity : PageActivity() {
 
     companion object {
         private const val EXTRA_CATEGORY = "category"
-        private const val NEW_GAME = "\u0000nuevo"
 
         fun intent(ctx: Context, category: Category): Intent =
             Intent(ctx, SettingsActivity::class.java).putExtra(EXTRA_CATEGORY, category.name)

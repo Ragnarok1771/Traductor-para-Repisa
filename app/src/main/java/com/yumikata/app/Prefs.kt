@@ -30,6 +30,7 @@ data class RegionEntry(
     val left: Float = 0f,
     val right: Float = 1f,
     val id: String = java.util.UUID.randomUUID().toString(),
+    val enabled: Boolean = true,
 ) {
     val isFullScreen: Boolean get() = top <= 0f && bottom >= 1f && left <= 0f && right >= 1f
 
@@ -146,32 +147,23 @@ class Prefs internal constructor(
     /** Segundos que dura en pantalla una traducción puntual; 0 = hasta tocarla o detener. */
     var oneShotSeconds by int("one_shot_seconds", 0, 0..60)
 
-    /** Zonas predefinidas más las propias (una por pantalla, y las que guardara una versión anterior). */
-    fun getRegionList(): List<RegionEntry> =
-        DEFAULT_REGION_LIST + readRegions(KEY_REGION_LIST).filterNot { it.id.startsWith("default_") }
+    /** Regiones de traducción de una pantalla, activas o no; sin ninguna activa se lee entera. */
+    fun translationZones(displayId: Int): List<RegionEntry> =
+        if (sp.contains("translation_zones_$displayId")) readRegions("translation_zones_$displayId")
+        else listOfNotNull(regionBefore043(displayId))
+    fun setTranslationZones(displayId: Int, zones: List<RegionEntry>) = writeRegions("translation_zones_$displayId", zones)
+    fun activeZones(displayId: Int) = translationZones(displayId).filter { it.enabled }
 
-    fun selectedRegionIdForDisplay(displayId: Int): String = regionMap().optString(displayId.toString())
-
-    fun setSelectedRegionIdForDisplay(displayId: Int, id: String) = sp.edit {
-        putString(KEY_SELECTED_REGION_BY_DISPLAY, regionMap().put(displayId.toString(), id).toString())
-    }
-
-    fun setCustomRegion(displayId: Int, region: RegionEntry) {
-        val own = region.copy(label = "", id = "propia-$displayId")
-        writeRegions(KEY_REGION_LIST, readRegions(KEY_REGION_LIST).filterNot { it.id == own.id } + own)
-        setSelectedRegionIdForDisplay(displayId, own.id)
-    }
-
-    fun clearCustomRegion(displayId: Int) {
-        writeRegions(KEY_REGION_LIST, readRegions(KEY_REGION_LIST).filterNot { it.id == "propia-$displayId" })
-        setSelectedRegionIdForDisplay(displayId, DEFAULT_REGION_LIST[0].id)
-    }
-
-    /** Zonas que nunca se leen (minimapa, barras de vida, estadísticas del emulador). */
+    /** Zonas que nunca se leen (minimapa, barras de vida, estadísticas del emulador); mandan sobre las anteriores. */
     fun exclusionZones(displayId: Int): List<RegionEntry> = readRegions("exclusion_zones_$displayId")
-    fun addExclusionZone(displayId: Int, zone: RegionEntry) =
-        writeRegions("exclusion_zones_$displayId", exclusionZones(displayId) + zone)
-    fun clearExclusionZones(displayId: Int) = sp.edit { remove("exclusion_zones_$displayId") }
+    fun setExclusionZones(displayId: Int, zones: List<RegionEntry>) = writeRegions("exclusion_zones_$displayId", zones)
+    fun activeExclusions(displayId: Int) = exclusionZones(displayId).filter { it.enabled }
+
+    /** La zona única que guardaban las versiones anteriores. */
+    private fun regionBefore043(displayId: Int): RegionEntry? {
+        val id = regionMap().optString(displayId.toString())
+        return (DEFAULT_REGION_LIST + readRegions(KEY_REGION_LIST)).firstOrNull { it.id == id && !it.isFullScreen }
+    }
 
     private fun regionMap(): JSONObject =
         runCatching { JSONObject(sp.getString(KEY_SELECTED_REGION_BY_DISPLAY, null) ?: "{}") }.getOrDefault(JSONObject())
@@ -187,6 +179,7 @@ class Prefs internal constructor(
                 left = o.optDouble("left", 0.0).toFloat(),
                 right = o.optDouble("right", 1.0).toFloat(),
                 id = o.getString("id"),
+                enabled = o.optBoolean("enabled", true),
             )
         }
     }.getOrDefault(emptyList())
@@ -196,7 +189,8 @@ class Prefs internal constructor(
         for (e in list) {
             array.put(
                 JSONObject().put("label", e.label).put("top", e.top.toDouble()).put("bottom", e.bottom.toDouble())
-                    .put("left", e.left.toDouble()).put("right", e.right.toDouble()).put("id", e.id),
+                    .put("left", e.left.toDouble()).put("right", e.right.toDouble()).put("id", e.id)
+                    .put("enabled", e.enabled),
             )
         }
         sp.edit { putString(key, array.toString()) }
@@ -212,8 +206,41 @@ class Prefs internal constructor(
     /** Glosario común a todos los juegos; ver `TextFilter.parseGlossary`. */
     var textGlossary by text("text_glossary", DEFAULT_GLOSSARY)
 
-    /** Nombre del juego activo, o vacío. Cada juego añade sus propios términos. */
+    /** Nombre del juego activo, o vacío. Ver [switchGame]. */
     var gameProfile by text(KEY_GAME_PROFILE)
+        private set
+
+    /**
+     * Cambia de juego: guarda los ajustes de [isPerGame] en el que se deja y repone los
+     * del que entra. Uno nuevo empieza con los que haya en ese momento. «Ninguno» también
+     * tiene los suyos, así que volver a él los recupera.
+     */
+    fun switchGame(game: String) {
+        if (game == gameProfile) return
+        val saved = JSONObject()
+        sp.all.filterKeys(::isPerGame).forEach { (key, value) ->
+            // La inicial del tipo: un entero y un decimal de JSON no se distinguen al volver.
+            saved.put(key, (value ?: return@forEach).javaClass.simpleName.take(1) + value)
+        }
+        val next = sp.getString("game_settings_$game", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        sp.edit {
+            putString("game_settings_$gameProfile", saved.toString())
+            putString(KEY_GAME_PROFILE, game)
+            if (next == null) return@edit
+            sp.all.keys.filter(::isPerGame).forEach { remove(it) }
+            for (key in next.keys()) {
+                val value = next.getString(key)
+                when (value.first()) {
+                    'B' -> putBoolean(key, value.drop(1).toBoolean())
+                    'I' -> putInt(key, value.drop(1).toInt())
+                    'F' -> putFloat(key, value.drop(1).toFloat())
+                    'S' -> putString(key, value.drop(1))
+                }
+            }
+        }
+    }
+
+    private fun isPerGame(key: String) = key in PER_GAME_KEYS || PER_GAME_PREFIXES.any(key::startsWith)
     val gameProfiles: List<String>
         get() = (sp.getStringSet("game_profiles", null) ?: emptySet()).sorted()
 
@@ -222,10 +249,13 @@ class Prefs internal constructor(
         putStringSet("game_profiles", (gameProfiles + game).toSet())
         putString("glossary_game_$game", glossary)
     }
-    fun deleteGame(game: String) = sp.edit {
-        putStringSet("game_profiles", (gameProfiles - game).toSet())
-        remove("glossary_game_$game")
-        if (gameProfile == game) remove(KEY_GAME_PROFILE)
+    fun deleteGame(game: String) {
+        if (gameProfile == game) switchGame("")
+        sp.edit {
+            putStringSet("game_profiles", (gameProfiles - game).toSet())
+            remove("glossary_game_$game")
+            remove("game_settings_$game")
+        }
     }
 
     /** Añade o cambia un término; sin [translation], el nombre se conserva siempre. */
@@ -398,6 +428,12 @@ class Prefs internal constructor(
         const val KEY_TARGET_LANG = "target_lang"
         private const val KEY_TARGET_CHINESE_VARIANT = "target_chinese_variant"
         const val KEY_GAME_PROFILE = "game_profile"
+        private val PER_GAME_KEYS = setOf(
+            KEY_SOURCE_LANG, KEY_TARGET_LANG, KEY_TARGET_CHINESE_VARIANT, KEY_TRANSLATION_ENGINE, "auto_detect_lang",
+            KEY_REGION_LIST, KEY_SELECTED_REGION_BY_DISPLAY, KEY_PERFORMANCE_MODE, "capture_interval_sec", "vertical_text_grow",
+        )
+        private val PER_GAME_PREFIXES = listOf("ocr_backend_", "translation_zones_", "exclusion_zones_", "overlay_")
+        const val KEY_PERFORMANCE_MODE = "performance_mode"
         private const val KEY_DISPLAY_IDS = "capture_display_ids"
         private const val KEY_REGION_LIST = "region_list"
         private const val KEY_SELECTED_REGION_BY_DISPLAY = "selected_region_by_display"
