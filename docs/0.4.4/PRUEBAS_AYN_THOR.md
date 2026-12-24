@@ -9,8 +9,8 @@ foto de las dos pantallas ayuda.
 
 ## Bloque A — Que siga funcionando lo que ya aprobaste
 
-**1. Actualizar encima.** Refirma como la última vez (`docs/0.4.0/COMPILACION_Y_FIRMA.md`)
-e instala sin desinstalar.
+**1. Actualizar encima.** Con el APK de firma permanente (`firma/README.md`), sin desinstalar.
+Si Android lo rechaza, no desinstales: anota el mensaje.
 Debe: abrir con tus idiomas, regiones, historial y modelos. Anota: lo que falte.
 
 **2. Iniciar, una captura y Detener.**

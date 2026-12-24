@@ -11,7 +11,7 @@ públicos: **la clave y su contraseña no se guardan nunca en el repositorio.**
 
 ## Situación
 
-- Los APK 0.4.0, 0.4.1 y 0.4.4 llevan una clave de depuración creada en un contenedor temporal:
+- Los APK entregados hasta la 0.4.1 llevan una clave de depuración creada en un contenedor temporal:
   `06fc2af55ef765b46bf470d5467c063cb480f9c657a44b571ab7ae8373098172`.
 - Android 9 o posterior admite cambiar de clave **sin desinstalar** si la vieja firma un traspaso a
   la nueva (firma v3). Hace falta la vieja una sola vez, para crear `traductor.lineage`.

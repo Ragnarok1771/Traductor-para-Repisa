@@ -3,10 +3,10 @@
 Android solo instala encima si la firma es la misma. Tu 0.3.0 lleva la clave de
 depuración de tu Windows. El APK entregado lleva otra, así que hay dos caminos.
 
-Los APK 0.4.0, 0.4.1 y 0.4.4 tal como se entregan llevan una clave de depuración
+Los APK 0.4.0 y 0.4.1 tal como se entregaron llevan una clave de depuración
 creada en un servidor temporal (`06fc2af55ef765b46bf470d5467c063cb480f9c657a44b571ab7ae8373098172`).
-Esa clave no está en el repositorio y puede perderse. La que da continuidad es la
-de tu Windows: **refirma siempre** y guarda una copia de su `debug.keystore`.
+Esa clave no está en el repositorio y puede perderse. Para dejar
+de depender de ella y de la de tu Windows: [firma/README.md](../../firma/README.md).
 
 ## A. Refirmar con tu clave (conserva los ajustes)
 

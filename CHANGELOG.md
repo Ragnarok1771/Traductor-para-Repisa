@@ -1,6 +1,6 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
-## 0.4.4 — 2026-12-24 (entrega para revisión)
+## 0.4.4 — 2026-12-24
 Entrega conjunta de la 0.4.2, la 0.4.3 y la 0.4.4. versionCode 107. Detalle en
 `docs/0.4.4/INFORME_TECNICO.md`.
 
