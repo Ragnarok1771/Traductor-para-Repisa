@@ -18,6 +18,7 @@ import androidx.fragment.app.DialogFragment
 import com.yumikata.app.PlayTranslateAccessibilityService
 import com.yumikata.app.R
 import com.yumikata.app.comboTakesTypingKey
+import com.yumikata.app.isSystemKey
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.isVisible
 import androidx.core.view.isGone
@@ -38,14 +39,6 @@ class HotkeySetupDialog : DialogFragment() {
 
     companion object {
         private const val HOLD_DURATION_MS = 2000L
-
-        private val SYSTEM_KEYS = setOf(
-            KeyEvent.KEYCODE_BACK,
-            KeyEvent.KEYCODE_HOME,
-            KeyEvent.KEYCODE_VOLUME_UP,
-            KeyEvent.KEYCODE_VOLUME_DOWN,
-            KeyEvent.KEYCODE_POWER
-        )
 
         private const val ARG_TITLE = "title"
 
@@ -127,7 +120,7 @@ class HotkeySetupDialog : DialogFragment() {
         // happily bound keys from sources the hotkey path drops, and the user
         // got a row that reads as set but never triggers.
         if (!PlayTranslateAccessibilityService.isHotkeyEligible(event)) return false
-        if (event.keyCode in SYSTEM_KEYS) return false
+        if (event.keyCode == KeyEvent.KEYCODE_BACK || isSystemKey(event.keyCode)) return false
 
         // Resolved here, on the event, because it takes the sending device's
         // key character map — by the time the combo is committed we only have

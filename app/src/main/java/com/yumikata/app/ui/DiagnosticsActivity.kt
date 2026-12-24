@@ -117,8 +117,12 @@ class DiagnosticsActivity : PageActivity() {
         appendLine()
         for (stage in LiveStats.Stage.entries) appendLine("${stage.title}: ${LiveStats.of(stage) ?: "sin medidas"}")
         appendLine()
-        append("Errores recientes: ")
         val clock = SimpleDateFormat("HH:mm:ss", Locale.ROOT)
+        fun last(event: Pair<Long, String>?) = event?.let { (at, what) -> "${clock.format(Date(at))}, $what" } ?: "nada todavía"
+        appendLine("Lo último que ocultó los cuadros: ${last(LiveStats.lastHidden)}")
+        appendLine("Lo último que detuvo la sesión: ${last(LiveStats.lastStop)}")
+        appendLine()
+        append("Errores recientes: ")
         append(LiveStats.errors.joinToString("") { (at, what) -> "\n${clock.format(Date(at))} $what" }.ifEmpty { "ninguno" })
     }
 

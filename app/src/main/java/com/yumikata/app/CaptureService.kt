@@ -40,6 +40,7 @@ import com.yumikata.app.ocr.registry.selectionToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -324,6 +325,7 @@ class CaptureService : Service() {
             ACTION_TRANSLATE_NOW -> translateNow()
             ACTION_START_LIVE -> if (!isLive && !isLiveStartPending) toggleLive()
             ACTION_PREVIEW -> takePreview()
+            ACTION_COMPARE -> compare()
         }
         updateForegroundState()
         return START_NOT_STICKY
@@ -1489,12 +1491,14 @@ class CaptureService : Service() {
         sessionStopping = true
         try {
             Log.i(TAG, "stopCaptureSession($reason)")
+            LiveStats.stopped(reason)
             holdActive = false
             hotkeyActive = false
             oneShotJob?.cancel()
             oneShotJob = null
             oneShotManager.cancel()
             stopLive()
+            com.yumikata.app.filter.SessionNames.reset()
             autoLanguage.reset()
             _panelState.value = PanelState.Idle
             mediaProjectionControllerIfInitialized?.destroy()
@@ -1628,7 +1632,56 @@ class CaptureService : Service() {
     /** Imagen del juego para el editor de regiones: solo en memoria, hasta que la pantalla se cierra. */
     val preview = MutableStateFlow<Bitmap?>(null)
 
-    private fun takePreview() {
+    private fun takePreview() = withOneCapture {
+        preview.value = CaptureBackendResolver.active().captureSource?.requestClean(primaryGameDisplayId())?.bitmap
+    }
+
+    /** Guarda la [com.yumikata.app.diagnostics.Comparison] de lo que haya ahora en el juego. */
+    private fun compare() = withOneCapture {
+        val done = try {
+            "Guardada en " + takeComparison(primaryGameDisplayId())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "comparison failed: ${e.javaClass.simpleName}")
+            LiveStats.error("La captura comparativa falló (${e.javaClass.simpleName})")
+            "No se pudo hacer la captura comparativa. " + (e as? java.io.IOException)?.message.orEmpty()
+        }
+        Toast.makeText(this@CaptureService, done, Toast.LENGTH_LONG).show()
+    }
+
+    private suspend fun takeComparison(displayId: Int): String {
+        val frame = CaptureBackendResolver.active().captureSource?.requestClean(displayId)
+            ?: throw java.io.IOException("Android no entregó la imagen.")
+        val raw = frame.bitmap
+        try {
+            var unfiltered: OcrManager.OcrResult? = null
+            val pipeline = runOcrRead(raw, displayId, frame.includesSystemUi, frame.includesOwnOverlays) { unfiltered = it }.result
+            val prefs = Prefs(this)
+            val boxes = pipeline?.let {
+                TranslationOneShotProcessor(cachedTranslations(it.ocrResult.groups.map { g -> g.text }), ::translateGroupsSeparately)
+                    .buildBoxes(it.ocrResult, raw, it.cropLeft, it.cropTop, it.screenshotW, it.screenshotH) {}
+            }.orEmpty()
+            val crop = pipeline?.run { Rect(cropLeft, cropTop, cropLeft + cropWidth, cropTop + cropHeight) }
+                ?: OverlayToolkit.computeOcrCrop(raw.width, raw.height, activeRegionForDisplay(displayId), statusBarHeightForFrame(displayId, frame.includesSystemUi))
+            val comparison = com.yumikata.app.diagnostics.Comparison(
+                raw, unfiltered, boxes, crop, pipeline?.ocrResult?.keptBounds.orEmpty(),
+                prefs.activeExclusions(displayId).map { it.toRect(raw.width, raw.height) },
+                header = "Traductor ${BuildConfig.VERSION_NAME} · ${prefs.sourceLangId.displayName()} → ${prefs.targetLang} · " +
+                    "modo ${ReadingMode.of(prefs).title} · lectura ${unfiltered?.engineBackend ?: "sin texto"} · " +
+                    "traducción ${prefs.translationEngine}",
+                why = { com.yumikata.app.filter.OcrFilter.why(it, prefs) },
+            )
+            val display = getSystemService(DisplayManager::class.java).getDisplay(displayId)
+            comparison.compose(display?.let(::createDisplayContext) ?: this)
+            return withContext(Dispatchers.IO) { comparison.save(this@CaptureService) }
+        } finally {
+            raw.recycle()
+        }
+    }
+
+    /** Lo que se hace con una sola captura, pedida a mano. */
+    private fun withOneCapture(work: suspend () -> Unit) {
         if (!notificationShows()) return
         val job = serviceScope.launch {
             if (!CaptureBackendResolver.active().ensureCaptureReady()) {
@@ -1638,7 +1691,7 @@ class CaptureService : Service() {
             configureSavedIfNeeded()
             updateForegroundState()
             ensureActive()
-            preview.value = CaptureBackendResolver.active().captureSource?.requestClean(primaryGameDisplayId())?.bitmap
+            work()
         }
         if (isLive) return
         oneShotJob?.cancel()
@@ -1818,6 +1871,7 @@ class CaptureService : Service() {
         displayId: Int,
         frameIncludesSystemUi: Boolean = true,
         frameIncludesOwnOverlays: Boolean,
+        onUnfiltered: ((OcrManager.OcrResult) -> Unit)? = null,
     ): OverlayToolkit.OcrPipelineRead {
         val prefs = Prefs(this)
         autoLanguage.probe(raw)
@@ -1831,7 +1885,7 @@ class CaptureService : Service() {
         val feedback = if (isLive) liveFeedback else null
         var passToken: LiveSessionFeedback.OcrPassToken? = null
         val request = ReadRequest(srcId, screenshotWidth = raw.width, targetLang = prefs.targetLang, frameId = frameId)
-            .copy(beforeDeviceOcr = { passToken = feedback?.beginOcrPass(displayId) })
+            .copy(beforeDeviceOcr = { passToken = feedback?.beginOcrPass(displayId) }, onUnfiltered = onUnfiltered)
         try {
             val read = LiveStats.timed(LiveStats.Stage.READ) { OverlayToolkit.runOcrPipeline(
                 raw,
@@ -2155,6 +2209,7 @@ class CaptureService : Service() {
 
         const val ACTION_STOP_SESSION = "com.yumikata.app.action.STOP_SESSION"
         const val ACTION_START_LIVE = "com.yumikata.app.action.START_LIVE"
+        const val ACTION_COMPARE = "com.yumikata.app.action.COMPARE"
         const val ACTION_PREVIEW = "com.yumikata.app.action.PREVIEW"
         const val ACTION_TRANSLATE_NOW = "com.yumikata.app.action.TRANSLATE_NOW"
 

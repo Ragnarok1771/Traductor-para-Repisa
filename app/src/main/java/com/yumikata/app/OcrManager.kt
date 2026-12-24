@@ -253,12 +253,7 @@ class OcrManager private constructor() {
         screenshotWidth: Int = 0,
         recipe: OcrPreprocessingRecipe = selectOcrRecipe(SourceLanguageProfiles[source].translationCode),
         regionPreFilter: com.yumikata.app.ocr.core.RegionPreFilter? = null,
-        /** Document layout bias: grouping may borrow the page's dominant line
-         *  rhythm as bootstrap evidence in the ambiguous gap band (airy
-         *  document leading otherwise starves there — see
-         *  LayoutAnalyzer.documentPitch). Game/live surfaces leave this off:
-         *  menus are rhythmic too, and the band's refusal protects them. */
-        documentLayoutBias: Boolean = false,
+        strategy: com.yumikata.app.ocr.core.GroupingStrategy? = null,
     ): OcrResult? {
         val sourceLang = SourceLanguageProfiles[source].translationCode
         val output = OcrPipeline.run(
@@ -270,7 +265,7 @@ class OcrManager private constructor() {
             darkBackgroundProvider = { sampleIsDarkBackground(bitmap) },
             refineWithMangaOcr = shouldRefineMangaOcr(source),
             regionPreFilter = regionPreFilter,
-            documentLayoutBias = documentLayoutBias,
+            strategy = strategy,
             filterRuby = filterFuriganaEnabled && source == SourceLangId.JA,
         ) ?: return null
 

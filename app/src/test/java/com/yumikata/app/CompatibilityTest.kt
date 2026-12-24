@@ -35,6 +35,7 @@ import com.yumikata.app.ui.TranslationOverlayView
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -126,13 +127,17 @@ class CompatibilityTest {
         var kept = 0
         var toKeep = 0
         val sizes = ArrayList<Float>()
+        /** Qué se dibujó y dónde: texto, tamaño y centro. */
+        val drawn = ArrayList<Triple<String, Float, PointF>>()
         val score get() = "$translated/$expected"
     }
 
-    private fun run(file: File): Outcome {
+    /** [shake]: el mismo fotograma leído otra vez, con cajas y colores que bailan un poco. */
+    private fun run(file: File, shake: Boolean = false): Outcome {
         val scene = JSONObject(file.readText())
         val out = Outcome(scene.getInt("n"), scene.getString("titulo"), scene.getBoolean("reserva"))
         val game = BitmapFactory.decodeFile(file.path.replace(".json", ".jpg")).copy(Bitmap.Config.ARGB_8888, true)
+        if (shake) tremble(game)
         val glossary = TextFilter.parseGlossary(Prefs(ctx).activeGlossary)
         val truths = scene.getJSONArray("textos").objects().map {
             Truth(it.getString("t"), TextFilter.direct(it.getString("t"), glossary, "es") ?: it.optString("es").takeIf { s -> !it.isNull("es") } ?: it.getString("t"), it.getString("rol"), it.getJSONArray("b").rect())
@@ -141,6 +146,7 @@ class CompatibilityTest {
         val zones = scene.getJSONArray("zonas").let { z -> (0 until z.length()).map { z.getJSONArray(it).rect() } }
         // La app pinta de negro lo excluido antes de leer: aquí se quita de la lectura.
         val reading = scene.getJSONArray("lectura").objects().filter { r -> zones.none { it.contains(r.getJSONArray("b").rect()) } }
+            .mapIndexed { i, r -> if (shake) shifted(r, i % 3 - 1) else r }
         val lang = SourceLangId.fromCode(scene.getString("idioma"))!!
         Prefs(ctx).sourceLang = lang.code
 
@@ -170,9 +176,39 @@ class CompatibilityTest {
         layOut()
         view.setBoxes(boxes, 0, 0, game.width, game.height, growthLimits = GrowthLimits(Rect(0, 0, game.width, game.height), ocr?.keptBounds.orEmpty() + zones))
         layOut()
+        if (System.getenv("ESCENA") == "${out.number}") view.placed().forEach { (box, frame, px) -> println("CAJA $frame letra $px de $box") }
+        for ((box, frame, px) in view.placed()) out.drawn += Triple(box.translatedText, px, PointF(frame.exactCenterX(), frame.exactCenterY()))
+        if (shake) return out
         save(out, game, view)
         judge(out, truths, icons, zones, boxes.mapIndexed { i, b -> b to view.getChildAt(i) }.filter { it.second.visibility == android.view.View.VISIBLE }, game)
         return out
+    }
+
+    /** Ruido de compresión: cada píxel cambia hasta 3 de 255. */
+    private fun tremble(game: Bitmap) {
+        val px = IntArray(game.width * game.height).also { game.getPixels(it, 0, game.width, 0, 0, game.width, game.height) }
+        val random = java.util.Random(7)
+        for (i in px.indices) {
+            val d = random.nextInt(7) - 3
+            fun c(shift: Int) = ((px[i] shr shift and 0xFF) + d).coerceIn(0, 255) shl shift
+            px[i] = 0xFF shl 24 or c(16) or c(8) or c(0)
+        }
+        game.setPixels(px, 0, game.width, 0, 0, game.width, game.height)
+    }
+
+    private fun shifted(r: JSONObject, d: Int) = JSONObject(r.toString()).apply {
+        val b = getJSONArray("b")
+        put("b", JSONArray(listOf(b.getInt(0) + d, b.getInt(1), b.getInt(2) + d, b.getInt(3) + d)))
+    }
+
+    /** Lo que cambiaría a la vista entre dos lecturas del mismo fotograma. */
+    private fun changes(a: Outcome, b: Outcome): List<String> {
+        if (a.drawn.map { it.first }.sorted() != b.drawn.map { it.first }.sorted()) return listOf("cambian los textos: ${a.drawn.map { it.first } - b.drawn.map { it.first }.toSet()} / ${b.drawn.map { it.first } - a.drawn.map { it.first }.toSet()}")
+        return a.drawn.mapNotNull { (text, px, at) ->
+            val (_, px2, at2) = b.drawn.filter { it.first == text }.minBy { abs(it.third.x - at.x) + abs(it.third.y - at.y) }
+            val moved = max(abs(at.x - at2.x), abs(at.y - at2.y))
+            if (abs(px - px2) > max(2.5f, 0.1f * px) || moved > 6f) "«$text» ${px.toInt()}→${px2.toInt()} px, se mueve ${moved.toInt()}" else null
+        }
     }
 
     private fun judge(
@@ -249,17 +285,24 @@ class CompatibilityTest {
 
     @Test fun `los escenarios de compatibilidad`() {
         val files = File(javaClass.getResource("/escenas")!!.toURI()).listFiles { f -> f.extension == "json" }!!.sorted()
-        val results = files.map(::run)
+        val results = files.map { run(it) }
+        val again = files.map { run(it, shake = true) }
+        val unsteady = results.zip(again) { a, b -> changes(a, b).map { "${a.number}: $it" } }.flatten()
         val report = buildString {
             appendLine("| N.º | Escenario | Traducido bien | Conservado | Tamaño frente al original | Fallos |")
             appendLine("|---|---|---|---|---|---|")
             for (r in results) {
                 val size = if (r.sizes.isEmpty()) "—" else "%.0f–%.0f %%".format(r.sizes.min() * 100, r.sizes.max() * 100)
-                appendLine("| ${r.number} | ${r.title} | ${r.score} | ${r.kept}/${r.toKeep} | $size | ${r.faults.joinToString("; ").ifEmpty { "ninguno" }} |")
+                val held = if (r.held) " (reserva)" else ""
+                appendLine("| ${r.number} | ${r.title.removePrefix("Reserva: ")}$held | ${r.score} | ${r.kept}/${r.toKeep} | $size | ${r.faults.joinToString("; ").ifEmpty { "ninguno" }} |")
             }
+            appendLine("\nSegunda lectura del mismo fotograma con ruido, cambios a la vista: ${unsteady.joinToString("; ").ifEmpty { "ninguno" }}")
         }
         dir.resolve("resultados.md").writeText(report)
         println(report)
         assertTrue(results.size >= 26)
+        assertEquals(emptyList<String>(), results.flatMap { r -> r.faults.map { "${r.number}: $it" } })
+        // «GOLD 1250» está justo en la separación que une o no la cifra a su palabra: se ve igual de las dos formas.
+        assertEquals(unsteady.toString(), listOf("2"), unsteady.map { it.substringBefore(':') })
     }
 }

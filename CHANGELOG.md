@@ -4,6 +4,25 @@
 Entrega conjunta de la 0.4.2, la 0.4.3 y la 0.4.4. versionCode 107. Detalle en
 `docs/0.4.4/INFORME_TECNICO.md`.
 
+**Cualquier juego, desde el primer momento**
+- Los nombres de personaje se deducen de la pantalla: lo que encabeza una barra de salud o distintos diálogos no se traduce («Lent» ya no es «Cuaresma»). Se puede apagar en Ajustes → OCR → Nombres propios.
+- Terminología común de videojuegos para etiquetas enteras en inglés y japonés («Gathering Tools» → «Útiles de recolección»). El glosario de la persona manda.
+- Las barras de controles se traducen por palabras y dejan a la vista cada botón (B, A, L1…).
+- Las etiquetas partidas en dos o tres renglones se traducen como una; las opciones de recuadros distintos, por separado.
+- Los restos de una o dos letras ya no producen cuadros fantasma.
+
+**Aspecto**
+- El fondo del cuadro toma el color exacto que rodea al texto y, si cambia de un lado a otro, lo reconstruye. Los marcos no se tapan.
+- Cada fila de un menú conserva su sangría o su alineación a la derecha, y los iconos pequeños pegados a un texto no se tapan.
+- El grosor imita al original y los textos que en el juego miden igual llevan el mismo tamaño.
+- El japonés vertical se escribe en horizontal. Se cambia en Ajustes → Superposición.
+- Fuente nueva «De píxeles».
+
+**Modos y herramientas**
+- Modo de lectura: Automático, Menús e inventarios, Diálogos y novelas visuales, Subtítulos, Retro y Personalizado. Cada juego recuerda el suyo.
+- Captura comparativa: a mano, guarda en Descargas/Traductor el original, la traducción reconstruida, un diagnóstico y un informe.
+- Encender, volumen y captura de pantalla ya no ocultan la traducción. Si Android cierra el permiso de captura, Traductor lo dice. Diagnóstico enseña lo último que ocultó los cuadros o detuvo la sesión.
+
 **Velocidad y consumo**
 - Una pantalla que no cambia ya no se vuelve a leer, tenga texto o no. Antes solo se evitaba en algunos casos y con imágenes idénticas al píxel.
 - Las escenas que no dejan de moverse y no traen texto nuevo se leen menos veces.

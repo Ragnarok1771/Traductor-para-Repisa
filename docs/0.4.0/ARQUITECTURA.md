@@ -29,6 +29,10 @@ traducción, y solo si la persona eligió el motor en línea.
 | `LookGate` | Decide si una captura merece otra lectura y espacia las de escenas que no paran. |
 | `Performance` | Los tres modos: pausa entre miradas y mínimo entre lecturas de una escena animada. |
 | `diagnostics/LiveStats`, `EngineTrial` | Medidas de la sesión y comparación de motores en la consola. |
+| `diagnostics/Comparison` | Captura comparativa: original, traducción reconstruida, diagnóstico e informe en Descargas. |
+| `ReadingMode` | Modos de lectura: conjuntos de ajustes de agrupación y letra. |
+| `SourceLayout` | Mide letra, alineación, marcos y sitio libre del original. |
+| `filter/OcrFilter` | Iconos, restos, nombres por contexto y botones de mando, antes de traducir. |
 | `OneShotManager` | «Una captura» y el atajo de mantener pulsado. |
 | `OverlayUiController` | Única clase que pone ventanas sobre el juego. |
 | `translation/TranslationBackendRegistry` | Orden de motores y paso al siguiente si uno falla. |

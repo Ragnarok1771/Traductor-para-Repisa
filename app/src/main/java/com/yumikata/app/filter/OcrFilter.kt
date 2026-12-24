@@ -15,6 +15,22 @@ import kotlin.math.abs
  *  dibuje: lo que se conserva no genera caja ni queda tapado por otra. */
 object OcrFilter {
 
+    /** El motivo por el que [text] no se tradujo, para la captura comparativa. */
+    fun why(text: String, prefs: Prefs): String {
+        val own = TextFilter.parseGlossary(prefs.activeGlossary)
+        fun isIn(terms: List<TextFilter.Term>) = terms.any { it.isName && it.source.equals(text.trim(), ignoreCase = true) }
+        val letters = text.count { it.isLetter() }
+        return when {
+            isIn(own) -> "nombre del glosario"
+            isIn(SessionNames.terms(own)) -> "nombre deducido de la pantalla"
+            letters == 0 -> "solo cifras o signos"
+            letters <= 2 -> "icono, control o resto de lectura"
+            text.any { it.isDigit() } -> "dato del juego"
+            prefs.targetLang == "es" && TextFilter.isProbablySpanish(text) -> "ya está en español"
+            else -> "zona excluida, control o fuera de las regiones"
+        }
+    }
+
     fun apply(result: OcrResult, prefs: Prefs): OcrResult? {
         if (!prefs.textFilterEnabled) return result
         val own = TextFilter.parseGlossary(prefs.activeGlossary)

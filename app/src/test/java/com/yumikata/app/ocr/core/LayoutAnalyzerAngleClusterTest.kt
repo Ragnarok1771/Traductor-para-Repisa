@@ -160,29 +160,6 @@ class LayoutAnalyzerAngleClusterTest {
     }
 
     @Test
-    fun framedPins_clampTheUnionInFrame() {
-        // A framed strategy's pins are frame-space u-values; the assembly must
-        // clamp the in-frame union to them before rotating back — the angled
-        // analogue of a list row pinned to its column edges.
-        val pinningStrategy = object : GroupingStrategy {
-            override val name = "pinning-stub"
-            override fun group(regions: List<RecognizedRegion>, ctx: GroupingContext): List<ProposedGroup> {
-                val union = regions.map { it.box.bounds }.reduce { a, b -> Rect(a).apply { union(b) } }
-                // Pin 60px wider than the natural union on each side.
-                return listOf(ProposedGroup(regions, union.left - 60, union.right + 60))
-            }
-        }
-        val lines = stack(listOf("alpha", "beta"), 20f, 500f, 400f)
-        val unpinned = analyze(lines).single()
-        val pinned = LayoutAnalyzer.analyze(
-            lines, sourceLang = "en", screenshotWidthInRegionSpace = 0f, strategy = pinningStrategy,
-        ).single()
-        assertEquals(20f, pinned.angleDeg, 0f)
-        assertEquals("pins widen the reading-axis extent by 120px", unpinned.orientedWidth + 120f, pinned.orientedWidth, 2f)
-        assertEquals("cross-axis extent unchanged", unpinned.orientedHeight, pinned.orientedHeight, 2f)
-    }
-
-    @Test
     fun foreignStrategy_returningCopies_fallsBackToSingletons() {
         val copyingStrategy = object : GroupingStrategy {
             override val name = "copying-stub"

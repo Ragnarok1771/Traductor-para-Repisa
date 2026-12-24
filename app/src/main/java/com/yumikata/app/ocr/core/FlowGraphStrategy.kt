@@ -348,6 +348,8 @@ class FlowGraphStrategy(
     private val labelColon: Boolean = true,
     // ── stage 5: list ────────────────────────────────────────────────────────
     private val listEnabled: Boolean = true,
+    /** Toda pila de renglones independientes es una lista, por pocas filas que tenga. */
+    private val listAlways: Boolean = false,
     private val listMinRows: Int = 2,
     /** Fraction of screen width a menu column may span (spacious path). */
     private val listNarrow: Float = 0.17f,
@@ -477,13 +479,9 @@ class FlowGraphStrategy(
             return
         }
         if (looksLikeList(segRows, ctx)) {
-            // Pin each exploded row to the stack's own edges, like the
-            // production menu split, so the overlays align down the column.
-            val left = segRows.minOf { it.box.left }
-            val right = segRows.maxOf { it.box.right }
-            for (r in segRows) {
-                out += ProposedGroup(r.members, parentLeft = left, parentRight = right)
-            }
+            // Cada fila conserva sus bordes: con los del bloque se perdían la sangría y la
+            // alineación a la derecha, y el sitio para crecer lo da el fondo libre.
+            for (r in segRows) out += ProposedGroup(r.members)
         } else {
             out += ProposedGroup(segRows.flatMap { it.members })
         }
@@ -841,7 +839,7 @@ class FlowGraphStrategy(
      * to be free of continuation cues — every row a complete thought.
      */
     private fun looksLikeList(seg: List<Row>, ctx: GroupingContext): Boolean {
-        if (!listEnabled || seg.size < listMinRows) return false
+        if (!listEnabled || seg.size < if (listAlways) 2 else listMinRows) return false
         if (seg.any { it.vertical }) return false
         val screenWidth = ctx.screenshotWidthInRegionSpace
         if (screenWidth <= 0f) return false
@@ -853,6 +851,7 @@ class FlowGraphStrategy(
             }
         }
         if (isWrappedLabel(seg)) return false
+        if (listAlways) return true
         val em = seg.maxOf { it.em }
         val width = seg.maxOf { it.inHi } - seg.minOf { it.inLo }
         val pitch = (1 until seg.size).sumOf { seg[it].center - seg[it - 1].center } /

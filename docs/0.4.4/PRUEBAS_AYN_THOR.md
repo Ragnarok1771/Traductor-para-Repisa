@@ -33,10 +33,10 @@ la izquierda. Anota: qué texto sale más pequeño o tapa a otro.
 botas junto a Attacker, Defender y Supporter.
 Debe: el nombre sin una X delante, los iconos a la vista y solo la palabra traducida.
 
-**7. Nombres.** Panel → **Juego** → Añadir. Mantén pulsada «Lent» en el texto original
-del panel → Conservar siempre → glosario del juego. Haz lo mismo con «Ryza».
-Debe: quedar «Lent» y «Ryza» también dentro de las frases.
-Ojo: Ryza ya no viene protegida de fábrica, porque eso afectaba a todos los juegos.
+**7. Nombres.** Sin tocar el glosario, abre el menú con las fichas de Lent, Ryza y Tao.
+Debe: quedar los tres nombres igual, sin «Cuaresma». Luego mantén pulsado un nombre en el
+texto original del panel → Conservar siempre → glosario del juego.
+Debe: quedar igual también dentro de las frases. Anota: qué nombre se tradujo y dónde.
 
 **8. Cifras.** LV 13, HP 120/120, AM 6, 60 FPS.
 Debe: todo igual, salvo HP, que sale PS.
@@ -100,6 +100,37 @@ Debe: aparecer «Ver más antiguas».
 
 **24. Idioma automático.** De un juego japonés a uno en inglés.
 Debe: cambiar tras un par de lecturas.
+
+## Bloque E — Cualquier juego (0.4.4)
+
+**25. Las dos pantallas de tus fotos** (menú lateral y fichas de Atelier Ryza), en Automático.
+Debe: «Contenedor», «Misión», «Útiles de recolección», «Estado» dentro de su cartel; las
+fichas con nombre, PS y nivel sin taparse; «B» y «A» a la vista al pie.
+
+**26. Cinco juegos distintos** sin tocar ningún ajuste: uno japonés, uno retro, una novela
+visual, uno con mucho menú y uno en 3D.
+Anota de cada uno: qué se ve mal. Haz ahí una captura comparativa (prueba 28).
+
+**27. Modos.** Panel → **Modo de lectura**. En un menú que salga mezclado prueba «Menús e
+inventarios»; en un diálogo partido, «Diálogos y novelas visuales».
+Debe: cambiar sin detener y recordarse en ese juego.
+
+**28. Captura comparativa.** Con la traducción en marcha, botón **Captura comparativa**.
+Debe: explicar la primera vez qué guarda y dejar cuatro archivos en Descargas/Traductor.
+La imagen «traducida» es una reconstrucción, no una captura. Compárala con lo que ves.
+Contiene tu juego: compártela solo si quieres.
+
+**29. Captura de pantalla de la consola** con la traducción a la vista: primero con los
+botones y después con el gesto o el acceso rápido.
+Debe: seguir en marcha. Con el gesto pueden desaparecer los cuadros un instante y volver.
+Si no vuelven, no toques nada más: Diagnóstico → copia «Lo último que ocultó los cuadros» y
+«Lo último que detuvo la sesión».
+
+**30. Japonés vertical.**
+Debe: español en horizontal, legible. Anota: si tapa algo importante.
+
+**31. Quieto dos minutos** en un menú con varias etiquetas.
+Debe: no cambiar de tamaño ni bailar. Anota: qué texto se mueve.
 
 ## Todavía no disponible
 - Integración con Repisa.

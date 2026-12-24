@@ -122,19 +122,23 @@ object SourceLayout {
         val votes = all.mapNotNull { o ->
             val b = o.bounds
             val gap = max(a.top - b.bottom, b.top - a.bottom)
+            val left = abs(a.left - b.left)
+            val right = abs(a.right - b.right)
             when {
                 o === g || o.lines.size > 1 || o.angleDeg != 0f || o.orientation == TextOrientation.VERTICAL -> null
-                gap < 0 || gap > 3 * a.height() -> null
+                gap < 0 || gap > 8 * a.height() -> null
                 max(a.height(), b.height()) > 1.5f * minOf(a.height(), b.height()) -> null
                 // Dos textos igual de anchos coinciden por los dos lados y no dicen nada.
-                abs(a.width() - b.width()) <= 2 * tol -> null
-                abs(a.left - b.left) <= tol -> TextAlignment.LEFT
-                abs(a.right - b.right) <= tol -> TextAlignment.RIGHT
+                max(left, right) <= tol -> null
+                left <= tol && left <= right / 2 -> TextAlignment.LEFT
+                right <= tol && right <= left / 2 -> TextAlignment.RIGHT
                 abs(a.centerX() - b.centerX()) <= tol -> TextAlignment.CENTER
                 else -> null
             }
         }.groupingBy { it }.eachCount()
         val best = votes.maxByOrNull { it.value } ?: return null
+        // Dos centros coinciden por casualidad más que dos bordes: con uno solo decide el recuadro.
+        if (best.key == TextAlignment.CENTER && best.value < 2) return null
         return best.key.takeIf { votes.count { it.value == best.value } == 1 }
     }
 
@@ -189,14 +193,20 @@ object SourceLayout {
             for (i in 0 until n) {
                 val at = if (side == Side.LEFT || side == Side.TOP) n - 1 - i else i
                 var off = 0
+                var run = 0
+                var longest = 0
                 var r = 0; var g = 0; var b = 0
                 for (j in 0 until across) {
                     val p = if (horizontal) px[j * w + at] else px[at * w + j]
-                    if (differs(p, bg)) off++
+                    if (differs(p, bg)) { off++; run++; longest = max(longest, run) } else run = 0
                     r += Color.red(p); g += Color.green(p); b += Color.blue(p)
                 }
-                if (off * 10 > across) {
-                    if (done + i >= GLYPH_REMAINS) return lastClean
+                // Un icono pequeño encima de una frase larga ocupa poco de la fila, pero está ahí.
+                // La cola de una letra también sobresale, pero acaba enseguida.
+                val small = !horizontal && longest > area.height() / 4
+                if (off * 10 > across || small) {
+                    val remains = if (off * 10 > across) GLYPH_REMAINS else max(GLYPH_REMAINS, area.height() / 4)
+                    if (done + i >= remains) return lastClean
                 } else {
                     lastClean = done + i + 1
                     // Un degradado cambia poco a poco; un borde, de golpe.

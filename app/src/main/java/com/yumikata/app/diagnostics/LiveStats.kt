@@ -22,7 +22,29 @@ object LiveStats {
 
     val errors: List<Pair<Long, String>> @Synchronized get() = recentErrors.toList()
 
+    /** Qué ocultó la traducción por última vez y qué cerró la última sesión, para distinguir una cosa de la otra. */
+    @Volatile var lastHidden: Pair<Long, String>? = null
+        private set
+    @Volatile var lastStop: Pair<Long, String>? = null
+        private set
+
+    fun hidden(why: String) { lastHidden = System.currentTimeMillis() to why }
+
+    fun stopped(reason: String) {
+        lastStop = System.currentTimeMillis() to when (reason) {
+            "projection_lost" -> "Android cerró el permiso de captura"
+            "screen_off" -> "se apagó o bloqueó la pantalla"
+            "display_disconnected" -> "se desconectó la pantalla del juego"
+            "sin_notificacion" -> "faltaba la notificación"
+            "task_removed", "service_destroyed" -> "se cerró Traductor"
+            "backend_changed" -> "cambió la forma de capturar"
+            "free_memory" -> "se liberó la memoria"
+            else -> "se pulsó Detener"
+        }
+    }
+
     @Synchronized fun reset() {
+        lastHidden = null
         times.clear()
         recentErrors.clear()
         waitingSince = 0

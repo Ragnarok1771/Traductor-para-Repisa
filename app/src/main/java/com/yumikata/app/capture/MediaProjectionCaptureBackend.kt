@@ -57,7 +57,10 @@ object MediaProjectionCaptureBackend : CaptureBackend {
         overlayHost?.addTouchSentinel(displayId) {
             val refresh = CaptureService.instance
                 ?.let { Prefs(it).touchesRefreshTranslation } ?: true
-            if (refresh) onGameInput()
+            if (refresh) {
+                com.yumikata.app.diagnostics.LiveStats.hidden("un toque en el juego")
+                onGameInput()
+            }
         }
     }
 

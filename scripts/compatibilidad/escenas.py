@@ -153,4 +153,35 @@ def r26():
     e=E(26,'Reserva: controles al pie',bg=(12,12,16),reserva=True); x=300
     for k,t,s in(('L1','Previous','Anterior'),('R1','Next','Siguiente'),('X','Details','Detalles'),('Y','Sort','Ordenar'),('B','Close','Cerrar')): e.p((x,990,x+60,1040),(230,230,236),10); e.t(k,x+30,1015,32,rol='control',c=(20,20,26),a='mm'); b=e.t(t,x+76,1015,34,s,a='lm'); x=int(b[2])+50
     e.t('Journal',960,120,60,'Diario',a='mm',font=ORN); return e
-for k in [int(a) for a in sys.argv[2:]] or range(1,27): (globals().get(f's{k}') or globals()[f'r{k}'])().fin()
+# ── Segunda reserva: escritas con el código ya terminado, para medir lo que no se ha visto ──
+def r27():
+    e=E(27,'Reserva: diario de misiones',1920,1080,(28,34,30),reserva=True); K=dict(font='Oswald.ttf',w=400)
+    for i,(t,s,sel) in enumerate((('The Lost Heir','El heredero perdido',1),('A Bitter Harvest','Una cosecha amarga',0),('Rats in the Cellar','Ratas en el sótano',0),('Old Debts','Viejas deudas',0))): y=220+i*96; e.p((100,y,760,y+80),(70,84,60) if sel else (40,48,42),6); e.t(t,140,y+40,38,s,a='lm',**K)
+    e.t('Quests',140,110,56,'Misiones',font='Oswald.ttf',w=700); e.t('3/12',700,130,34,rol='cifra',a='ra',**K)
+    f=e.f('Oswald.ttf',34,300); L=['Lady Merrin believes that her brother is still alive.','Search the ruins north of the river and bring back','any proof you can find before the festival begins.']
+    for i,l in enumerate(L): e.d.text((860,260+i*52),l,font=f,fill=(220,224,210))
+    e.textos.append(dict(t=' '.join(L),es='Lady Merrin cree que su hermano sigue vivo. Registra las ruinas al norte del río y trae cualquier prueba que encuentres antes de que empiece el festival.',rol='traducir',b=[860,266,1600,404])); e.t('Reward: 450 gold',860,520,34,'Recompensa: 450 de oro',**K); return e
+def r28():
+    e=E(28,'Reserva: ajustes con valores a la derecha',1280,720,(240,242,246),reserva=True); K=dict(c=(40,44,54))
+    for i,(t,s,v,vs) in enumerate((('Difficulty','Dificultad','Normal','Normal'),('Text speed','Velocidad del texto','Fast','Rápida'),('Subtitles','Subtítulos','On','Activado'),('Music volume','Volumen de la música','80%',None),('Camera shake','Temblor de cámara','Off','Desactivado'))): y=130+i*90; e.t(t,200,y,30,s,**K); e.t(v,1080,y,30,vs,rol='traducir' if vs else 'cifra',a='ra',**K); e.d.line((190,y+58,1090,y+58),fill=(200,204,212),width=2)
+    e.t('Options',640,60,40,'Opciones',a='mm',**K); return e
+def r29():
+    e=E(29,'Reserva: menú japonés de combate',1920,1080,lang='ja',reserva=True); e.fondo('degradado'); e.p((120,620,620,1020),(14,16,40),18,(210,210,240),5)
+    for i,(t,s) in enumerate((('たたかう','Luchar'),('まほう','Magia'),('どうぐ','Objetos'),('にげる','Huir'))): e.t(t,220,660+i*88,50,s,font='DotGothic16-Regular.ttf',w=None)
+    e.p((680,620,1800,1020),(14,16,40),18,(210,210,240),5); e.t('HP 128/140',760,690,44,'PS 128/140','cifra',font=JP); e.t('MP 36/52',760,790,44,'PM 36/52','cifra',font=JP); e.t('スライムがあらわれた！',960,200,56,'¡Apareció un limo!',font='DotGothic16-Regular.ttf',w=None,a='mm'); return e
+def r30():
+    e=E(30,'Reserva: mapa con lugares y aviso',1920,1080,(196,180,140),reserva=True); K=dict(font='MedievalSharp.ttf',w=None,c=(60,40,20))
+    for t,s,x,y in(('Whispering Woods','Bosque Susurrante',420,300),('Harbor','Puerto',1400,260),('Abandoned Mill','Molino abandonado',900,560),('Castle','Castillo',1500,700)): e.d.ellipse((x-14,y-60,x+14,y-32),fill=(160,40,30)); e.iconos.append(dict(b=[x-14,y-60,x+14,y-32],k='marca')); e.t(t,x,y,44,s,a='mm',**K)
+    e.p((620,930,1300,1010),(40,28,16),10); e.t('You are being followed.',960,970,40,'Alguien te está siguiendo.',a='mm',font='MedievalSharp.ttf',w=None,c=(240,224,190)); return e
+def r31():
+    e=E(31,'Reserva: ficha de estado de un personaje',1920,1080,(44,30,54),reserva=True); e.p((140,140,820,940),(244,238,246),24); K=dict(c=(56,40,66))
+    e.t('Seraphine',480,210,60,'Serafina','nombre',a='mm',**K); e.t('HP 64/64',480,290,38,'PS 64/64','cifra',a='mm',**K)
+    for i,(t,s,v) in enumerate((('Attack','Ataque',18),('Dexterity','Destreza',22),('Charm','Encanto',31),('Resistance','Resistencia',14))): y=400+i*100; e.t(t,220,y,40,s,**K); e.t(str(v),740,y,40,rol='cifra',a='ra',**K)
+    e.t('Equipped Weapon',920,200,44,'Arma equipada'); e.t('Moonlit Dagger',980,280,38,'Daga lunar'); e.t('Sharp enough to cut through starlight.',980,340,30,'Tan afilada que corta la luz de las estrellas.'); return e
+def r32():
+    e=E(32,'Reserva: novela visual japonesa con opciones',1280,720,lang='ja',reserva=True); e.fondo('paisaje')
+    for i,(t,s) in enumerate((('手伝う','Ayudar'),('断る','Rechazar'))): e.p((400,200+i*100,880,270+i*100),(250,240,250),30,(200,120,170),3); e.t(t,640,235+i*100,34,s,font=JP,a='mm',c=(90,40,70))
+    e.p((60,500,1220,700),(250,246,252),20,(200,120,170),4); f=e.f('ShipporiMincho-Regular.ttf',32); L=['「もしよかったら、いっしょに図書館へ行きませんか。','　静かで落ち着く場所なんです」']
+    for i,l in enumerate(L): e.d.text((110,540+i*56),l,font=f,fill=(70,40,60))
+    e.textos.append(dict(t=''.join(L).replace('　',''),es='«Si te apetece, ¿vamos juntos a la biblioteca? Es un sitio tranquilo.»',rol='traducir',b=[116,546,870,628])); return e
+for k in [int(a) for a in sys.argv[2:]] or range(1,33): (globals().get(f's{k}') or globals()[f'r{k}'])().fin()

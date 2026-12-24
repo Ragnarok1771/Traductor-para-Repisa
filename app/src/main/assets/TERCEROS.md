@@ -11,6 +11,10 @@ OpenCC4J: chino simplificado y tradicional. Apache-2.0. https://github.com/houbb
 OkHttp, kotlinx, AndroidX y Material Components. Apache-2.0.
 Cabeceras y cargador de OpenCL, de Khronos. Apache-2.0.
 
+LETRA INCLUIDA
+
+Pixelify Sans, de The Pixelify Sans Project Authors: la letra «De píxeles». SIL Open Font License 1.1. https://github.com/eifetx/Pixelify-Sans
+
 MODELOS INCLUIDOS
 
 PaddleOCR (PP-OCR), de PaddlePaddle: detección y lectura de texto. Apache-2.0. https://github.com/PaddlePaddle/PaddleOCR

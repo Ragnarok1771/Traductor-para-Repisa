@@ -43,7 +43,8 @@ data class ReadRequest(
     val targetLang: String,
     val frameId: String,
     val regionPreFilter: RegionPreFilter? = null,
-    val documentLayoutBias: Boolean = false,
+    /** Recibe lo leído antes de filtrarlo; solo lo pide la captura comparativa. */
+    val onUnfiltered: ((OcrManager.OcrResult) -> Unit)? = null,
     val beforeDeviceOcr: (suspend () -> Unit)? = null,
 )
 
@@ -70,11 +71,16 @@ class DeviceFrameReader(
     override suspend fun read(bitmap: Bitmap, request: ReadRequest): FrameReading {
         request.beforeDeviceOcr?.invoke()
         return withContext(Dispatchers.Default) {
+            val prefs = Prefs(context)
             val ocr = ocrManager.recognise(
                 bitmap, request.sourceLangId, screenshotWidth = request.screenshotWidth,
                 regionPreFilter = request.regionPreFilter,
-                documentLayoutBias = request.documentLayoutBias,
-            )?.let { OcrFilter.apply(it.copy(groups = SourceLayout.splitByFrames(it.groups, bitmap)), Prefs(context)) }
+                strategy = prefs.grouping.strategy,
+            )?.let { read ->
+                val framed = read.copy(groups = SourceLayout.splitByFrames(read.groups, bitmap))
+                request.onUnfiltered?.invoke(framed)
+                OcrFilter.apply(framed, prefs)
+            }
             // Text found: the engine that produced it (null for the empty engine, which
             // keeps today's null provenance). Nothing found: the engine that looked.
             val attribution = if (ocr != null) attributionOf(ocr, context)

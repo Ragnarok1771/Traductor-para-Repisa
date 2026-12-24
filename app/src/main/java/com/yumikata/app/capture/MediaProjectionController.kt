@@ -1379,6 +1379,7 @@ class MediaProjectionController(private val service: CaptureService) {
     private fun onProjectionLost() {
         teardown()
         service.stopCaptureSession("projection_lost")
+        service.emitError("Android ha cerrado el permiso de captura y la sesión se ha detenido. Pulsa Iniciar para seguir.")
         PlayTranslateTileService.TileSync.refresh(service.applicationContext)
     }
 

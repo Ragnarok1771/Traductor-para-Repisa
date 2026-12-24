@@ -112,7 +112,8 @@ object OcrPipeline {
         darkBackgroundProvider: () -> Boolean,
         refineWithMangaOcr: Boolean = false,
         regionPreFilter: com.yumikata.app.ocr.core.RegionPreFilter? = null,
-        documentLayoutBias: Boolean = false,
+        /** Nulo: la estrategia de siempre. */
+        strategy: com.yumikata.app.ocr.core.GroupingStrategy? = null,
         /**
          * Debug-flag only; the caller also gates it on a Japanese source, since the filter's script test is
          * kana-based.
@@ -167,7 +168,7 @@ object OcrPipeline {
                 regions = regions,
                 sourceLang = sourceLang,
                 screenshotWidthInRegionSpace = screenshotWidth * rec.scaleFactor,
-                documentPitchPrior = documentLayoutBias,
+                strategy = strategy,
             )
             if (groups.isEmpty()) return@withRecognition null
             // Optional manga-ocr refinement, post-layout so both entry points share it.

@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.yumikata.app.CaptureService
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.Prefs
+import com.yumikata.app.ReadingMode
 import com.yumikata.app.language.ChineseScriptVariant
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.ocr.registry.OcrModelManager
@@ -142,6 +143,12 @@ class Choices(private val ctx: Context) {
     fun setPanelOnly(on: Boolean) {
         prefs.hideGameOverlays = on
         service?.onHideGameOverlaysChanged()
+    }
+
+    fun setMode(mode: ReadingMode) {
+        mode.apply(prefs)
+        CaptureBackendResolver.activeOverlayUi?.refreshTranslationStyle()
+        service?.refreshLiveOverlay()
     }
 
     fun regionsChanged() {

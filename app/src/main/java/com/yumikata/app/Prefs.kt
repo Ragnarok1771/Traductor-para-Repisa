@@ -283,6 +283,13 @@ class Prefs(context: Context) {
 
     /** Verdadero: la traducción solo se muestra en la pantalla inferior. */
     var hideGameOverlays by bool("hide_game_overlays", false)
+    var comparisonExplained by bool("comparison_explained", false)
+
+    /** Ver [ReadingMode]. */
+    var grouping: Grouping
+        get() = sp.getString("grouping", null).let { id -> Grouping.entries.firstOrNull { it.name == id } ?: Grouping.AUTO }
+        set(v) = sp.edit { putString("grouping", v.name) }
+    var customMode by text("custom_mode", "")
     var verticalTextGrow by bool("vertical_text_grow", true)
     var overlayMinTextSp by int("overlay_min_text_sp", OVERLAY_MIN_TEXT_SP_DEFAULT, OVERLAY_MIN_TEXT_SP_DEFAULT..OVERLAY_MIN_TEXT_SP_MAX)
     var overlayBgOpacityPercent by int("overlay_bg_opacity", 100, 20..100)
@@ -308,6 +315,7 @@ class Prefs(context: Context) {
     fun resetOverlayStyle() = sp.edit {
         sp.all.keys.filter { it.startsWith("overlay_") }.forEach { remove(it) }
         remove("vertical_text_grow")
+        remove("grouping")
     }
 
     // ── Motores de traducción ────────────────────────────────────────────
@@ -367,6 +375,7 @@ class Prefs(context: Context) {
         private val PER_GAME_KEYS = setOf(
             KEY_SOURCE_LANG, KEY_TARGET_LANG, KEY_TARGET_CHINESE_VARIANT, KEY_TRANSLATION_ENGINE, "auto_detect_lang",
             KEY_REGION_LIST, KEY_SELECTED_REGION_BY_DISPLAY, KEY_PERFORMANCE_MODE, "capture_interval_sec", "vertical_text_grow",
+            "grouping", "custom_mode",
         )
         private val PER_GAME_PREFIXES = listOf("ocr_backend_", "translation_zones_", "exclusion_zones_", "overlay_")
         const val KEY_PERFORMANCE_MODE = "performance_mode"

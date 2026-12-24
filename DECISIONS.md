@@ -1,7 +1,7 @@
 # DECISIONS — Traductor (antes Yumikata)
 
 ## D-043. La letra se mide, no se supone (0.4.2)
-El tamaño sale de la altura real de las letras y la alineación, de la posición del texto en su cuadro o de sus líneas vecinas. No se centra nada por ser una sola línea. No se imita el grosor del trazo: manda el ajuste de la persona.
+El tamaño sale de la altura real de las letras y la alineación, de la posición del texto en su cuadro o de sus líneas vecinas. No se centra nada por ser una sola línea. El grosor lo decide D-055.
 
 ## D-044. Un nombre protegido pertenece a un juego (0.4.2)
 Hay un glosario por juego y otro general; gana el del juego. Por eso «Ryza» sale de la lista de fábrica, que se aplicaba a todos.
@@ -26,6 +26,30 @@ Ahorraría trabajo, pero la letra pequeña de los menús es lo primero que se pi
 
 ## D-051. El diagnóstico no guarda nada (0.4.4)
 Contadores y tiempos en memoria, sin textos ni imágenes. Cuesta tan poco que no necesita interruptor; la pantalla solo trabaja mientras está abierta.
+
+## D-052. Los nombres se reconocen por dónde están, no por una lista (0.4.4)
+Una palabra que encabeza una barra de salud, o varios diálogos distintos, es un nombre: se deja igual esa sesión. Una lista de personajes habría que mantenerla juego a juego. Coste: la primera línea puede traducirse hasta que haya pruebas, un enemigo corriente con barra se queda en inglés, y los nombres en kana o kanji los decide el motor o el glosario.
+
+## D-053. Un modo de lectura es un conjunto de ajustes, no otro sistema (0.4.4)
+Automático es el de fábrica y vale para un juego desconocido. Los demás solo cambian agrupación, letra, contorno, opacidad y alineación, así que cambiar uno a mano es estar en «Personalizado». No tocan el rendimiento.
+
+## D-054. Los juegos retro no se amplían antes de leerlos (0.4.4)
+Se midió: el lector acierta entre el 91 y el 100 % de la letra pixelada tal cual. Ampliar ×2 o ×3 ganó de 3 a 5 puntos en el mejor caso y bajó de 98 a 87 % en el peor, y siempre cuesta tiempo.
+
+## D-055. El fondo se imita con colores, no se reconstruye la imagen (0.4.4)
+Se toma el color que rodea al texto en una rejilla de 8×2 y el grosor de sus letras. Rellenar la imagen con OpenCV da mejor resultado en una foto, pero hay que repetirlo en cada cambio y falla con fondos en movimiento.
+
+## D-056. La captura comparativa va a Descargas, sin permiso nuevo (0.4.4)
+Solo a mano y con la sesión abierta. Guarda en `Descargas/Traductor` mediante MediaStore. La imagen traducida es una reconstrucción y lo dice al pie. Nada se envía. Si algo falla a mitad, se borra lo escrito.
+
+## D-057. Las teclas del sistema no son botones del juego (0.4.4)
+Encender, volumen, captura, inicio y brillo ocultaban la traducción como si se hubiera pulsado un botón del mando. Ahora se ignoran.
+
+## D-058. El japonés vertical se escribe en horizontal (0.4.4)
+En una columna estrecha el español se parte por sílabas o se encoge. Se deja crecer hacia los lados. Cambia el valor de fábrica: quien ya tocó ese ajuste conserva el suyo.
+
+## D-059. Cada fila de una lista conserva sus bordes (0.4.4)
+El agrupador heredado daba a todas las filas el ancho del bloque. Se perdían la sangría y la alineación a la derecha, y el sitio para crecer ya lo da el fondo libre medido.
 
 ## D-039. Sin notificación no hay captura (0.4.1)
 Completa a D-030. Android permite apagar las notificaciones y seguir capturando; Traductor no: se niega a empezar y explica cómo activarlas. Vale para la traducción continua, «Una captura» y el atajo mantenido.

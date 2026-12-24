@@ -16,7 +16,9 @@ import com.yumikata.app.CaptureService
 import com.yumikata.app.OcrManager
 import com.yumikata.app.Performance
 import com.yumikata.app.PlayTranslateAccessibilityService
+import com.yumikata.app.Grouping
 import com.yumikata.app.Prefs
+import com.yumikata.app.ReadingMode
 import com.yumikata.app.R
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.diagnostics.CrashHandler
@@ -242,6 +244,9 @@ class SettingsActivity : PageActivity() {
             Unit
         }
         note("Los cambios se ven al momento sobre la traducción que esté en pantalla.")
+        choice(
+            "Modo de lectura", ReadingMode.of(prefs).summary, ReadingMode.entries.map { it to it.title }, ReadingMode.of(prefs),
+        ) { choices.setMode(it); redraw() }
         section("Dónde se muestra")
         choice(
             "Presentación", "«Solo en este panel» deja la pantalla del juego intacta.",
@@ -280,6 +285,13 @@ class SettingsActivity : PageActivity() {
             prefs.overlayOutlineDp = it; apply()
         }
         switch("Sombra", null, prefs.overlayShadow) { prefs.overlayShadow = it; apply() }
+
+        section("Agrupación")
+        choice(
+            "Renglones", "Cómo se reparten en frases los renglones que están juntos.",
+            listOf(Grouping.AUTO to "Automática", Grouping.ROWS to "Cada renglón por separado", Grouping.PARAGRAPHS to "Unir en párrafos"),
+            prefs.grouping,
+        ) { prefs.grouping = it; CaptureService.instance?.refreshLiveOverlay(); redraw() }
 
         section("Cuadro")
         slider("Margen interior", null, 0..12, prefs.overlayMarginDp, { "$it" }) { prefs.overlayMarginDp = it; apply() }

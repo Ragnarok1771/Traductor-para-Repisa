@@ -96,6 +96,7 @@ class MainActivity : AppCompatActivity() {
     private enum class Tile(val title: String) {
         OCR("Lectura (OCR)"), ENGINE("Traducción"), DISPLAY("Pantalla"),
         REGION("Regiones"), PRESENTATION("Se muestra"), GAME("Juego"), PERFORMANCE("Rendimiento"),
+        MODE("Modo de lectura"),
     }
 
     private val connection = object : ServiceConnection {
@@ -198,6 +199,18 @@ class MainActivity : AppCompatActivity() {
         CaptureLifecycle.startCaptureService(this, CaptureService.ACTION_TRANSLATE_NOW)
     }
 
+    /** Va a una carpeta que ven otras aplicaciones, así que la primera vez se dice antes. */
+    private fun compare() {
+        val go = { ready { CaptureLifecycle.startCaptureService(this, CaptureService.ACTION_COMPARE) } }
+        if (prefs.comparisonExplained) return go()
+        confirm(
+            "Captura comparativa",
+            "Guarda en Descargas/Traductor tres imágenes de lo que hay ahora en el juego (original, traducida y diagnóstico) y un " +
+                "informe con los textos. Se queda en la consola: no se envía a ningún sitio. Otras aplicaciones con acceso a Descargas podrían verla.",
+            "Guardar",
+        ) { prefs.comparisonExplained = true; go() }
+    }
+
     private fun startNow() = CaptureLifecycle.startCaptureService(this, CaptureService.ACTION_START_LIVE)
 
     private fun stop() = CaptureLifecycle.deactivate(this, "home")
@@ -255,6 +268,7 @@ class MainActivity : AppCompatActivity() {
         tile(Tile.PRESENTATION, if (prefs.hideGameOverlays) "Solo aquí" else "Sobre el juego")
         tile(Tile.GAME, prefs.gameProfile.ifEmpty { "Ninguno" })
         tile(Tile.PERFORMANCE, prefs.performance.title)
+        tile(Tile.MODE, ReadingMode.of(prefs).title)
         showAlert()
     }
 
@@ -363,6 +377,11 @@ class MainActivity : AppCompatActivity() {
                     updateResult(currentPanel(), force = true)
                 }
             Tile.GAME -> choices.pickGame(this) { changed {} }
+            Tile.MODE ->
+                pick(tile.title, ReadingMode.entries.map { it to "${it.title}\n${it.summary}" }, ReadingMode.of(prefs)) { mode ->
+                    changed { choices.setMode(mode) }
+                    if (mode == ReadingMode.CUSTOM) startActivity(SettingsActivity.intent(this, SettingsActivity.Category.OVERLAY))
+                }
             Tile.PERFORMANCE ->
                 pick(tile.title, Performance.entries.map { it to "${it.title}\n${it.summary}" }, prefs.performance) { changed { prefs.performance = it } }
         }
@@ -526,6 +545,7 @@ class MainActivity : AppCompatActivity() {
             iconButton(R.drawable.ic_settings, "Ajustes") { open<SettingsActivity>() } to 0f,
             iconButton(R.drawable.ic_mode_off_on, "Detener y salir", ::exit) to 0f,
         )
+        val compare = pillButton("Captura comparativa", primary = false, ::compare)
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(4))
@@ -537,11 +557,11 @@ class MainActivity : AppCompatActivity() {
         resultScroll = null
         val body: View = if (wide) {
             LinearLayout(this).apply {
-                addView(scroll(controls, grid, footer), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                addView(scroll(controls, grid, compare, footer), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 addView(scroll(result).also { resultScroll = it }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             }
         } else {
-            scroll(controls, result, grid, footer)
+            scroll(controls, result, grid, compare, footer)
         }
         setContentView(
             column().apply {

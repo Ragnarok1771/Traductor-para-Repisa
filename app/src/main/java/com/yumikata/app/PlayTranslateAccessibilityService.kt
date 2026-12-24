@@ -27,6 +27,7 @@ import android.view.accessibility.AccessibilityEvent
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.yumikata.app.capture.CaptureBackendResolver
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.overlay.OverlayHost
 import com.yumikata.app.overlay.OverlayPlacement
 import com.yumikata.app.ui.OverlayAlert
@@ -312,6 +313,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
             // and-recaptures. Gamepad input is unaffected — it routes through
             // fireOnGameInput (not ForDisplay), not this sentinel.
             if (Prefs(this).touchesRefreshTranslation) {
+                LiveStats.hidden("un toque en el juego")
                 fireOnGameInputForDisplay(displayId)
             }
         }
@@ -458,7 +460,8 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
         // keyboards; "is the player working the controls?" does not — see
         // [isHotkeySource] / [isGameInputSource].
         val hotkeyInput = isHotkeyEligible(event)
-        val gameInput = isGameInputSource(event.source) || KeyEvent.isGamepadButton(event.keyCode)
+        // Hacer una captura de pantalla (encender + volumen) no es jugar: la traducción debe salir en ella.
+        val gameInput = (isGameInputSource(event.source) || KeyEvent.isGamepadButton(event.keyCode)) && !isSystemKey(event.keyCode)
 
         // Gameplay input is a strict subset of hotkey-eligible input (narrower
         // source mask, same keycode escape hatch), so this early return cannot
@@ -473,6 +476,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
                     // "The player pressed a button → they're back in the game, clear the lookup"
                     // predates the lens taking window focus for controller navigation. Non-nav
                     // buttons keep the resume-play semantics.
+                    LiveStats.hidden("un botón del juego (${KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")})")
                     fireOnGameInput()
                 }
                 checkHotkeyCombos()

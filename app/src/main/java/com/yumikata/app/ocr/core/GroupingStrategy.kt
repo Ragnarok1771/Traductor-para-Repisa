@@ -19,22 +19,12 @@ data class GroupingContext(
     val spacedScript: Boolean,
 )
 
-/**
- * A final proposed group of regions. [parentLeft]/[parentRight] optionally pin
- * the rendered bounds to a parent block's edges (the menu split sets them so
- * per-row overlays align to the menu's column).
- */
+/** A final proposed group of regions. */
 data class ProposedGroup(
     val regions: List<RecognizedRegion>,
-    val parentLeft: Int? = null,
-    val parentRight: Int? = null,
     /** Non-null for an angle-cluster group ([LayoutAnalyzer.analyze]'s deskew
      *  path): the shared frame its members were grouped in, driving deskewed
-     *  reading order / alignment / oriented bounds in `buildLayoutGroup`.
-     *  When [frame] is non-null, [parentLeft]/[parentRight] are FRAME-SPACE
-     *  u-values (the strategy that produced them saw deskewed rects); the
-     *  framed assembly consumes them in the same frame, clamping the in-frame
-     *  union before the back-rotation. */
+     *  reading order / alignment / oriented bounds in `buildLayoutGroup`. */
     val frame: AngleFrame? = null,
 )
 

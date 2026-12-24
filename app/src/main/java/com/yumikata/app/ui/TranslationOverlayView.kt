@@ -262,7 +262,8 @@ class TranslationOverlayView(
         var from = 0
         while (from < alike.size) {
             var to = from + 1
-            while (to < alike.size && alike[to].second <= alike[from].second * 1.15f) to++
+            // Se corta donde hay un salto, no a una distancia fija: así no depende de un píxel de más.
+            while (to < alike.size && alike[to].second <= alike[to - 1].second * 1.09f && alike[to].second <= alike[from].second * 1.25f) to++
             val row = alike.subList(from, to)
             val target = row[row.size / 2].second
             val shared = maxOf((0.8f * target).toInt(), row.minOf { sizes[it.first]!! })
@@ -610,6 +611,7 @@ class TranslationOverlayView(
             }
 
             child.setTag(R.id.tag_bg_color, box.bgColor)
+            child.setTag(R.id.tag_text_box, box)
 
             if (mode == RenderMode.ROTATE) {
                 // Narrow vertical box with grow off / non-stackable script: lay out with
@@ -824,6 +826,15 @@ class TranslationOverlayView(
      * child reports its 90° rotation with its swapped layout dims — exact,
      * like every other entry.
      */
+    /** Cada caja dibujada, con su cuadro y el tamaño de su letra. */
+    fun placed(): List<Triple<TextBox, Rect, Float>> = (0 until childCount).mapNotNull { i ->
+        val child = getChildAt(i)
+        val box = child.getTag(R.id.tag_text_box) as? TextBox ?: return@mapNotNull null
+        val frame = RectF(0f, 0f, child.width.toFloat(), child.height.toFloat())
+        Matrix(child.matrix).apply { postTranslate(child.left.toFloat(), child.top.toFloat()) }.mapRect(frame)
+        Triple(box, Rect().also(frame::roundOut), (child as? android.widget.TextView)?.textSize ?: 0f)
+    }
+
     fun getChildFootprints(): List<ChildFootprint> {
         val out = mutableListOf<ChildFootprint>()
         val location = IntArray(2)

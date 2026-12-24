@@ -627,7 +627,6 @@ object LayoutAnalyzer {
         regions: List<RecognizedRegion>,
         sourceLang: String,
         screenshotWidthInRegionSpace: Float,
-        documentPitchPrior: Boolean = false,
         /** The grouping algorithm to run — the decision middle between the
          *  shared shell's normalization (upstream) and reading-order join /
          *  bounds / orientation vote / alignment (downstream). Null picks the
@@ -650,9 +649,7 @@ object LayoutAnalyzer {
         // On the Thor pass results-1785050508550 (131 seeds) it halves shredding against the
         // default, 32 blocks to 16, and wins every image kind. Note for the import surface: the
         // corpus has zero `# surface: import` seeds, so documents are the one surface with no
-        // corpus evidence either way, and [documentPitchPrior] no longer reaches the default path
-        // — FlowGraph's per-chain modal pitch is its own answer to the bootstrap hole that prior
-        // was built for. Import seeds are the way to check that claim rather than assume it.
+        // corpus evidence either way.
         val active = strategy ?: FlowGraphStrategy()
         // ONE grouping path for every horizontal angle, 0° included: measured
         // angles cluster uniformly ([DeskewGeometry.clusterByAngle]); each
@@ -954,11 +951,11 @@ object LayoutAnalyzer {
             val carried = originals.count { it.box.isRotated }
             when {
                 carried == 0 -> fallback.addAll(originals)
-                originals.size == 1 && g.parentLeft == null && g.parentRight == null ->
+                originals.size == 1 ->
                     groups.add(ProposedGroup(originals))
                 else -> {
                     groups.add(
-                        ProposedGroup(originals, g.parentLeft, g.parentRight, frame = frame),
+                        ProposedGroup(originals, frame = frame),
                     )
                     for (o in originals) if (o.box.angleUnmeasured) claimed.add(o)
                 }
@@ -1007,34 +1004,24 @@ object LayoutAnalyzer {
             // the pinned union is still an oriented rect, so the premise holds.
             val union = Rect(geomRects[0])
             for (r in geomRects.drop(1)) union.union(r)
-            val pinned = Rect(
-                sg.parentLeft ?: union.left, union.top,
-                sg.parentRight ?: union.right, union.bottom,
-            )
             val alignment = classifyGroupAlignment(
                 lines.map { DeskewGeometry.deskew(it.box, frame) },
                 lines.map { effectiveAlignLeftFramed(it, frame) },
             )
             return LayoutGroup(
-                text, lines, DeskewGeometry.screenAabbOf(pinned, frame), orientation, alignment,
+                text, lines, DeskewGeometry.screenAabbOf(union, frame), orientation, alignment,
                 angleDeg = frame.angleDeg,
-                orientedWidth = pinned.width().toFloat(),
-                orientedHeight = pinned.height().toFloat(),
+                orientedWidth = union.width().toFloat(),
+                orientedHeight = union.height().toFloat(),
             )
         }
-        val left = sg.parentLeft ?: geomRects.minOf { it.left }
-        val right = sg.parentRight ?: geomRects.maxOf { it.right }
-        val bounds = Rect(left, geomRects.minOf { it.top }, right, geomRects.maxOf { it.bottom })
+        val bounds = Rect(geomRects.minOf { it.left }, geomRects.minOf { it.top }, geomRects.maxOf { it.right }, geomRects.maxOf { it.bottom })
         val alignment =
             if (orientation == TextOrientation.VERTICAL) TextAlignment.LEFT else classifyGroupAlignment(lines)
         // A standalone rotated singleton carries its slant onto the group (a
         // single-member cluster — emitted frameless so this path stays
-        // byte-identical to v1). Guarded on no parent pins: pinned bounds are
-        // wider than the region's own AABB, which would break the renderer's
-        // center-pin premise (group bounds == the oriented rect's exact AABB).
-        val rot = if (sg.parentLeft == null && sg.parentRight == null) {
-            raw.singleOrNull()?.box?.takeIf { it.isRotated }
-        } else null
+        // byte-identical to v1).
+        val rot = raw.singleOrNull()?.box?.takeIf { it.isRotated }
         return LayoutGroup(
             text, lines, bounds, orientation, alignment,
             angleDeg = rot?.angleDeg ?: 0f,
