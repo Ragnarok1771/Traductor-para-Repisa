@@ -14,7 +14,9 @@ públicos: **la clave y su contraseña no se guardan nunca en el repositorio.**
 - **Hecho:** clave permanente creada por el propietario en su Windows, y traspaso generado y validado.
   Huella permanente: `a13c2996cee5bd34265794e4bf8bda6de7af9bdd81c48636625f95d41a5f0421`.
   En la AYN Thor estaba instalada la 0.4.1 con `648dc484` (caso 2A).
-- **Falta:** crear los dos secretos (paso 3), firmar la 0.4.4 (paso 4) y confirmarla en la consola.
+  Secretos creados. La 0.4.4 (versionCode 107) se firmó en GitHub Actions el 24-12-2026
+  ([ejecución](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51517014645), APK `65841a6ef77c8a8897b3a821472d4fbb69f49cbc5db4ab5daffbe7b2c5e7cee4`).
+- **Falta:** confirmar la actualización en la consola: debe mostrar `signatures:[1a8c9f33]`.
   Hasta entonces no se borra la clave vieja del contenedor.
 - Los APK entregados hasta la 0.4.1 llevan una clave de depuración creada en un contenedor temporal:
   `06fc2af55ef765b46bf470d5467c063cb480f9c657a44b571ab7ae8373098172`.
