@@ -183,7 +183,10 @@ class TranslationOverlayView(
      *  what the layout certifies is what the child's autosize lays out. */
     private fun configureTranslationText(tv: android.widget.TextView) {
         tv.typeface = renderConfig.typeface
-        tv.setPadding(textMargin, textMargin, textMargin, textMargin)
+        // La caja ya sobresale del texto por arriba y por abajo: ahí solo cuenta el margen de más que se elija.
+        val vertical = (textMargin - (Prefs.OVERLAY_MARGIN_DEFAULT * dp).toInt()).coerceAtLeast(0)
+        tv.setPadding(textMargin, vertical, textMargin, vertical)
+        tv.includeFontPadding = false
     }
 
     private fun spToPx(sp: Float): Float =
@@ -210,17 +213,53 @@ class TranslationOverlayView(
      *  `setTextSize(SP, n)` gives, rounded up, so the settings preview and
      *  the overlay agree. */
     private fun minTextGrowth(): MinTextGrowth? {
-        if (!minTextRaised) return null
+        if (!minTextRaised && boxes.none { it.glyphHeight > 0 }) return null
         return MinTextGrowth(
             targetPx = kotlin.math.ceil(spToPx(renderConfig.minTextSp.toFloat())).toInt(),
             floorPx = kotlin.math.ceil(spToPx(minTextSizeSp.toFloat())).toInt(),
             measurer = minTextMeasurer,
             limits = growthLimits,
+            fitFor = ::fitFor,
         )
+    }
+
+    /** Tamaño de letra, en px, con el que [box] mide lo mismo que en el juego; 0 si se desconoce. */
+    private fun sourceTextPx(box: TextBox): Int {
+        if (box.glyphHeight <= 0) return 0
+        val ink = Rect()
+        glyphPaint.typeface = renderConfig.typeface
+        val sample = box.sourceText.filterNot { it.isWhitespace() }.ifEmpty { "Hg" }
+        glyphPaint.getTextBounds(sample, 0, sample.length, ink)
+        if (ink.height() <= 0) return 0
+        return (box.glyphHeight * height.toFloat() / screenshotH * glyphPaint.textSize / ink.height()).roundToInt()
+    }
+
+    /** En automático, el tamaño original es el techo; un tamaño o un mínimo elegidos mandan. */
+    private fun fitFor(box: TextBox): BoxFit {
+        val chosen = if (minTextRaised) kotlin.math.ceil(spToPx(renderConfig.minTextSp.toFloat())).toInt() else 0
+        val source = if (box.orientation == TextOrientation.VERTICAL || renderConfig.maxTextSp < AUTO_MAX_SP) 0 else sourceTextPx(box)
+        val target = maxOf(chosen, source)
+        // Por debajo de la mitad deja de leerse; el texto que ya era diminuto cede menos.
+        val floor = maxOf(target / 2, minOf(spToPx(minTextSizeSp.toFloat()).roundToInt(), target * 3 / 4))
+        return BoxFit(target, floor, oneLine = box.glyphHeight > 0 && box.lineCount == 1, anywhere = minTextRaised)
+    }
+
+    /** Cajas cuya traducción no se dibuja: no cabe sin tapar nada o dice lo
+     *  mismo que el original. El juego se ve tal cual y el texto va al panel. */
+    var undrawn: List<TextBox> = emptyList()
+        private set
+
+    private fun isUndrawn(box: TextBox, resolved: ResolvedBox): Boolean {
+        if (box.translatedText.isEmpty()) return false
+        fun plain(s: String) = s.trim().replace(Regex("\\s+"), " ")
+        if (plain(box.translatedText).equals(plain(box.sourceText), ignoreCase = true)) return true
+        return box.glyphHeight > 0 && resolved.mode == RenderMode.LEGACY_HORIZONTAL && resolved.floorPx == null
     }
 
     /** The caller's latest [GrowthLimits] (see [setBoxes]). */
     private var growthLimits: GrowthLimits = GrowthLimits.NONE
+
+    private val glyphPaint = Paint().apply { textSize = 100f }
 
     private var boxes: List<TextBox> = emptyList()
     private var cropOffsetX = 0
@@ -265,7 +304,7 @@ class TranslationOverlayView(
         authoritativeBounds: Boolean = false,
         growthLimits: GrowthLimits = GrowthLimits.NONE,
     ) {
-        val limitsChanged = minTextRaised && growthLimits != this.growthLimits
+        val limitsChanged = growthLimits != this.growthLimits && (minTextRaised || boxes.any { it.glyphHeight > 0 })
         this.growthLimits = growthLimits
 
         // Skip everything if content is identical (avoids flash on false-positive recaptures)
@@ -368,6 +407,7 @@ class TranslationOverlayView(
         shimmerAnimator = null
         skeletonBars.clear()
         removeAllViews()
+        undrawn = emptyList()
         if (boxes.isEmpty()) return
 
         // Measure each vertical box's min legible horizontal width at the display density.
@@ -402,7 +442,14 @@ class TranslationOverlayView(
         val scaleX = width.toFloat() / screenshotW
         val scaleY = height.toFloat() / screenshotH
 
+        val hidden = ArrayList<TextBox>()
         measured.zip(resolved).forEach { (box, resolvedBox) ->
+            if (isUndrawn(box, resolvedBox)) {
+                hidden += box
+                // El hueco conserva la correspondencia entre hijos y cajas.
+                addView(View(context).apply { visibility = GONE })
+                return@forEach
+            }
             val mode = resolvedBox.mode
             // Desplazar solo mueve el texto: la caja crece y sigue tapando el original.
             val upright = mode != RenderMode.ROTATE && mode != RenderMode.SOURCE_ANGLE
@@ -494,8 +541,8 @@ class TranslationOverlayView(
                     configureTranslationText(this)
                     if (dx != 0f || dy != 0f) {
                         setPadding(
-                            textMargin + maxOf(dx, 0f).toInt(), textMargin + maxOf(dy, 0f).toInt(),
-                            textMargin + maxOf(-dx, 0f).toInt(), textMargin + maxOf(-dy, 0f).toInt(),
+                            paddingLeft + maxOf(dx, 0f).toInt(), paddingTop + maxOf(dy, 0f).toInt(),
+                            paddingRight + maxOf(-dx, 0f).toInt(), paddingBottom + maxOf(-dy, 0f).toInt(),
                         )
                     }
                     if (renderConfig.shadow) setShadowLayer(3f * dp, 0f, 1.5f * dp, Color.BLACK)
@@ -508,6 +555,9 @@ class TranslationOverlayView(
                         renderConfig.align == "left" -> Gravity.CENTER_VERTICAL or Gravity.LEFT
                         renderConfig.align == "right" -> Gravity.CENTER_VERTICAL or Gravity.RIGHT
                         box.alignment == TextAlignment.CENTER -> Gravity.CENTER
+                        box.alignment == TextAlignment.RIGHT -> Gravity.CENTER_VERTICAL or Gravity.RIGHT
+                        // Un párrafo empieza donde empezaba el original.
+                        box.lineCount > 1 && box.glyphHeight > 0 -> Gravity.TOP
                         else -> Gravity.CENTER_VERTICAL
                     }
                     background = boxBackground(fillColor)
@@ -516,6 +566,9 @@ class TranslationOverlayView(
                         TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
                             this, minTextSizeSp, autoMax, 1, TypedValue.COMPLEX_UNIT_SP
                         )
+                    } else if (box.glyphHeight > 0) {
+                        setTextSize(TypedValue.COMPLEX_UNIT_PX, floorPx.toFloat())
+                        if (floorPx < fitFor(box).targetPx) letterSpacing = -0.02f
                     } else {
                         // Pass 4 sized this rect for floorPx. A 1px ladder contains
                         // floorPx exactly (the sp ladder need not, under Android 14's
@@ -581,6 +634,7 @@ class TranslationOverlayView(
             }
         }
 
+        undrawn = hidden
         if (hasPlaceholders) startShimmer()
     }
 
@@ -676,6 +730,8 @@ class TranslationOverlayView(
                 skeletonBars.add(bar)
                 val barLeft = if (alignment == TextAlignment.CENTER) {
                     ((boxW - barW) / 2).coerceAtLeast(sideMargin)
+                } else if (alignment == TextAlignment.RIGHT) {
+                    (boxW - barW - sideMargin).coerceAtLeast(sideMargin)
                 } else {
                     sideMargin
                 }
@@ -789,6 +845,7 @@ class TranslationOverlayView(
         if (isEmpty()) return boxes.isEmpty()
         for (i in 0 until childCount) {
             val c = getChildAt(i)
+            if (!c.isVisible) continue
             if (c.width <= 0 || c.height <= 0) return false
             if (c.isLayoutRequested) return false
         }
@@ -893,3 +950,4 @@ class TranslationOverlayView(
 }
 
 private const val OPAQUE = 0xFF shl 24
+private const val AUTO_MAX_SP = 200

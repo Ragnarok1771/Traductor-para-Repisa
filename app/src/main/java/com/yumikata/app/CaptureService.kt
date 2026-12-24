@@ -1961,7 +1961,7 @@ class CaptureService : Service() {
         val capturedAtWallMs = System.currentTimeMillis()
         val groups = perGroup ?: translateGroupsSeparately(ocrResult.groups.map { it.text })
         val translated = groups.joinToString("\n\n") { it.text }
-        val note = groups.mapNotNull { it.note }.firstOrNull()
+        val note = groups.firstNotNullOfOrNull { it.note } ?: undrawnNote(displayId)
         val backendDisplayName = groups.mapNotNull { it.backendDisplayName }.firstOrNull()
         val timestamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
         emitResult(
@@ -2010,6 +2010,14 @@ class CaptureService : Service() {
         return "${prefs.sourceLangId}>${prefs.targetLang}"
     }
 
+    /** Aviso para el panel cuando alguna traducción no cabe sobre el juego. */
+    internal fun undrawnNote(
+        displayId: Int,
+        undrawn: List<TextBox> = CaptureBackendResolver.activeOverlayUi?.undrawnBoxes(displayId).orEmpty(),
+    ): String? = getString(R.string.note_undrawn).takeIf {
+        undrawn.any { !it.translatedText.trim().equals(it.sourceText.trim(), ignoreCase = true) }
+    }
+
     /** Emit a live tier's displayed state from [displayId] to the in-app
      *  panel — the ONE emission shape shared by the pinhole tier and the
      *  reconciler presenters (build [texts] via [OverlayToolkit.panelTexts];
@@ -2023,6 +2031,7 @@ class CaptureService : Service() {
         screenshotPath: () -> String?,
         ocrProvenance: OcrProvenance? = null,
         backendDisplayName: String? = null,
+        note: String? = null,
     ) {
         if (!panelEmissions.isNew(displayId, texts, backendDisplayName)) return
         // The JPEG write runs only past the dedup.
@@ -2039,6 +2048,7 @@ class CaptureService : Service() {
             ocrProvenance = ocrProvenance,
             langContext = Prefs(this).langContext(),
             groupTexts = texts.unitTexts,
+            note = note,
         ))
     }
 

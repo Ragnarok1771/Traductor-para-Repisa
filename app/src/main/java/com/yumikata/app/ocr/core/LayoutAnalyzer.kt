@@ -1118,6 +1118,7 @@ object LayoutAnalyzer {
         val centerSpread = centerXs.max() - centerXs.min()
         if (leftSpread <= tol) return TextAlignment.LEFT
         if (centerSpread <= tol) return TextAlignment.CENTER
+        if (boxes.maxOf { it.right } - boxes.minOf { it.right } <= tol) return TextAlignment.RIGHT
         return TextAlignment.LEFT
     }
 }

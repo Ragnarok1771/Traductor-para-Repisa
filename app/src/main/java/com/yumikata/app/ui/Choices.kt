@@ -92,6 +92,11 @@ class Choices(private val ctx: Context) {
         service?.refreshLiveOverlay()
     }
 
+    fun glossaryChanged() {
+        GroupTranslator.clearShared()
+        service?.refreshLiveOverlay()
+    }
+
     // ── Pantalla y presentación ──────────────────────────────────────────
 
     fun displays(): List<Pair<Int, String>> =

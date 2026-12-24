@@ -166,10 +166,17 @@ class GroupTranslator(
         val direct = groupTexts.map { glossaryTranslation(it, glossary) }
         val asked = groupTexts.filterIndexed { i, _ -> direct[i] == null }
         if (asked.isEmpty()) return direct.filterNotNull()
-        val answers = translateThroughCache(asked, target)
-            .mapIndexed { i, t -> t.copy(text = TextFilter.applyGlossary(asked[i], t.text, glossary)) }
-            .iterator()
+        val raw = translateThroughCache(asked, target)
+        // «Lent» → «Cuaresma»: para deshacerlo hay que saber qué hace el motor con el nombre solo.
+        val lost = asked.indices.flatMap { TextFilter.lostNames(asked[it], raw[it].text, glossary) }.distinct()
+        val known = if (lost.isEmpty()) glossary else withWrongNames(glossary, lost.zip(translateThroughCache(lost, target)).toMap())
+        val answers = raw.mapIndexed { i, t -> t.copy(text = TextFilter.applyGlossary(asked[i], t.text, known)) }.iterator()
         return direct.map { it ?: answers.next() }
+    }
+
+    private fun withWrongNames(glossary: List<TextFilter.Term>, wrong: Map<String, GroupTranslation>) = glossary.map { term ->
+        val alias = wrong[term.source]?.text?.trim()?.trimEnd('.', '。')
+        if (alias.isNullOrEmpty() || alias.equals(term.source, ignoreCase = true)) term else term.copy(aliases = listOf(alias))
     }
 
     private fun glossary(): List<TextFilter.Term> = Prefs(context).run {
@@ -187,7 +194,12 @@ class GroupTranslator(
         val target = snapshotTranslationTarget()
         if (target.source == target.target) return List(groupTexts.size) { null }
         val glossary = glossary()
-        return groupTexts.map { withGlossary(it, glossary) { cachedTranslation(it, target) } }
+        return groupTexts.map { text ->
+            withGlossary(text, glossary) {
+                // Con un nombre mal traducido se espera a la traducción completa, que lo corrige.
+                cachedTranslation(text, target)?.takeIf { TextFilter.lostNames(text, it.text, glossary).isEmpty() }
+            }
+        }
     }
 
     /** [groupTexts] translated under [target] cache-first, the misses in one

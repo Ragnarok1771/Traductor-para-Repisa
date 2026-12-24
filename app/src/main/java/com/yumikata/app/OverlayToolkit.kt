@@ -399,6 +399,7 @@ object OverlayToolkit {
                 ocrResult = dropGroupsIntersecting(ocrResult, exCropped)
             }
             val sourceLang = SourceLanguageProfiles[request.sourceLangId].translationCode
+            ocrResult = ocrResult?.let { it.copy(groups = SourceLayout.align(it.groups, bitmap)) }
             val dedupKey = ocrResult?.fullText
                 ?.filter { c -> OcrManager.isSourceLangChar(c, sourceLang) }
                 .orEmpty()
@@ -536,9 +537,8 @@ object OverlayToolkit {
      * (skeleton indicators). Instant, no network — background/text colors are
      * sampled from [raw] at each group's bounds (offset by [left]/[top] crop).
      *
-     * Used by [ReconcilerLiveMode]; [PinholeOverlayMode] keeps its own
-     * private copy so the legacy tier stays byte-identical. Service-free by
-     * design (pure box building).
+     * Shared by every mode that paints. Service-free by design (pure box
+     * building).
      */
     internal fun buildPlaceholderBoxes(
         texts: List<String>, bounds: List<Rect>, lineCounts: List<Int>,
@@ -570,7 +570,19 @@ object OverlayToolkit {
                 angleDeg = ang, orientedWidth = ow, orientedHeight = oh,
                 sourceConfMin = cMin, sourceConfMean = cMean,
                 drawBounds = drawBounds.getOrElse(idx) { rect })
+                .measuredOn(raw, left, top)
         }
+    }
+
+    /** La caja con las medidas de las letras originales y el sitio libre a su alrededor. */
+    private fun TextBox.measuredOn(raw: Bitmap, left: Int, top: Int): TextBox {
+        if (orientation == TextOrientation.VERTICAL || angleDeg != 0f) return this
+        val area = Rect(drawBounds).apply { offset(left, top) }
+        val text = Rect(bounds).apply { offset(left, top) }
+        return copy(
+            glyphHeight = SourceLayout.glyphHeight(raw, text, lineCount, bgColor, textColor),
+            freeSpace = SourceLayout.freeSpace(raw, area, bgColor, Rect(0, 0, raw.width, raw.height)),
+        )
     }
 
     /**

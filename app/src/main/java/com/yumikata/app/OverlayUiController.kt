@@ -100,6 +100,9 @@ class OverlayUiController(
 
     /** True once the overlay (and its children) on [displayId] is laid
      *  out — pinhole detection must defer its offscreen render until then. */
+    /** Traducciones que la superposición ha dejado sin dibujar ([TranslationOverlayView.undrawn]). */
+    fun undrawnBoxes(displayId: Int): List<TextBox> = translationOverlayHandles[displayId]?.undrawn.orEmpty()
+
     fun areTranslationBoxesLaidOut(displayId: Int): Boolean =
         translationOverlayHandles[displayId]?.areChildrenLaidOut() == true
 

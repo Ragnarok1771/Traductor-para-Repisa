@@ -79,6 +79,9 @@ internal object OverlayLayout {
 
     private const val BOX_PADDING_DP = 6f
 
+    /** Lo que la caja sobresale del texto aunque no haya fondo libre: el OCR recorta un poco las letras. */
+    private const val TIGHT_PADDING_DP = 2f
+
     /** A [RenderMode.GROW_HORIZONTAL] box that can't reach this fraction of its legible target
      *  width (`targetW = min(minWidthPx, ½·displayW)`) even by claiming all the room on both sides
      *  falls back to [RenderMode.ROTATE] rather than rendering a too-narrow horizontal line. An
@@ -134,14 +137,21 @@ internal object OverlayLayout {
         val dW = displayW.toFloat()
         val dH = displayH.toFloat()
 
+        val kept = minText?.limits?.avoid.orEmpty().map { mapRect(it, cropLeft, cropTop, scaleX, scaleY) }
         val finalRects = boxes.map { box ->
             val r = mapRect(box.drawBounds, cropLeft, cropTop, scaleX, scaleY)
-            RectF(
-                (r.left - boxPadding).coerceAtLeast(0f),
-                (r.top - boxPadding).coerceAtLeast(0f),
-                (r.right + boxPadding).coerceAtMost(dW),
-                (r.bottom + boxPadding).coerceAtMost(dH),
+            val free = box.freeSpace
+            fun pad(px: Int?, scale: Float) =
+                if (px == null) boxPadding else (px * scale).coerceIn(TIGHT_PADDING_DP * density, boxPadding)
+            val out = RectF(
+                (r.left - pad(free?.left, scaleX)).coerceAtLeast(0f),
+                (r.top - pad(free?.top, scaleY)).coerceAtLeast(0f),
+                (r.right + pad(free?.right, scaleX)).coerceAtMost(dW),
+                (r.bottom + pad(free?.bottom, scaleY)).coerceAtMost(dH),
             )
+            // Un «13» conservado junto a «LV» no se tapa ni con el margen.
+            if (free != null) kept.forEach { k -> stayOff(out, r, k) }
+            out
         }
 
         // Unpadded source rects: the carve floor for pass 1. A child that stops
@@ -276,7 +286,14 @@ internal object OverlayLayout {
             val avoid = growth.limits.avoid.map { a ->
                 mapRect(a, cropLeft, cropTop, scaleX, scaleY).apply { inset(-boxPadding, -boxPadding) }
             }
-            MinTextLayout.grow(boxes, finalRects, modes, bound, avoid, growth)
+            val rooms = boxes.mapIndexed { i, box ->
+                val free = box.freeSpace ?: return@mapIndexed null
+                RectF(sourceRects[i]).apply {
+                    left -= free.left * scaleX; top -= free.top * scaleY
+                    right += free.right * scaleX; bottom += free.bottom * scaleY
+                }
+            }
+            MinTextLayout.grow(boxes, finalRects, modes, bound, avoid, growth, rooms)
         }
 
         return boxes.indices.map {
@@ -285,6 +302,17 @@ internal object OverlayLayout {
                 grownFrom = outcomes?.get(it)?.grownFrom,
                 floorPx = outcomes?.get(it)?.floorPx,
             )
+        }
+    }
+
+    /** Retira el margen de [rect] que pisa [kept], sin destapar nunca [source]. */
+    private fun stayOff(rect: RectF, source: RectF, kept: RectF) {
+        if (!RectF.intersects(rect, kept)) return
+        when {
+            kept.left >= source.right -> rect.right = kept.left
+            kept.right <= source.left -> rect.left = kept.right
+            kept.top >= source.bottom -> rect.bottom = kept.top
+            kept.bottom <= source.top -> rect.top = kept.bottom
         }
     }
 

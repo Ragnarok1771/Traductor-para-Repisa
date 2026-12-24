@@ -46,6 +46,7 @@ import java.time.Duration
  * The reconciler tier runs with the panel presenter, which paints nothing.
  */
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // la caja solo se dibuja si el texto cabe: hacen falta métricas reales
 class LiveNoTextMemoTest {
 
     private val ctx: Context = ApplicationProvider.getApplicationContext()

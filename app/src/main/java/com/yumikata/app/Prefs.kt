@@ -228,11 +228,28 @@ class Prefs internal constructor(
         if (gameProfile == game) remove(KEY_GAME_PROFILE)
     }
 
+    /** Añade o cambia un término; sin [translation], el nombre se conserva siempre. */
+    fun addTerm(term: String, translation: String?, toGame: Boolean) {
+        fun clean(s: String) = s.replace(Regex("[=|#\\n]"), " ").trim()
+        val source = clean(term).ifEmpty { return }
+        val target = translation?.let(::clean).orEmpty()
+        val old = if (toGame) gameGlossary(gameProfile) else textGlossary
+        val rest = old.lines().filterNot { it.substringBefore('=').trim().equals(source, ignoreCase = true) }
+        val new = (listOf(if (target.isEmpty()) source else "$source=$target") + rest).joinToString("\n").trim()
+        if (toGame) setGameGlossary(gameProfile, new) else textGlossary = new
+    }
+
     /** Los términos del juego van delante: mandan sobre los generales. */
     val activeGlossary: String
         get() = if (gameProfile.isEmpty()) textGlossary else gameGlossary(gameProfile) + "\n" + textGlossary
 
     // ── Superposición ────────────────────────────────────────────────────
+
+    /** El panel de resultados, desplegado o no. Se recuerda por separado para cada
+     *  presentación: sobre el juego empieza recogido y «solo aquí», abierto. */
+    var resultsOpen: Boolean
+        get() = sp.getBoolean("results_open_$hideGameOverlays", hideGameOverlays)
+        set(v) = sp.edit { putBoolean("results_open_$hideGameOverlays", v) }
 
     /** Verdadero: la traducción solo se muestra en la pantalla inferior. */
     var hideGameOverlays by bool("hide_game_overlays", false)
@@ -248,7 +265,7 @@ class Prefs internal constructor(
     var overlayBold by bool("overlay_bold", true)
     var overlayOutlineDp by int("overlay_outline_dp", 1, 0..4)
     var overlayShadow by bool("overlay_shadow", false)
-    var overlayMarginDp by int("overlay_margin_dp", 3, 0..12)
+    var overlayMarginDp by int("overlay_margin_dp", OVERLAY_MARGIN_DEFAULT, 0..12)
     var overlayCornerDp by int("overlay_corner_dp", 0, 0..16)
     var overlayAlign by text("overlay_align", "auto")
     var overlayOffsetXDp by int("overlay_offset_x_dp", 0, -60..60)
@@ -392,12 +409,13 @@ class Prefs internal constructor(
         const val KEY_TRANSLATION_ENGINE = "translation_engine"
         const val ENGINE_AUTO = "auto"
 
+        const val OVERLAY_MARGIN_DEFAULT = 3
+
         val DEFAULT_GLOSSARY = """
             # Una línea por término. Ejemplos:
             #   Término=Traducción fija
             #   Término=Traducción|error|error   (corrige esos errores del motor)
             #   Nombre                           (no se traduce nunca)
-            Ryza
             HP=PS|CV|PV
             MP=PM
             Attacker=Atacante

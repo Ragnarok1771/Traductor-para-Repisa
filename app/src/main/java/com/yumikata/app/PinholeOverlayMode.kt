@@ -22,7 +22,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
-import androidx.core.graphics.scale
 
 /**
  * Simple translation overlay mode with Shadow Mask detection.
@@ -53,6 +52,10 @@ class PinholeOverlayMode(
 
     // State
     private var cachedBoxes: List<TextBox>? = null
+
+    /** Traducciones sin dibujar: su texto original sigue a la vista, así que no
+     *  se vuelven a colocar mientras se lea igual, pero sí van al panel. */
+    private var undrawn: List<TextBox> = emptyList()
     private var cleanRefBitmap: Bitmap? = null
     private var overlayBitmap: Bitmap? = null
     private var cropLeft = 0
@@ -243,6 +246,7 @@ class PinholeOverlayMode(
     private fun resetState() {
         engine.cancelCurrent()
         cachedBoxes = null
+        undrawn = emptyList()
         cleanRefBitmap?.recycle()
         cleanRefBitmap = null
         overlayBitmap?.recycle()
@@ -652,7 +656,9 @@ class PinholeOverlayMode(
             } finally {
                 if (ocrImage !== raw && !ocrImage.isRecycled) ocrImage.recycle()
             }
-            val pipeline = read.result
+            val shownUndrawn = undrawn
+            val pipeline = read.result?.let(::withoutUndrawn)
+            if (read.result == null) undrawn = emptyList()
             if (pipeline != null) {
                 panelProvenance = service.panelOcrProvenance(
                     read.attribution, displayId,
@@ -671,7 +677,7 @@ class PinholeOverlayMode(
             // nothing — otherwise a stale expired deadline bypasses the A2
             // skip and pins pacing at the floor forever on a textless
             // screen.
-            if (pipeline == null && !hasOverlays()) {
+            if (pipeline == null && !hasOverlays() && shownUndrawn.isEmpty()) {
                 typewriterDeadlineMs = typewriterGate.sweepEmptyBatch(SystemClock.uptimeMillis())
                 service.handleNoTextDetected(displayId, read.attribution)
                 return prefs.captureIntervalMs
@@ -932,9 +938,9 @@ class PinholeOverlayMode(
                 val farOrientations = placeGroups.map { it.orientation }
                 val farAlignments = placeGroups.map { it.alignment }
                 val farSlants = placeGroups.map { Triple(it.angleDeg, it.orientedWidth, it.orientedHeight) }
-                val placeholders = buildPlaceholderBoxes(
+                val placeholders = OverlayToolkit.buildPlaceholderBoxes(
                     farTexts, farBounds, farLineCounts, raw, cropLeft, cropTop,
-                    farOrientations, farAlignments, farSlants,
+                    farOrientations, farAlignments, slants = farSlants,
                     drawBounds = placeGroups.map { it.drawBounds },
                 )
 
@@ -945,15 +951,16 @@ class PinholeOverlayMode(
                     // Puts [boxes], this look's placeholders as they now stand,
                     // in place of the look's previous ones at the end of
                     // cachedBoxes, and shows exactly that.
+                    val before = cachedBoxes ?: emptyList()
                     suspend fun showPlaced(boxes: List<TextBox>) {
-                        val placed = (cachedBoxes?.dropLast(placeholders.size) ?: emptyList()) + boxes
+                        val placed = before + boxes
                         cachedBoxes = placed
                         showOverlayAndCapture(
                             placed, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(placed),
                         )
                     }
 
-                    val merged = (cachedBoxes ?: emptyList()) + partial
+                    val merged = before + partial
                     cachedBoxes = merged
                     showOverlayAndCapture(
                         merged, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(merged),
@@ -986,8 +993,8 @@ class PinholeOverlayMode(
             //     suppressed the no-text signal ("release imminent"); a
             //     sweep means that text vanished without dispatching, and
             //     the suppression must resolve (Codex review, 2026-07-23).
-            if (placeGroups.isNotEmpty() || allRemovals.isNotEmpty() || farOutcome.swept > 0) {
-                if (cachedBoxes.isNullOrEmpty()) {
+            if (placeGroups.isNotEmpty() || allRemovals.isNotEmpty() || farOutcome.swept > 0 || undrawn != shownUndrawn) {
+                if (cachedBoxes.isNullOrEmpty() && undrawn.isEmpty()) {
                     // Held typewriter text is still text-on-screen: a no-text
                     // signal mid-reveal would blank the panel the imminent
                     // release is about to fill.
@@ -1077,6 +1084,25 @@ class PinholeOverlayMode(
         if (waited >= 8) Log.w("PinholeOverlayMode", "renderToOffscreen: layout never settled after 8 vsyncs on display $displayId")
         overlayBitmap?.recycle()
         overlayBitmap = ui?.renderTranslationOverlayOffscreen(displayId)
+        val hidden = ui?.undrawnBoxes(displayId).orEmpty()
+        if (hidden.isNotEmpty()) {
+            cachedBoxes = boxes.filter { b -> hidden.none { it === b } }.ifEmpty { null }
+            undrawn = undrawn.filter { u -> hidden.none { Rect.intersects(it.bounds, u.bounds) } } + hidden
+        }
+    }
+
+    /** La lectura sin los textos de [undrawn] que siguen igual; olvida los que ya no están. */
+    private fun withoutUndrawn(result: OverlayToolkit.OcrPipelineResult): OverlayToolkit.OcrPipelineResult {
+        if (undrawn.isEmpty()) return result
+        val same = { u: TextBox, g: OcrManager.OcrGroup ->
+            u.sourceText == g.text && Rect.intersects(u.bounds, g.bounds)
+        }
+        val (known, fresh) = result.ocrResult.groups.partition { g -> undrawn.any { same(it, g) } }
+        undrawn = undrawn.filter { u -> known.any { same(u, it) } }
+        return result.copy(ocrResult = result.ocrResult.copy(
+            groups = fresh.mapIndexed { i, g -> g.copy(lines = g.lines.map { it.copy(groupIndex = i) }) },
+            keptBounds = result.ocrResult.keptBounds + known.map { it.bounds },
+        ))
     }
 
     // ── Detection Helpers ───────────────────────────────────────────────
@@ -1422,46 +1448,14 @@ class PinholeOverlayMode(
      * ([PanelEmissionDedup], at the delivery layer).
      */
     private fun sendFullStateToPanel(screenshotPath: () -> String?) {
-        val boxes = cachedBoxes ?: return
-        if (!service.appPanelVisible()) return
+        val boxes = cachedBoxes.orEmpty() + undrawn
+        if (boxes.isEmpty() || !service.appPanelVisible()) return
         service.emitPanelResult(
             displayId, OverlayToolkit.panelTexts(boxes), screenshotPath,
             ocrProvenance = panelProvenance,
             backendDisplayName = OverlayToolkit.panelBackendLabel(boxes),
+            note = service.undrawnNote(displayId, undrawn),
         )
-    }
-
-    // ── Translation Helpers ─────────────────────────────────────────────
-
-    /** Build placeholder TextBoxes with empty text (skeleton indicators). Instant, no network. */
-    private fun buildPlaceholderBoxes(
-        texts: List<String>, bounds: List<Rect>, lineCounts: List<Int>,
-        raw: Bitmap, left: Int, top: Int,
-        orientations: List<com.yumikata.app.language.TextOrientation> = emptyList(),
-        alignments: List<com.yumikata.app.language.TextAlignment> = emptyList(),
-        /** Per-box (angleDeg, orientedWidth, orientedHeight); zeros when upright. */
-        slants: List<Triple<Float, Float, Float>> = emptyList(),
-        /** Per-box drawn rect ([TextBox.drawBounds]); the matched rect when absent. */
-        drawBounds: List<Rect> = emptyList(),
-    ): List<TextBox> {
-        val colorScale = 4
-        val colorRef = raw.scale(raw.width / colorScale, raw.height / colorScale, false)
-        val colors: List<Pair<Int, Int>>
-        try {
-            colors = OverlayToolkit.sampleGroupColors(colorRef, bounds, left, top, colorScale)
-        } finally {
-            colorRef.recycle()
-        }
-        return bounds.mapIndexed { idx, rect ->
-            val (bg, tc) = colors.getOrElse(idx) { Pair(Color.argb(224, 0, 0, 0), Color.WHITE) }
-            val orient = orientations.getOrElse(idx) { com.yumikata.app.language.TextOrientation.HORIZONTAL }
-            val align = alignments.getOrElse(idx) { com.yumikata.app.language.TextAlignment.LEFT }
-            val (ang, ow, oh) = slants.getOrElse(idx) { Triple(0f, 0f, 0f) }
-            TextBox("", rect, bg, tc, lineCounts.getOrElse(idx) { 1 },
-                sourceText = texts.getOrElse(idx) { "" }, orientation = orient, alignment = align,
-                angleDeg = ang, orientedWidth = ow, orientedHeight = oh,
-                drawBounds = drawBounds.getOrElse(idx) { rect })
-        }
     }
 
     // ── Utility ─────────────────────────────────────────────────────────

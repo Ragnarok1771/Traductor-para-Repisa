@@ -15,16 +15,21 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.yumikata.app.CaptureService.SessionState
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.capture.CaptureLifecycle
@@ -69,6 +74,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var translation: TextView
     private lateinit var original: TextView
     private lateinit var origin: TextView
+    private lateinit var resultBody: LinearLayout
+    private lateinit var resultToggle: TextView
+    private lateinit var resultPending: TextView
+
+    /** Desplazamiento propio del resultado; nulo cuando comparte el de la pantalla. */
+    private var resultScroll: ScrollView? = null
+    private var shown: PanelState? = null
 
     private var service: CaptureService? = null
     private var observing: Job? = null
@@ -85,7 +97,7 @@ class MainActivity : AppCompatActivity() {
             val connected = (binder as CaptureService.LocalBinder).getService()
             service = connected
             observing = lifecycleScope.launch {
-                launch { connected.panelState.collect(::showResult) }
+                launch { connected.panelState.collect { updateResult(it) } }
                 combine(connected.sessionState, ResourceManager.states) { s, _ -> s }.collect {
                     session = it
                     refresh()
@@ -127,6 +139,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         isInForeground = true
+        updateResult(currentPanel())
         @Suppress("DEPRECATION")
         foregroundDisplayId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display.displayId
             else com.yumikata.app.overlay.OwnWindows.managerOf(this).defaultDisplay.displayId
@@ -163,7 +176,6 @@ class MainActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         buildLayout()
-        service?.panelState?.value?.let(::showResult)
         refresh()
     }
 
@@ -264,7 +276,27 @@ class MainActivity : AppCompatActivity() {
         alert.addView(pillButton(action, primary = false) { open<ResourcesActivity>() })
     }
 
+    /** Recogido no se compone ni un renglón; al abrirlo se pinta lo último que llegó. */
+    private fun updateResult(state: PanelState, force: Boolean = false) {
+        val open = prefs.resultsOpen
+        val note = (state as? PanelState.Result)?.result?.note
+        resultToggle.text = when {
+            open -> "Ocultar resultados  ▴"
+            note != null -> "Mostrar resultados  ▾\n$note"
+            else -> "Mostrar resultados  ▾"
+        }
+        resultBody.visibility = if (open) View.VISIBLE else View.GONE
+        if (!open || state === shown && !force) return
+        // Quien está leyendo más abajo o seleccionando texto no pierde el sitio.
+        val reading = !force && shown is PanelState.Result && ((resultScroll?.scrollY ?: 0) > 0 || translation.hasSelection())
+        resultPending.visibility = if (reading) View.VISIBLE else View.GONE
+        if (!reading) showResult(state)
+    }
+
+    private fun currentPanel() = service?.panelState?.value ?: PanelState.Idle
+
     private fun showResult(state: PanelState) {
+        shown = state
         val (main, second, foot) = when (state) {
             PanelState.Idle -> Triple("Aquí aparece la traducción completa.", "", "")
             PanelState.Searching -> Triple("Leyendo la pantalla…", "", "")
@@ -272,7 +304,8 @@ class MainActivity : AppCompatActivity() {
             is PanelState.Error -> Triple(state.message, "", "")
             is PanelState.Result -> Triple(
                 state.result.translatedText, state.result.originalText,
-                listOfNotNull(state.result.backendDisplayName, state.result.note, state.result.timestamp).joinToString(" · "),
+                listOfNotNull(state.result.backendDisplayName, state.result.note, state.result.timestamp).joinToString(" · ") +
+                    "\nMantén pulsada una palabra del original para conservarla o cambiar su traducción.",
             )
         }
         translation.text = main
@@ -312,9 +345,51 @@ class MainActivity : AppCompatActivity() {
             Tile.PRESENTATION ->
                 pick(tile.title, listOf(false to "Sobre el juego", true to "Solo en este panel"), prefs.hideGameOverlays) {
                     changed { choices.setPanelOnly(it) }
+                    updateResult(currentPanel(), force = true)
                 }
             Tile.GAME -> startActivity(SettingsActivity.intent(this, SettingsActivity.Category.TRANSLATION))
         }
+    }
+
+    /** Qué hacer con una palabra leída del juego: protegerla o fijar su traducción. */
+    private fun editTerm(word: String) {
+        val term = field("Palabra o nombre", word)
+        val custom = field("Traducción", "").apply { visibility = View.GONE }
+        val what = radios(listOf("Conservar siempre", "Asignar traducción personalizada"), 0) {
+            custom.visibility = if (it == 1) View.VISIBLE else View.GONE
+        }
+        val game = prefs.gameProfile
+        val where = radios(
+            listOf(if (game.isEmpty()) "Añadir al glosario del juego (elige antes un juego)" else "Añadir al glosario del juego: $game",
+                "Añadir al glosario general"),
+            if (game.isEmpty()) 1 else 0,
+        ).apply { getChildAt(0).isEnabled = game.isNotEmpty() }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Glosario")
+            .setView(scroll(term, what, custom, where))
+            .setPositiveButton("Guardar") { _, _ ->
+                val translation = custom.text.toString().takeIf { custom.visibility == View.VISIBLE }
+                prefs.addTerm(term.text.toString(), translation, toGame = where.checkedRadioButtonId == 0)
+                choices.glossaryChanged()
+                toast("Glosario actualizado")
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun field(hint: String, value: String) = EditText(this).apply {
+        this.hint = hint
+        contentDescription = hint
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        setText(value)
+    }
+
+    private fun radios(options: List<String>, checked: Int, onPick: (Int) -> Unit = {}) = RadioGroup(this).apply {
+        options.forEachIndexed { i, text ->
+            addView(RadioButton(context).apply { id = i; this.text = text; minHeight = dp(44) })
+        }
+        check(checked)
+        setOnCheckedChangeListener { _, id -> onPick(id) }
     }
 
     private fun changed(change: () -> Unit) {
@@ -366,7 +441,30 @@ class MainActivity : AppCompatActivity() {
             setTextIsSelectable(true)
             setLineSpacing(0f, 1.1f)
         }
-        original = label("", 13f, R.attr.ptTextMuted).apply { setTextIsSelectable(true) }
+        original = label("", 13f, R.attr.ptTextMuted).apply {
+            var touched = 0
+            isFocusable = true
+            background = focusBackground(this@MainActivity)
+            setOnTouchListener { _, event ->
+                touched = getOffsetForPosition(event.x, event.y)
+                false
+            }
+            setOnLongClickListener { editTerm(wordAt(text, touched)); true }
+        }
+        resultToggle = label("", 13.5f, R.attr.ptAccent, bold = true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = dp(44)
+            background = focusBackground(this@MainActivity)
+            isFocusable = true
+            setOnClickListener {
+                prefs.resultsOpen = !prefs.resultsOpen
+                updateResult(currentPanel(), force = true)
+            }
+        }
+        resultPending = pillButton("Hay una traducción nueva: ver", primary = false) {
+            updateResult(currentPanel(), force = true)
+            resultScroll?.scrollTo(0, 0)
+        }.apply { visibility = View.GONE }
         origin = label("", 11.5f, R.attr.ptTextHint)
 
         val controls = column().apply {
@@ -385,12 +483,17 @@ class MainActivity : AppCompatActivity() {
             addView(auto, spaced(2))
         }
         val result = column().apply {
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(16), dp(4), dp(16), dp(4))
             background = card()
-            minimumHeight = dp(96)
-            addView(translation)
-            addView(original, spaced(8))
-            addView(origin, spaced(6))
+            addView(resultToggle, spaced(0))
+            resultBody = column().apply {
+                setPadding(0, dp(4), 0, dp(10))
+                addView(resultPending, spaced(0))
+                addView(translation, spaced(6))
+                addView(original, spaced(8))
+                addView(origin, spaced(6))
+            }
+            addView(resultBody)
         }
         val built = HashMap<Tile, TextView>()
         val grid = column().apply {
@@ -413,10 +516,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         val wide = resources.configuration.screenWidthDp >= 600
+        resultScroll = null
         val body: View = if (wide) {
             LinearLayout(this).apply {
                 addView(scroll(controls, grid, footer), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                addView(scroll(result), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                addView(scroll(result).also { resultScroll = it }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             }
         } else {
             scroll(controls, result, grid, footer)
@@ -429,7 +533,7 @@ class MainActivity : AppCompatActivity() {
                 padForSystemBars(this)
             },
         )
-        showResult(service?.panelState?.value ?: PanelState.Idle)
+        updateResult(currentPanel(), force = true)
         start.requestFocus()
     }
 
@@ -491,6 +595,13 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val DRAW = "dibujar"
+
+        /** La palabra que hay en [offset], o la primera del texto. */
+        internal fun wordAt(text: CharSequence, offset: Int): String {
+            val words = Regex("[\\p{L}\\p{N}'’-]+").findAll(text)
+            return (words.firstOrNull { offset in it.range.first..it.range.last + 1 } ?: words.firstOrNull())?.value.orEmpty()
+        }
+
         private var askedNotifications = false
 
         /** El panel está a la vista: el servicio decide con esto si vale la

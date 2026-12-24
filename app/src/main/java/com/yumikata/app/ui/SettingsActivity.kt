@@ -264,8 +264,7 @@ class SettingsActivity : PageActivity() {
     }
 
     private fun glossaryChanged() {
-        GroupTranslator.clearShared()
-        CaptureService.instance?.refreshLiveOverlay()
+        choices.glossaryChanged()
         redraw()
     }
 

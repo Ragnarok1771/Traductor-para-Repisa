@@ -197,7 +197,7 @@ fun stackableTargetScript(targetCode: String): Boolean {
  * positive evidence of centering. Only used to align the skeleton placeholder
  * and the rendered translation; never feeds back into grouping decisions.
  */
-enum class TextAlignment { LEFT, CENTER }
+enum class TextAlignment { LEFT, CENTER, RIGHT }
 
 /**
  * The on-device OCR backend that produces recognized text for a source

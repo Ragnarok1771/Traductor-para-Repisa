@@ -38,7 +38,14 @@ internal class MinTextGrowth(
     val floorPx: Int,
     val measurer: MinTextMeasurer,
     val limits: GrowthLimits = GrowthLimits.NONE,
+    /** Lo que pide cada caja cuando se conoce el tamaño de sus letras
+     *  originales; nulo = [targetPx] para todas, y con 0 no se toca. */
+    val fitFor: (TextBox) -> BoxFit? = { null },
 )
+
+/** @property oneLine el original es un solo renglón: se busca primero sitio en uno.
+ *  @property anywhere se eligió un tamaño: puede crecer fuera del fondo libre. */
+internal class BoxFit(val targetPx: Int, val floorPx: Int, val oneLine: Boolean, val anywhere: Boolean = false)
 
 /**
  * Pass 4 of [OverlayLayout.resolveScreenRects]: grow each box whose text can't
@@ -61,6 +68,9 @@ internal class MinTextGrowth(
 internal object MinTextLayout {
 
     private const val EPS = 1e-3f
+
+    /** Ancho en el que cualquier texto queda en un renglón. */
+    private const val UNBOUNDED = 1 shl 16
 
     /** Which way a box grows on one axis when it needs more room: keep the
      *  low edge (grow toward high first), keep the high edge, or split. */
@@ -87,6 +97,8 @@ internal object MinTextLayout {
         bound: RectF,
         avoid: List<RectF>,
         growth: MinTextGrowth,
+        /** Hasta dónde llega el fondo libre de cada caja; nulo = todo [bound]. */
+        rooms: List<RectF?> = emptyList(),
     ): List<Outcome> {
         val out = MutableList(boxes.size) { Outcome(null, null) }
         for (i in boxes.indices) {
@@ -96,46 +108,52 @@ internal object MinTextLayout {
             if (box.translatedText.isEmpty()) continue
 
             val r = RectF(rects[i])
-            val fit = Fit(box, mode, r, growth.measurer)
-            // Most boxes already fit: one measurement, nothing else.
-            if (fit.inPlace(growth.targetPx)) {
-                out[i] = Outcome(null, growth.targetPx)
-                continue
-            }
-            val rooms = fit.order(emptyRectsContaining(r, obstaclesFor(i, rects, avoid, r), bound))
-
-            var px = growth.targetPx
-            var placed = fit.place(px, rooms)
-            if (placed == null) {
-                // No room for the target: the text shrinks only as much as the
-                // room forces. Room enough for a size is monotone in the size,
-                // so a binary search finds the largest one some room holds.
-                var lo = growth.floorPx + 1
-                var hi = growth.targetPx - 1
-                var best = -1
-                while (lo <= hi) {
-                    val mid = (lo + hi) ushr 1
-                    if (fit.holdsSomewhere(mid, rooms)) {
-                        best = mid
-                        lo = mid + 1
-                    } else {
-                        hi = mid - 1
-                    }
-                }
-                if (best < 0) continue  // not even the smallest: today's layout
-                px = best
-                // Never null: holdsSomewhere found a room holding this size,
-                // and place lays the text across the same rooms the same way.
-                placed = fit.place(px, rooms) ?: continue
-            }
-            if (placed != r) {
-                rects[i].set(placed)
-                out[i] = Outcome(r, px)
-            } else {
-                out[i] = Outcome(null, px)
-            }
+            val wanted = growth.fitFor(box) ?: BoxFit(growth.targetPx, growth.floorPx, oneLine = false)
+            if (wanted.targetPx <= 0) continue
+            val room = RectF(bound)
+            rooms.getOrNull(i)?.takeUnless { wanted.anywhere }?.let { if (!room.intersect(it)) room.set(r) }
+            val free = emptyRectsContaining(r, obstaclesFor(i, rects, avoid, r), room)
+            // Un renglón de menú se queda en un renglón mientras sea legible; si no cabe, en varios.
+            out[i] = wanted.takeIf { it.oneLine }?.let { settle(Fit(box, mode, r, growth.measurer, true), it, free, r, rects[i]) }
+                ?: settle(Fit(box, mode, r, growth.measurer, false), wanted, free, r, rects[i])
+                ?: Outcome(null, null)
         }
         return out
+    }
+
+    /** Coloca una caja, o devuelve nulo si ni al tamaño mínimo cabe en ningún sitio. */
+    private fun settle(fit: Fit, wanted: BoxFit, free: List<RectF>, r: RectF, rect: RectF): Outcome? {
+        // Most boxes already fit: one measurement, nothing else.
+        if (fit.inPlace(wanted.targetPx)) return Outcome(null, wanted.targetPx)
+        val rooms = fit.order(free)
+
+        var px = wanted.targetPx
+        var placed = fit.place(px, rooms)
+        if (placed == null) {
+            // No room for the target: the text shrinks only as much as the
+            // room forces. Room enough for a size is monotone in the size,
+            // so a binary search finds the largest one some room holds.
+            var lo = wanted.floorPx + 1
+            var hi = wanted.targetPx - 1
+            var best = -1
+            while (lo <= hi) {
+                val mid = (lo + hi) ushr 1
+                if (fit.holdsSomewhere(mid, rooms)) {
+                    best = mid
+                    lo = mid + 1
+                } else {
+                    hi = mid - 1
+                }
+            }
+            if (best < 0) return null
+            px = best
+            // Never null: holdsSomewhere found a room holding this size,
+            // and place lays the text across the same rooms the same way.
+            placed = fit.place(px, rooms) ?: return null
+        }
+        if (placed == r) return Outcome(null, px)
+        rect.set(placed)
+        return Outcome(r, px)
     }
 
     /**
@@ -150,6 +168,7 @@ internal object MinTextLayout {
         private val mode: RenderMode,
         private val r: RectF,
         private val measurer: MinTextMeasurer,
+        private val oneLine: Boolean,
     ) {
         private val axes = axesFor(box, mode)
         private val wrapHave = if (axes.wrapIsWidth) r.width() else r.height()
@@ -163,7 +182,9 @@ internal object MinTextLayout {
         private fun at(px: Int, wrap: Int): FitSize? {
             val key = (px.toLong() shl 32) or (wrap.toLong() and 0xffffffffL)
             if (laid.containsKey(key)) return laid[key]
-            return measurer.footprint(box, mode, px, wrap).also { laid[key] = it }
+            val s = measurer.footprint(box, mode, px, wrap)
+            val fits = !oneLine || s == null || wrap == UNBOUNDED || crossOf(s) <= 1.5f * (at(px, UNBOUNDED)?.let(::crossOf) ?: 0)
+            return s.takeIf { fits }.also { laid[key] = it }
         }
 
         /** [rooms] in the order feasibility is tried: the largest cross
@@ -382,7 +403,7 @@ internal object MinTextLayout {
                     box.orientation == TextOrientation.VERTICAL -> Anchor.CENTER
                 TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(
                     box.translatedText, 0, box.translatedText.length,
-                ) -> Anchor.HIGH
+                ) || box.alignment == TextAlignment.RIGHT -> Anchor.HIGH
                 else -> Anchor.LOW
             }
             Axes(wrapIsWidth = true, x = x, y = Anchor.CENTER)

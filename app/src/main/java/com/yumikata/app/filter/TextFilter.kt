@@ -60,6 +60,8 @@ object TextFilter {
         "fps", "vps", "ms", "cpu", "gpu", "ram", "mb", "gb", "mhz", "ghz", "hz", "p", "speed", "frame", "frametime", "vulkan",
         "opengl", "k", "m", "kg", "pt", "pts", "g", "円",
     )
+    /** Siglas que valen igual en español aunque el OCR lea la cifra aparte. */
+    private val LONE_LABELS = setOf("lv", "lvl", "exp", "xp", "atk", "spd", "fps", "vps")
     private val TIME_WORDS = setOf(
         "am", "pm", "a", "h", "s", "min", "sec", "hrs", "utc", "at",
         "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june", "jul", "july",
@@ -104,7 +106,8 @@ object TextFilter {
         if (onlyData) {
             if (hasTerm && (tokens.isEmpty() || dataAllowed)) return Decision(Action.REPLACE, replaced)
             if (hasName && tokens.isEmpty()) return Decision(Action.KEEP, raw)
-            if ((hasDigit || ranked || tokens == listOf("am") || tokens == listOf("pm")) && dataAllowed) {
+            val lone = tokens.singleOrNull()?.let { it in LONE_LABELS || it == "am" || it == "pm" } ?: false
+            if ((hasDigit || ranked || lone) && dataAllowed) {
                 return Decision(Action.KEEP, raw)
             }
         }
@@ -133,6 +136,11 @@ object TextFilter {
         return es >= 2 && es > en || es == 1 && en == 0 && Regex("[áéíóú]").containsMatchIn(text)
     }
 
+    /** Nombres protegidos de [source] que no aparecen en [translated]. */
+    fun lostNames(source: String, translated: String, glossary: List<Term>): List<String> = glossary.filter {
+        it.isName && wordRegex(it.source).containsMatchIn(source) && !wordRegex(it.source).containsMatchIn(translated)
+    }.map { it.source }
+
     /** Corrige la salida del motor: términos del glosario sin traducir o mal
      *  traducidos, y nombres protegidos que el motor deformó («Ryza» → «Riza»). */
     fun applyGlossary(source: String, translated: String, glossary: List<Term>): String {
@@ -144,6 +152,7 @@ object TextFilter {
                 val close = Regex("\\p{Lu}[\\p{L}'’]*").findAll(out)
                     .firstOrNull { isNearMiss(it.value, term.source) && !source.contains(it.value) }
                 if (close != null) out = out.replaceRange(close.range, term.target)
+                else term.aliases.forEach { out = wordRegex(it).replace(out, Regex.escapeReplacement(term.target)) }
             } else {
                 for (wrong in listOf(term.source) + term.aliases) {
                     out = wordRegex(wrong).replace(out) { m ->

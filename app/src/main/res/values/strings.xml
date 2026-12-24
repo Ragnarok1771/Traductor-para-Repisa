@@ -11,6 +11,7 @@
     <string name="a11y_restricted_settings_addendum">A partir de Android 13, si el interruptor aparece en gris, tócalo una vez y, después, abre la página “Información de la app” de <xliff:g id="app_name" example="Traductor">Traductor</xliff:g>, toca el menú ⋮ y selecciona “Permitir ajustes restringidos”.</string>
     <string name="lang_delete_pack">Eliminar paquete de idioma</string>
     <string name="hint_deepl_key">Pega aquí tu clave de API de <xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g></string>
+    <string name="note_undrawn">Alguna traducción no cabe sobre el juego: aquí está completa.</string>
     <string name="note_mlkit_no_internet">⚠ Sin conexión a internet: mostrando la traducción sin conexión (menor calidad).</string>
     <string name="note_mlkit_service_unavailable">⚠ Servicio de traducción no disponible: mostrando la traducción sin conexión (menor calidad).</string>
     <string name="note_mlkit_service_cooldown">⚠ El servicio de traducción no está disponible temporalmente. Mostrando la traducción sin conexión (menor calidad) hasta <xliff:g id="retry_time" example="3:42 PM">%1$s</xliff:g>.</string>

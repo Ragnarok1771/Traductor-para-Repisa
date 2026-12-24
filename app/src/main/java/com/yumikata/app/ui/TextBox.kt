@@ -86,6 +86,11 @@ data class TextBox(
      * content-match branch of classifyOcrResults).
      */
     val drawBounds: Rect = bounds,
+    /** Altura de las letras originales en la captura; 0 si se desconoce. */
+    val glyphHeight: Int = 0,
+    /** Píxeles de fondo libre a cada lado de [drawBounds] ([SourceLayout.freeSpace]);
+     *  distancias y no un rectángulo, para que acompañen al texto si se mueve. */
+    val freeSpace: Rect? = null,
 ) {
 
     /** Refresh the stored score with a fresh identical-text read: replace

@@ -80,4 +80,19 @@ class TextFilterTest {
         // «Salvar» también es salvar a alguien: en inglés no se toca.
         assertEquals("Debo salvar el mundo", TextFilter.applyGlossary("I must save the world", "Debo salvar el mundo", menus))
     }
+
+    @Test fun `la etiqueta de nivel leida sin su cifra se conserva`() {
+        for (label in listOf("LV", "Lvl", "EXP")) {
+            assertEquals(TextFilter.Action.KEEP, TextFilter.decide(label, emptyList(), TextFilter.Rules()).action)
+        }
+        assertEquals(TextFilter.Action.TRANSLATE, TextFilter.decide("No", emptyList(), TextFilter.Rules()).action)
+    }
+
+    @Test fun `un nombre que el motor tradujo como palabra vuelve a su sitio`() {
+        val names = TextFilter.parseGlossary("Lent")
+        assertEquals(listOf("Lent"), TextFilter.lostNames("Lent, hurry up!", "¡Cuaresma, date prisa!", names))
+        assertEquals(emptyList<String>(), TextFilter.lostNames("Silent night", "Noche silenciosa", names))
+        val known = names.map { it.copy(aliases = listOf("Cuaresma")) }
+        assertEquals("¡Lent, date prisa!", TextFilter.applyGlossary("Lent, hurry up!", "¡Cuaresma, date prisa!", known))
+    }
 }

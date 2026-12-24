@@ -74,6 +74,7 @@ class TranslationPresenter(
                 )
             },
             backendDisplayName = OverlayToolkit.panelBackendLabel(anchors),
+            note = service.undrawnNote(displayId),
         )
     }
 
