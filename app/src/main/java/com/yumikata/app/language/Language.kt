@@ -639,3 +639,5 @@ object SourceLanguageProfiles {
     fun scriptFor(code: String?): ScriptTraits? =
         SourceLangId.fromCode(code)?.let { all[it] }
 }
+
+val SourceLangId.translationCode: String get() = SourceLanguageProfiles[this].translationCode

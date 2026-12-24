@@ -14,7 +14,6 @@ internal class FakeOnlineBackend(
     override val id: BackendId,
     override val priority: Int,
     override val displayName: String = "fake-$id",
-    override val status: BackendStatus = BackendStatus.Hidden,
     private val response: String = "translated-by-$id",
     private val usable: Boolean = true,
 ) : TranslationBackend {
@@ -35,7 +34,6 @@ internal class FakeThrowingBackend(
     override val id: BackendId,
     override val priority: Int,
     override val displayName: String = "fake-$id",
-    override val status: BackendStatus = BackendStatus.Hidden,
     private val exception: Exception = IOException("synthetic failure"),
 ) : TranslationBackend {
     override val requiresInternet: Boolean = true
@@ -53,7 +51,6 @@ internal class FakeDegradedBackend(
     override val id: BackendId = "mlkit-fake",
     override val priority: Int = 99,
     override val displayName: String = "fake-degraded",
-    override val status: BackendStatus = BackendStatus.Hidden,
     private val response: String = "offline-fallback",
 ) : TranslationBackend {
     override val requiresInternet: Boolean = false
@@ -75,7 +72,6 @@ internal class FakeFailingBatchBackend(
     override val priority: Int,
     private val batchException: Exception,
     override val displayName: String = "fake-batch-$id",
-    override val status: BackendStatus = BackendStatus.Hidden,
 ) : TranslationBackend, BatchTranslator {
     override val requiresInternet: Boolean = true
     override val isDegradedFallback: Boolean = false
@@ -100,7 +96,6 @@ internal class FakeOfflineBackend(
     override val id: BackendId,
     override val priority: Int = 10,
     override val displayName: String = "fake-offline-$id",
-    override val status: BackendStatus = BackendStatus.Hidden,
     private val usable: Boolean = true,
 ) : TranslationBackend {
     override val requiresInternet: Boolean = false
@@ -116,7 +111,6 @@ internal class FakeCooldownableBackend(
     override val id: BackendId,
     override val priority: Int,
     override val displayName: String = "fake-cool-$id",
-    override val status: BackendStatus = BackendStatus.Hidden,
     private val response: String = "translated-by-$id",
     val cooldownState: CooldownState = CooldownState(context = null, backendId = id),
     private val usable: Boolean = true,
@@ -154,7 +148,6 @@ internal class FakeMixedResultCooldownableBackend(
     /** Set of texts that should fail with a recorded cooldown. */
     private val failingTexts: Set<String>,
     override val displayName: String = "fake-mixed-$id",
-    override val status: BackendStatus = BackendStatus.Hidden,
     val cooldownState: CooldownState = CooldownState(context = null, backendId = id),
 ) : TranslationBackend, Cooldownable {
     override val requiresInternet: Boolean = true
@@ -255,7 +248,6 @@ internal open class FakeSwitchedBackend(
     val cooldownState: CooldownState = CooldownState(context = null, backendId = id),
     private val reply: suspend (String) -> String = { "$id:$it" },
 ) : TranslationBackend, Cooldownable {
-    override val status: BackendStatus = BackendStatus.Hidden
     override val isDegradedFallback: Boolean = false
     val translateCalls = AtomicInteger(0)
     val recordSuccessCalls = AtomicInteger(0)

@@ -71,18 +71,6 @@ interface TranslationBackend {
      *  The selection policy itself lives in
      *  [com.yumikata.app.language.OfflineFallbackTranslators]. */
 
-    /** True for online LLM backends whose prompts carry the recent-dialogue
-     *  context ring ([com.yumikata.app.translation.llm.LlmPromptTemplates]'s
-     *  `{context}` block — Gemini and OpenAI, which pass `includeContext =
-     *  true`). The short-text offline route bypasses itself for these when the
-     *  user has LLM context enabled: shorts ride the LLM batch so
-     *  context-sensitive one-worders (dialogue choices) keep their context.
-     *  On-device LLMs stay false — their templates hardcode context OFF for
-     *  prefill latency. DeepL stays false too, though it sends the same
-     *  recent lines in its request's `context`: the bypass was decided for
-     *  the LLMs, and nobody has decided it for DeepL. */
-    val providesLlmContext: Boolean get() = false
-
     /** Synchronous gate that excludes a backend from the waterfall when
      *  configuration or pair compatibility precludes it. Network
      *  reachability is intentionally NOT checked here — try-and-catch is
@@ -107,16 +95,4 @@ interface TranslationBackend {
     /** Release any held resources. Called from the registry's [close]
      *  during app teardown. Default no-op for stateless backends. */
     fun close() {}
-
-    /** Synchronous snapshot of the backend's secondary-subtitle state in
-     *  Settings. May return [BackendStatus.Loading] when a refresh is in
-     *  flight; the UI then awaits [refreshStatus]. Read-only and idempotent
-     *  — must not block. Default [BackendStatus.Hidden] (no status line). */
-    val status: BackendStatus get() = BackendStatus.Hidden
-
-    /** Refresh dynamic state (e.g. quota fetch) and return the fresh
-     *  snapshot. Implementations cache the result and expose it via
-     *  [status]. Default no-op returns the current [status]. Safe to call
-     *  repeatedly; implementations should single-flight if appropriate. */
-    suspend fun refreshStatus(): BackendStatus = status
 }

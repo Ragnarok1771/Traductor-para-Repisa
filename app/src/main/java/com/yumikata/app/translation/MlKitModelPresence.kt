@@ -65,7 +65,7 @@ internal object MlKitModelPresence {
         cachedCodes = null
     }
 
-    private suspend fun downloadedCodes(): Set<String> = mutex.withLock {
+    suspend fun downloadedCodes(): Set<String> = mutex.withLock {
         val now = clockOverrideForTest?.invoke() ?: SystemClock.elapsedRealtime()
         cachedCodes?.takeIf { now - cachedAtMs < PROBE_TTL_MS }?.let { return@withLock it }
         val startedGen = generation

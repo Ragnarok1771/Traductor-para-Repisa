@@ -16,16 +16,13 @@ import kotlinx.coroutines.launch
 private const val TAG = "TranslationLogRecorder"
 
 /**
- * The shared recording backend for Text History and LLM context: one
+ * The shared recording backend for Text History: one
  * session-scoped consumer of the "shown" translation stream (source +
  * translation + rect co-located at every tap seam), gated once by
- * [LogWriteGate], feeding two independent sinks:
+ * [LogWriteGate], feeding one sink:
  *
  *  - [TranslationHistoryStore] when [Prefs.translationHistoryEnabled] —
- *    durable, user-managed;
- *  - [ContextRing] when [Prefs.llmContextEnabled] — ephemeral pairs read
- *    by [com.yumikata.app.translation.llm.LlmPromptTemplates.contextProvider]
- *    ([contextBlockFor]) and by DeepL ([recentSourceLinesFor]).
+ *    durable, user-managed.
  *
  * Passive by design (no thread, no run-gate): the pipeline seams call in.
  * All mutating entry points are MAIN-THREAD ONLY (every seam already runs
@@ -34,9 +31,7 @@ private const val TAG = "TranslationLogRecorder"
  * from Main and the store runs one FIFO dispatcher, a Clear tapped after a
  * commit always lands after that commit's insert; no pre-clear write can
  * resurrect cleared history. A future non-Main caller would break that
- * guarantee and would need a write-generation barrier here;
- * [contextBlockFor] and [recentSourceLinesFor] are the cross-thread reads
- * and are safe via the ring's snapshot semantics and live pref reads. Every entry point
+ * guarantee and would need a write-generation barrier here. Every entry point
  * swallows its own failures — a recorder bug must never reach a capture
  * loop.
  *
@@ -51,8 +46,6 @@ private const val TAG = "TranslationLogRecorder"
  *    toggle. Dedupe resets ONLY on a pair change or an explicit history
  *    clear/delete. (Long-range dedupe is a deliberate improvement over
  *    LunaTranslator's consecutive-only and GSM's 2-second window.)
- * [onLiveStopped] clears the ring — the DB persists across sessions,
- * LLM context never does.
  */
 class TranslationLogRecorder(
     private val appContext: Context,
@@ -86,7 +79,6 @@ class TranslationLogRecorder(
     }
 
     private val prefs = Prefs(appContext)
-    private val ring = ContextRing()
 
     private var gate: LogWriteGate? = null
 
@@ -137,16 +129,14 @@ class TranslationLogRecorder(
         backendDisplayName: String? = null,
     ) = guarded {
         if (source.isBlank()) return@guarded
-        val historyOn = prefs.translationHistoryEnabled
-        val contextOn = prefs.llmContextEnabled
-        if (!historyOn && !contextOn) return@guarded
+        if (!prefs.translationHistoryEnabled) return@guarded
         val sourceLang = sourceLangId.recordCode()
         val gate = ensureGate(sourceLangId, targetLang)
         val now = System.currentTimeMillis()
         apply(
             gate.offer(source, bounds, now, cycle = 0),
             source, translation, bounds, sourceLangId, sourceLang, targetLang,
-            TranslationHistoryStore.PROVENANCE_AUTO, backendDisplayName, historyOn, contextOn, now,
+            TranslationHistoryStore.PROVENANCE_AUTO, backendDisplayName, now,
         )
     }
 
@@ -193,61 +183,23 @@ class TranslationLogRecorder(
         captureImage: HistoryImageStore.Source? = null,
     ) = guarded {
         if (source.isBlank()) return@guarded
-        val historyOn = prefs.translationHistoryEnabled
-        val contextOn = prefs.llmContextEnabled
-        if (!historyOn && !contextOn) return@guarded
+        if (!prefs.translationHistoryEnabled) return@guarded
         val sourceLang = sourceLangId.recordCode()
         val key = LogWriteGate.normalizedKey(source, sourceLang)
         if (key.isEmpty()) return@guarded
         if (!token.seen.add(key)) return@guarded
         val now = System.currentTimeMillis()
-        if (historyOn) {
-            scope.launch {
-                runCatching {
-                    sink.insert(
-                        now, source, translation, sourceLang, sourceLangId, targetLang,
-                        provenance, token.sessionId, key, bounds, backendDisplayName,
-                    )
-                }.onFailure { Log.w(TAG, "capture insert failed: ${it.message}") }
-            }
-            if (!token.imageSaved && captureImage != null && prefs.captureImageHistoryEnabled) {
-                token.imageSaved = true
-                HistoryImageStore.save(appContext, token.sessionId, captureImage)
-            }
+        scope.launch {
+            runCatching {
+                sink.insert(
+                    now, source, translation, sourceLang, sourceLangId, targetLang,
+                    provenance, token.sessionId, key, bounds, backendDisplayName,
+                )
+            }.onFailure { Log.w(TAG, "capture insert failed: ${it.message}") }
         }
-        if (contextOn && !translation.isNullOrBlank()) {
-            ring.push(ContextRing.ContextPair(source, translation, now, key, sourceLang, targetLang))
-        }
-    }
-
-    /** The recent-lines block for [LlmPromptTemplates.contextProvider].
-     *  Called from translation-backend threads — thread-safe. */
-    fun contextBlockFor(sourceLang: String, targetLang: String): String {
-        return try {
-            if (!prefs.llmContextEnabled) ""
-            else ring.block(sourceLang, targetLang, System.currentTimeMillis())
-        } catch (e: Exception) {
-            Log.w(TAG, "contextBlockFor failed: ${e.message}")
-            ""
-        }
-    }
-
-    /** [contextBlockFor]'s lines as their source texts alone, oldest first
-     *  ([ContextRing.sourceLines]), for the service that sends context as
-     *  plain text of the source language
-     *  ([com.yumikata.app.translation.DeepLBackend]). The same switch, the
-     *  same ring, minus what [screenText] already holds (compared by
-     *  [LogWriteGate.normalizedKey]); empty where [contextBlockFor] is "". Thread-safe, as that is. */
-    fun recentSourceLinesFor(sourceLang: String, targetLang: String, screenText: String? = null): List<String> {
-        return try {
-            if (!prefs.llmContextEnabled) emptyList()
-            else ring.sourceLines(
-                sourceLang, targetLang, System.currentTimeMillis(),
-                onScreenKey = screenText?.let { LogWriteGate.normalizedKey(it, sourceLang) },
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "recentSourceLinesFor failed: ${e.message}")
-            emptyList()
+        if (!token.imageSaved && captureImage != null && prefs.captureImageHistoryEnabled) {
+            token.imageSaved = true
+            HistoryImageStore.save(appContext, token.sessionId, captureImage)
         }
     }
 
@@ -258,14 +210,9 @@ class TranslationLogRecorder(
         sessionId = UUID.randomUUID().toString()
     }
 
-    fun onLiveStopped() = guarded {
-        // Session over: context must not leak into the next play session.
-        ring.clear()
-    }
-
     /** The user cleared History: reset every dedupe memory so lines can
      *  record again (the store is empty — nothing is a duplicate of it).
-     *  The context ring is deliberately untouched: independent contract. */
+     */
     fun onHistoryCleared() = guarded { resetDedupeState() }
 
     /** History flipped ON mid-session: any seen-state accumulated during
@@ -298,59 +245,44 @@ class TranslationLogRecorder(
         targetLang: String,
         provenance: String,
         backendDisplayName: String?,
-        historyOn: Boolean,
-        contextOn: Boolean,
         now: Long,
     ) {
         when (decision) {
             is LogWriteGate.Decision.Append -> {
-                if (historyOn) {
-                    val deferred = CompletableDeferred<Long>()
-                    rowIds[decision.entry.key] = PendingRow(deferred, sourceLangId, targetLang)
-                    val session = sessionId
-                    scope.launch {
-                        runCatching {
-                            deferred.complete(
-                                sink.insert(
-                                    now, source, translation, sourceLang, sourceLangId, targetLang,
-                                    provenance, session, decision.entry.key, bounds, backendDisplayName,
-                                )
+                val deferred = CompletableDeferred<Long>()
+                rowIds[decision.entry.key] = PendingRow(deferred, sourceLangId, targetLang)
+                val session = sessionId
+                scope.launch {
+                    runCatching {
+                        deferred.complete(
+                            sink.insert(
+                                now, source, translation, sourceLang, sourceLangId, targetLang,
+                                provenance, session, decision.entry.key, bounds, backendDisplayName,
                             )
-                        }.onFailure {
-                            deferred.completeExceptionally(it)
-                            Log.w(TAG, "history insert failed: ${it.message}")
-                        }
+                        )
+                    }.onFailure {
+                        deferred.completeExceptionally(it)
+                        Log.w(TAG, "history insert failed: ${it.message}")
                     }
-                }
-                if (contextOn && !translation.isNullOrBlank()) {
-                    ring.push(ContextRing.ContextPair(source, translation, now, decision.entry.key, sourceLang, targetLang))
                 }
             }
             is LogWriteGate.Decision.Replace -> {
-                if (historyOn) {
-                    val prev = rowIds.remove(decision.previous.key)
-                    if (prev != null) rowIds[decision.entry.key] = prev
-                    scope.launch {
-                        runCatching {
-                            val rowId = prev?.id?.await()
-                            if (rowId != null) {
-                                // Supersession keeps the row's original at_ms
-                                // (same sentence, fuller read — see store kdoc).
-                                sink.update(rowId, source, translation, decision.entry.key)
-                            } else {
-                                sink.insert(
-                                    now, source, translation, sourceLang, sourceLangId, targetLang,
-                                    provenance, sessionId, decision.entry.key, bounds, backendDisplayName,
-                                )
-                            }
-                        }.onFailure { Log.w(TAG, "history replace failed: ${it.message}") }
-                    }
-                }
-                if (contextOn && !translation.isNullOrBlank()) {
-                    ring.replaceByKey(
-                        decision.previous.key,
-                        ContextRing.ContextPair(source, translation, now, decision.entry.key, sourceLang, targetLang),
-                    )
+                val prev = rowIds.remove(decision.previous.key)
+                if (prev != null) rowIds[decision.entry.key] = prev
+                scope.launch {
+                    runCatching {
+                        val rowId = prev?.id?.await()
+                        if (rowId != null) {
+                            // Supersession keeps the row's original at_ms
+                            // (same sentence, fuller read — see store kdoc).
+                            sink.update(rowId, source, translation, decision.entry.key)
+                        } else {
+                            sink.insert(
+                                now, source, translation, sourceLang, sourceLangId, targetLang,
+                                provenance, sessionId, decision.entry.key, bounds, backendDisplayName,
+                            )
+                        }
+                    }.onFailure { Log.w(TAG, "history replace failed: ${it.message}") }
                 }
             }
             is LogWriteGate.Decision.Suppress -> Unit
@@ -372,7 +304,6 @@ class TranslationLogRecorder(
         gate = fresh
         gateSourceLangId = sourceLangId
         gateTargetLang = targetLang
-        ring.clear()
         rowIds.clear()
         sessionId = UUID.randomUUID().toString()
         return fresh

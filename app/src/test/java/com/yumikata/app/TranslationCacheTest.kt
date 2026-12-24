@@ -114,28 +114,6 @@ class TranslationCacheTest {
         assertNull(cache[key("hello")])
     }
 
-    // ── Routing identity (short-text offline routing) ────────────────────
-
-    private fun identity(
-        backend: String = "gemini",
-        ctx: Boolean = false,
-    ) = TranslationCache.routingIdentity(
-        preferredOnlineId = backend,
-        llmContextEnabled = ctx,
-    )
-
-    @Test fun `context toggle clears cached shorts via routing identity`() {
-        val cache = TranslationCache()
-        cache.reconcilePreferredBackend(identity())
-        cache[key("はい")] = "Yes" to "Firefox Translations"
-        // Same config → entry survives.
-        cache.reconcilePreferredBackend(identity())
-        assertEquals("Yes" to "Firefox Translations", cache[key("はい")])
-        // User enables LLM context → shorts must re-route; cache clears.
-        cache.reconcilePreferredBackend(identity(ctx = true))
-        assertNull(cache[key("はい")])
-    }
-
     // ── The process's one cache ─────────────────────────────────────────
 
     @Test fun `shared is one instance, and resetForTest drops entries and the identity`() {

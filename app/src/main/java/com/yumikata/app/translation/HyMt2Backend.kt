@@ -5,7 +5,6 @@ import com.yumikata.app.R
 import com.yumikata.app.translation.hymt.HyMt2Model
 import com.yumikata.app.translation.llm.OnDeviceLlmBackend
 import com.yumikata.app.translation.llm.PromptStyle
-import com.yumikata.app.translation.llm.StatusStringIds
 
 /**
  * MNN-backed Tencent **Hy-MT2 1.8B** — the translation-specialist on-device
@@ -81,12 +80,6 @@ class HyMt2Backend(
 
     /** Device-level gate: 5 GB total RAM minimum, same as 1.5. */
     override val totalMemFloorBytes: Long = 5_000_000_000L
-
-    override val statusStringIds = StatusStringIds(
-        notDownloaded = R.string.hymt2_status_not_downloaded,
-        disabled = R.string.hymt2_status_downloaded_disabled,
-        ready = R.string.hymt2_status_ready,
-    )
 
     companion object {
         /** Specialist-translator slot: below [GemmaE2BMnnBackend.PRIORITY]

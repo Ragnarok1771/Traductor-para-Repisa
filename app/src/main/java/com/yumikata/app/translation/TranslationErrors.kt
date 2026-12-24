@@ -378,11 +378,7 @@ object TranslationErrors {
             // The registry stamps sentAtMs on this clock.
             now = SystemClock::elapsedRealtime,
             internet = { NetworkConnectivity.internetState(app) },
-            // Read on the main thread, where OnlineServiceMutations deletes and toggles.
-            isActive = {
-                OnlineServiceStore.byId(it)?.enabled == true ||
-                    false
-            },
+            isActive = { TranslationBackendRegistry.byId(it)?.isUsable("", "") == true },
         )
         t.presenter = presenter
         install(t)

@@ -90,11 +90,8 @@ private const val NOT_CONFIGURED_MESSAGE = "Sin configurar"
  *
  * Translation backends are owned by [TranslationBackendRegistry]
  * (registered at app start in [PlayTranslateApplication.onCreate]).
- * The default waterfall order is:
- *
- *  1. DeepL      — if an API key is configured in Settings
- *  2. Google      — free `translate.googleapis.com/translate_a/t` endpoint ("Lingva")
- *  3. ML Kit     — offline fallback when both online options are unavailable
+ * Bergamot first and ML Kit as fallback, or the engine the user picked in
+ * front of both. The online one answers only while it is the picked one.
  *
  * Notes are shown inline with the result only when the chosen backend
  * is the degraded fallback (ML Kit today).
@@ -1533,7 +1530,6 @@ class CaptureService : Service() {
         liveFeedback = null
         dismissSlowOcrPrompt()
         tearDownAllLiveModes()
-        translationLogRecorderIfInitialized?.onLiveStopped()
         CaptureBackendResolver.active().liveCaptureSource?.stopAllLoops()
         CaptureBackendResolver.active().stopAllInputMonitoring()
         CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlay()

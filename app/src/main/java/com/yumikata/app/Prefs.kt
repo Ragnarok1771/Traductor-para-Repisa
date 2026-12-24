@@ -9,8 +9,6 @@ import com.google.mlkit.nl.translate.TranslateLanguage
 import com.yumikata.app.language.ChineseScriptVariant
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.model.TranslationLangContext
-import com.yumikata.app.security.SecretCipher
-import com.yumikata.app.security.SecretCodec
 import com.yumikata.app.ui.AccentColor
 import com.yumikata.app.ui.ThemeMode
 import java.util.concurrent.ConcurrentHashMap
@@ -44,15 +42,9 @@ data class RegionEntry(
 }
 
 /** Todos los ajustes de la aplicación, guardados en `yumikata_prefs`. */
-class Prefs internal constructor(
-    context: Context,
-    private val codec: SecretCodec,
-) {
-    constructor(context: Context) : this(context, SecretCipher)
+class Prefs(context: Context) {
 
     private val sp: SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-
-    init { migrateSecretsToEncrypted() }
 
     // ── Acceso ───────────────────────────────────────────────────────────
 
@@ -76,9 +68,6 @@ class Prefs internal constructor(
 
     private fun optionalText(key: String) =
         Pref(key, { getString(it, null) }, { k, v -> if (v == null) remove(k) else putString(k, v) })
-
-    private fun secret(key: String, default: String = "") =
-        Pref(key, { readSecret(it, default) }, { k, v -> writeSecret(k, v) })
 
     /** Emite al empezar y cada vez que cambia alguna de [keys]. */
     fun observe(vararg keys: String): Flow<Unit> = callbackFlow {
@@ -318,23 +307,16 @@ class Prefs internal constructor(
 
     var llmSystemPrompt by optionalText("llm_system_prompt")
     var llmTranslationPrompt by optionalText("llm_translation_prompt")
-    var llmBatchPrompt by optionalText("llm_batch_prompt")
-    var llmContextEnabled by bool("llm_context_enabled", false)
 
-    var deeplApiKey by secret(KEY_DEEPL_KEY)
-    var deeplEnabled by bool("deepl_enabled", false)
-    var geminiApiKey by secret(KEY_GEMINI_KEY)
-    var geminiEnabled by bool("gemini_enabled", false)
-    var geminiModel by text("gemini_model", DEFAULT_GEMINI_MODEL)
-    var openaiApiKey by secret(KEY_OPENAI_KEY)
-    var openaiEnabled by bool("openai_enabled", false)
-    var openaiModel by text("openai_model", DEFAULT_OPENAI_MODEL)
-    var openaiBaseUrl by text("openai_base_url", DEFAULT_OPENAI_BASE_URL)
-    val isCustomOpenaiBaseUrl: Boolean
-        get() = openaiBaseUrl.trim().trimEnd('/') != DEFAULT_OPENAI_BASE_URL.trimEnd('/')
-    var deepseekApiKey by secret(KEY_DEEPSEEK_KEY)
-    var deepseekEnabled by bool("deepseek_enabled", false)
-    var deepseekModel by text("deepseek_model", DEFAULT_DEEPSEEK_MODEL)
+    /** Las versiones hasta la 0.4.1 guardaban claves de servicios de pago que ya no existen. */
+    fun forgetOldServices() {
+        val old = sp.all.keys.filter { key ->
+            OLD_SERVICES.any(key::startsWith) || key == "llm_batch_prompt" || key == "llm_context_enabled"
+        }
+        if (old.isNotEmpty()) sp.edit { old.forEach { remove(it) } }
+        // Una palabra que ya nadie rellena: el modelo la recibiría tal cual.
+        llmTranslationPrompt?.takeIf { "{context}" in it }?.let { llmTranslationPrompt = it.replace("{context}", "") }
+    }
 
     // ── Historial, controles y apariencia ────────────────────────────────
 
@@ -353,60 +335,6 @@ class Prefs internal constructor(
         get() = AccentColor.byName(sp.getString("accent_name", null))
         set(v) = sp.edit { putString("accent_name", v.name) }
 
-    // Solo compilaciones de depuración, sin interfaz.
-
-    // ── Claves de servicios en línea (cifradas) ──────────────────────────
-
-    @androidx.annotation.VisibleForTesting
-    internal fun readSecret(key: String, default: String): String {
-        val stored = sp.getString(key, null) ?: return default
-        if (stored.isEmpty()) return ""
-        DECRYPTED_SECRETS[key]?.let { if (it.codec === codec && it.stored == stored) return it.plaintext }
-        val plaintext = codec.decrypt(key, stored) ?: return ""
-        synchronized(DECRYPTED_SECRETS) {
-            // Si alguien borró o cambió la clave mientras se descifraba, no se guarda la vieja.
-            if (sp.getString(key, null) == stored) DECRYPTED_SECRETS[key] = DecryptedSecret(codec, stored, plaintext)
-        }
-        return plaintext
-    }
-
-    private fun writeSecret(key: String, value: String): Boolean {
-        val stored = if (value.isEmpty()) "" else codec.encrypt(key, value) ?: return false
-        synchronized(DECRYPTED_SECRETS) {
-            sp.edit { putString(key, stored) }
-            DECRYPTED_SECRETS.remove(key)
-        }
-        return true
-    }
-
-    private fun migrateSecretsToEncrypted() {
-        if (sp.contains(KEY_SECRETS_ENCRYPTED_MIGRATED)) return
-        synchronized(SECRET_MIGRATION_LOCK) {
-            if (sp.contains(KEY_SECRETS_ENCRYPTED_MIGRATED)) return
-            val updates = HashMap<String, String>()
-            for (key in listOf(KEY_DEEPL_KEY, KEY_GEMINI_KEY, KEY_OPENAI_KEY, KEY_DEEPSEEK_KEY)) {
-                val raw = sp.getString(key, null)?.takeIf { it.isNotEmpty() } ?: continue
-                val enc = codec.encrypt(key, raw) ?: return
-                updates[key] = enc
-            }
-            sp.edit {
-                updates.forEach { (key, enc) -> putString(key, enc) }
-                putBoolean(KEY_SECRETS_ENCRYPTED_MIGRATED, true)
-            }
-        }
-    }
-
-    internal fun readInstanceSecret(slot: String, default: String = ""): String = readSecret(slot, default)
-    /** Falso si el cifrado de Android falló: no se guardó nada. */
-    internal fun writeInstanceSecret(slot: String, value: String): Boolean = writeSecret(slot, value)
-
-    internal fun clearInstanceSecret(slot: String) {
-        synchronized(DECRYPTED_SECRETS) {
-            sp.edit { remove(slot) }
-            DECRYPTED_SECRETS.remove(slot)
-        }
-    }
-
     companion object {
         const val FILE = "yumikata_prefs"
         const val MIN_CAPTURE_INTERVAL_SEC = 0.5f
@@ -414,20 +342,13 @@ class Prefs internal constructor(
         const val OVERLAY_MIN_TEXT_SP_DEFAULT = 6
         const val OVERLAY_MIN_TEXT_SP_MAX = 20
 
-        const val DEFAULT_OPENAI_MODEL = "chat-latest"
-        const val DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
-        const val DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest"
-        const val DEFAULT_DEEPSEEK_MODEL = "deepseek-v4-flash"
-        const val DEFAULT_MISTRAL_MODEL = "mistral-small-2603"
-        const val DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
-        const val DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash-lite"
-        const val DEFAULT_CLAUDE_MODEL = "claude-haiku-4-5-20251001"
-        const val DEFAULT_INDEX_TRANSLATE_MODEL = "Index-Translate-35B-A3B"
-
         const val KEY_SOURCE_LANG = "source_lang"
         const val KEY_TARGET_LANG = "target_lang"
         private const val KEY_TARGET_CHINESE_VARIANT = "target_chinese_variant"
         const val KEY_GAME_PROFILE = "game_profile"
+        private val OLD_SERVICES = listOf(
+            "deepl_", "gemini_", "openai_", "deepseek_", "online_", "usage_", "secrets_encrypted",
+        )
         private val PER_GAME_KEYS = setOf(
             KEY_SOURCE_LANG, KEY_TARGET_LANG, KEY_TARGET_CHINESE_VARIANT, KEY_TRANSLATION_ENGINE, "auto_detect_lang",
             KEY_REGION_LIST, KEY_SELECTED_REGION_BY_DISPLAY, KEY_PERFORMANCE_MODE, "capture_interval_sec", "vertical_text_grow",
@@ -437,11 +358,6 @@ class Prefs internal constructor(
         private const val KEY_DISPLAY_IDS = "capture_display_ids"
         private const val KEY_REGION_LIST = "region_list"
         private const val KEY_SELECTED_REGION_BY_DISPLAY = "selected_region_by_display"
-        const val KEY_DEEPL_KEY = "deepl_api_key"
-        const val KEY_GEMINI_KEY = "gemini_api_key"
-        const val KEY_OPENAI_KEY = "openai_api_key"
-        const val KEY_DEEPSEEK_KEY = "deepseek_api_key"
-        private const val KEY_SECRETS_ENCRYPTED_MIGRATED = "secrets_encrypted_migrated"
         const val KEY_TRANSLATION_ENGINE = "translation_engine"
         const val ENGINE_AUTO = "auto"
 
@@ -493,10 +409,6 @@ class Prefs internal constructor(
             RegionEntry("Mitad superior", 0.00f, 0.50f, id = "default_top_50"),
             RegionEntry("Tercio superior", 0.00f, 0.33f, id = "default_top_33"),
         )
-
-        private class DecryptedSecret(val codec: SecretCodec, val stored: String, val plaintext: String)
-        private val DECRYPTED_SECRETS = ConcurrentHashMap<String, DecryptedSecret>()
-        private val SECRET_MIGRATION_LOCK = Any()
 
         fun hasMultipleDisplays(context: Context): Boolean {
             val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager

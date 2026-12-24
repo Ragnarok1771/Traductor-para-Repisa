@@ -22,7 +22,8 @@ import com.yumikata.app.diagnostics.CrashHandler
 import com.yumikata.app.ocr.mangaocr.MangaOcrProvisioning
 import com.yumikata.app.recursos.ResourceManager
 import com.yumikata.app.translation.GroupTranslator
-import com.yumikata.app.translation.OnlineServiceStore
+import com.yumikata.app.translation.llm.LlmPromptTemplates
+import com.yumikata.app.translation.llm.PromptKind
 import com.yumikata.app.translation.llm.humanSize
 import com.yumikata.app.translationlog.HistoryImageStore
 import com.yumikata.app.translationlog.TranslationHistoryStore
@@ -37,7 +38,7 @@ class SettingsActivity : PageActivity() {
     enum class Category(val title: String, val summary: String) {
         CAPTURE("Captura", "Pantalla, zona, zonas excluidas y frecuencia"),
         OCR("OCR", "Motor de lectura, idioma automático y filtro de texto"),
-        TRANSLATION("Traducción", "Motor, glosario por juego y servicios en línea"),
+        TRANSLATION("Traducción", "Motor, juego actual y glosario"),
         OVERLAY("Superposición", "Tamaño, colores, contorno, posición y duración"),
         CONTROLS("Controles y atajos", "Botones del mando y ajuste rápido"),
         DOWNLOADS("Descargas y almacenamiento", "Preparar para viajar, modelos y espacio"),
@@ -168,11 +169,16 @@ class SettingsActivity : PageActivity() {
 
     private fun Page.translation() {
         section("Motor")
-        choice(
+        row(
             "Motor de traducción",
-            "Automático usa los servicios en línea que hayas activado y, si no hay, Bergamot y después ML Kit. Los avanzados suenan más naturales, pero tardan mucho más y necesitan mucha memoria: son para «Una captura».",
-            Choices.ENGINES, prefs.translationEngine,
-        ) { choices.setTranslationEngine(it); redraw(); offerMissing() }
+            "Recomendado usa Bergamot y, si no conoce tus idiomas, ML Kit: los dos en la consola, también con Internet. Los " +
+                "avanzados suenan más naturales, pero tardan mucho más y necesitan mucha memoria: son para «Una captura».",
+            Choices.ENGINES.first { it.first == prefs.translationEngine }.second,
+        ) { choices.pickEngine(this@SettingsActivity) { redraw(); offerMissing() } }
+        if (prefs.translationEngine in listOf("qwen35_mnn_2b", "gemma_e2b_mnn")) {
+            prompt(PromptKind.SYSTEM, "Instrucción general del modelo")
+            prompt(PromptKind.TRANSLATION, "Instrucción de cada texto")
+        }
 
         section("Juego y glosario")
         row(
@@ -208,14 +214,15 @@ class SettingsActivity : PageActivity() {
                 glossaryChanged()
             }
         }
+    }
 
-        section("Servicios en línea (opcional)")
-        val enabled = OnlineServiceStore.all().count { it.enabled }
-        row(
-            "Servicios en línea",
-            "Apagados de fábrica. Al activar uno, el texto leído se envía a ese servicio; nunca la imagen.",
-            if (enabled == 0) "Apagados" else "$enabled activos",
-        ) { open<OnlineServicesActivity>() }
+    private fun Page.prompt(kind: PromptKind, title: String) = row(
+        title, "Se sustituyen {source}, {target} y {text}. Vacía, vuelve a la original.",
+        if (kind.read(prefs) == null) "Original" else "Cambiada",
+    ) {
+        askText(title, LlmPromptTemplates.effectiveTemplate(kind), multiline = true) {
+            if (kind.write(prefs, it)) glossaryChanged() else toast("Falta {text}: el modelo no recibiría qué traducir")
+        }
     }
 
     private fun glossaryChanged() {

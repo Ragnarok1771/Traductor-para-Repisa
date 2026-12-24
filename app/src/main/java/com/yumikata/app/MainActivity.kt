@@ -33,13 +33,16 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.yumikata.app.CaptureService.SessionState
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.capture.CaptureLifecycle
+import com.yumikata.app.language.translationCode
 import com.yumikata.app.recursos.Resource
 import com.yumikata.app.recursos.ResourceManager
 import com.yumikata.app.recursos.State
-import com.yumikata.app.translation.OnlineServiceStore
+import com.yumikata.app.translation.LingvaBackend
+import com.yumikata.app.translation.bergamot.BergamotModelManager
 import com.yumikata.app.ui.CapturePermission
 import com.yumikata.app.ui.Choices
 import com.yumikata.app.ui.HistoryActivity
+import com.yumikata.app.ui.PrepareDialog
 import com.yumikata.app.ui.RegionsActivity
 import com.yumikata.app.ui.ResourcesActivity
 import com.yumikata.app.ui.SettingsActivity
@@ -87,6 +90,8 @@ class MainActivity : AppCompatActivity() {
     private var observing: Job? = null
     private var session = SessionState.STOPPED
     private var missing: List<Resource> = emptyList()
+    /** Motor local que contestaría ahora; nulo si falta descargarlo. */
+    private var engine: String? = null
 
     private enum class Tile(val title: String) {
         OCR("Lectura (OCR)"), ENGINE("Traducción"), DISPLAY("Pantalla"),
@@ -149,6 +154,7 @@ class MainActivity : AppCompatActivity() {
         refresh()
         lifecycleScope.launch {
             missing = ResourceManager.missingFor(this@MainActivity, prefs.sourceLangId, prefs.targetLang)
+            engine = ResourceManager.localEngineFor(prefs.sourceLangId, prefs.targetLang)
             refresh()
         }
     }
@@ -208,16 +214,11 @@ class MainActivity : AppCompatActivity() {
         CaptureBackendResolver.reresolve(this)
         lifecycleScope.launch {
             missing = ResourceManager.missingFor(this@MainActivity, prefs.sourceLangId, prefs.targetLang)
+            engine = ResourceManager.localEngineFor(prefs.sourceLangId, prefs.targetLang)
             refresh()
-            val canTranslate = ResourceManager.localEngineFor(prefs.sourceLangId, prefs.targetLang) != null ||
-                OnlineServiceStore.all().any { it.enabled }
             when {
-                !canTranslate -> confirm(
-                    "Falta el modelo de traducción",
-                    "Para traducir de ${prefs.sourceLangId.displayName()} a ${Choices.languageName(prefs.targetLang)} sin conexión " +
-                        "hay que descargarlo una vez.",
-                    "Ver descargas",
-                ) { open<ResourcesActivity>() }
+                engine == null && prefs.translationEngine != LingvaBackend.ID ->
+                    PrepareDialog(this@MainActivity).show(missing, languageChanged = { changed {} }) { ready(action) }
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedNotifications &&
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> {
                     afterNotifications = action
@@ -239,7 +240,7 @@ class MainActivity : AppCompatActivity() {
             SessionState.READY -> "Sesión abierta, sin traducir"
             SessionState.CAPTURING -> "Capturando…"
             SessionState.LIVE -> "Traduciendo"
-        } + if (OnlineServiceStore.all().any { it.enabled }) " · en línea" else " · sin conexión"
+        } + if (prefs.translationEngine == LingvaBackend.ID) " · en línea" else " · sin conexión"
         statusDot.setColor(themeColor(if (active) R.attr.ptAccent else R.attr.ptTextDim))
         start.text = if (active) "Detener" else "Iniciar"
 
@@ -248,12 +249,27 @@ class MainActivity : AppCompatActivity() {
         auto.text = if (prefs.autoDetectLang) "Idioma automático: sí" else "Idioma automático: no"
 
         tile(Tile.OCR, choices.ocrEngines().firstOrNull { it.first == choices.ocrEngine }?.second ?: "No disponible")
-        tile(Tile.ENGINE, Choices.ENGINES.first { it.first == prefs.translationEngine }.second.substringBefore(" ("))
+        tile(Tile.ENGINE, engineLabel())
         tile(Tile.DISPLAY, choices.displays().firstOrNull { it.first == choices.display }?.second ?: "Desconectada")
         tile(Tile.REGION, choices.regionSummary)
         tile(Tile.PRESENTATION, if (prefs.hideGameOverlays) "Solo aquí" else "Sobre el juego")
         tile(Tile.GAME, prefs.gameProfile.ifEmpty { "Ninguno" })
         showAlert()
+    }
+
+    /** El motor que contestará de verdad, y por qué si no es el elegido. */
+    private fun engineLabel(): String {
+        fun name(id: String) = Choices.ENGINES.firstOrNull { it.first == id }?.second?.substringBefore(" (") ?: id
+        val chosen = prefs.translationEngine
+        val used = engine
+        return when {
+            chosen == LingvaBackend.ID || used == chosen -> name(chosen)
+            used == null -> "${name(chosen)} (por descargar)"
+            chosen == Prefs.ENGINE_AUTO -> "${name(chosen)}: ${name(used)}"
+            chosen == "bergamot" && !BergamotModelManager(this).supportsPair(prefs.sourceLangId.translationCode, prefs.targetLang) ->
+                "${name(used)}: Bergamot no conoce estos idiomas"
+            else -> "${name(used)}: falta descargar ${name(chosen)}"
+        }
     }
 
     private fun showAlert() {
@@ -330,10 +346,10 @@ class MainActivity : AppCompatActivity() {
     private fun choose(tile: Tile) {
         when (tile) {
             Tile.OCR -> pick(tile.title, choices.ocrEngines(), choices.ocrEngine) { changed { choices.setOcrEngine(it) } }
-            Tile.ENGINE -> pick(tile.title, Choices.ENGINES, prefs.translationEngine) { id ->
-                changed { choices.setTranslationEngine(id) }
+            Tile.ENGINE -> choices.pickEngine(this) {
+                changed {}
                 lifecycleScope.launch {
-                    if (ResourceManager.modelMissingFor(id)) confirm(
+                    if (ResourceManager.modelMissingFor(prefs.translationEngine)) confirm(
                         "Falta el modelo", "Ese motor necesita una descarga aparte. Mientras tanto se usará otro.", "Ver descargas",
                     ) { open<ResourcesActivity>() }
                 }
@@ -395,6 +411,7 @@ class MainActivity : AppCompatActivity() {
         refresh()
         lifecycleScope.launch {
             missing = ResourceManager.missingFor(this@MainActivity, prefs.sourceLangId, prefs.targetLang)
+            engine = ResourceManager.localEngineFor(prefs.sourceLangId, prefs.targetLang)
             refresh()
         }
     }

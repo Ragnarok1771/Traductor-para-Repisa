@@ -108,27 +108,18 @@ class GroupTranslator(
     }
 
     /** Called at the top of every translation call to keep the cache's
-     *  ROUTING identity (preferred backend + short-text policy knobs, see
-     *  [TranslationCache.routingIdentity]) in sync with current
+     *  preferred backend in sync with current
      *  configuration. Backends themselves are owned by
      *  [TranslationBackendRegistry] and are pair-agnostic singletons —
      *  there is no per-pair instance churn to reconcile. Pair changes are
      *  handled by the cache key itself — no explicit clear needed. */
     private fun reconcileCache(target: TranslationTarget) {
-        val prefs = Prefs(context)
-        cache.reconcilePreferredBackend(
-            TranslationCache.routingIdentity(
-                preferredOnlineId =
-                    TranslationBackendRegistry.preferredOnlineId(target.source, target.target),
-                llmContextEnabled = prefs.llmContextEnabled,
-            )
-        )
+        cache.reconcilePreferredBackend(TranslationBackendRegistry.preferredOnlineId(target.source, target.target))
     }
 
     /** Public hook for callers (Settings UI today) to drive cache
      *  reconciliation eagerly when they know the user just changed
-     *  backend preferences — e.g. flipped the DeepL toggle, saved a new
-     *  DeepL key. Without this, an all-cached translate batch can serve
+     *  the engine. Without this, an all-cached translate batch can serve
      *  stale entries because the waterfall (where reconciliation lives) is
      *  never invoked. Cheap: a Map-clear on transition, no-op otherwise. */
     fun reconcileBackendPreference() {

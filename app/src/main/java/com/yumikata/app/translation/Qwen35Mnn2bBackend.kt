@@ -4,7 +4,6 @@ import android.content.Context
 import com.yumikata.app.R
 import com.yumikata.app.translation.llm.OnDeviceLlmBackend
 import com.yumikata.app.translation.llm.PromptStyle
-import com.yumikata.app.translation.llm.StatusStringIds
 import com.yumikata.app.translation.qwen.Qwen35Mnn2bModel
 
 /**
@@ -39,12 +38,6 @@ class Qwen35Mnn2bBackend(
      *  floor leaves headroom for prefill activations. */
     override val availMemFloorBytes: Long = 2_000_000_000L
     override val totalMemFloorBytes: Long = 6_000_000_000L
-
-    override val statusStringIds = StatusStringIds(
-        notDownloaded = R.string.qwen35_2b_mnn_status_not_downloaded,
-        disabled = R.string.qwen35_2b_mnn_status_downloaded_disabled,
-        ready = R.string.qwen35_2b_mnn_status_ready,
-    )
 
     companion object {
         /** Fast-tier slot: below Gemma (24) / Hy-MT2 (25) / the retired

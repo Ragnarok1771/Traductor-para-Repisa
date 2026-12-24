@@ -84,6 +84,32 @@ class MainActivityTest {
         assertEquals(2, prefs.translationZones(0).size)
     }
 
+    @Test fun `los recursos se ordenan por idioma y cada uno explica sus dos sentidos`() {
+        prefs.setTarget("es")
+        val list = Robolectric.buildActivity(com.yumikata.app.ui.ResourcesActivity::class.java).setup().get()
+        waitFor { texts(list.window.decorView).any { it.text == "Japonés" } }
+        list.snapshot("idiomas")
+        val names = texts(list.window.decorView).map { it.text.toString() }
+        val order = listOf("Inglés", "Japonés", "Francés", "Alemán", "Italiano", "Coreano", "Chino (simplificado)", "Chino (tradicional)")
+        assertEquals(order, names.filter { it in order })
+        assertTrue(names[names.indexOf("Japonés") + 1].matches(Regex("Al español: descarga pendiente \\(91 MB\\)\nDesde el español: descarga pendiente .*")))
+        val one = Robolectric.buildActivity(
+            com.yumikata.app.ui.ResourcesActivity::class.java,
+            android.content.Intent().putExtra("language", "ja").putExtra("target", "es"),
+        ).setup().get()
+        waitFor { texts(one.window.decorView).any { it.text.contains("Descargar y probar") } }
+        one.snapshot("idioma-ja")
+    }
+
+    private fun waitFor(ready: () -> Boolean) {
+        val end = System.currentTimeMillis() + 15_000
+        while (!ready() && System.currentTimeMillis() < end) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(20)
+        }
+        assertTrue(ready())
+    }
+
     @Test fun `la palabra pulsada es la entera`() {
         assertEquals("Lent", MainActivity.wordAt("Hey, Lent! Run", 7))
         assertEquals("Lent", MainActivity.wordAt("Hey, Lent! Run", 9))

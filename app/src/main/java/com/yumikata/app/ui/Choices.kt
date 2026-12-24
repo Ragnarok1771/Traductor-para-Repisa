@@ -15,8 +15,10 @@ import com.yumikata.app.ocr.registry.ocrLabel
 import com.yumikata.app.ocr.registry.selectionToken
 import com.yumikata.app.reachableDisplays
 import com.yumikata.app.translation.GroupTranslator
+import com.yumikata.app.translation.LingvaBackend
 import com.yumikata.app.translation.MlKitBackend
-import com.yumikata.app.translation.OnlineServiceMutations
+import com.yumikata.app.translation.TranslationBackendRegistry
+import com.yumikata.app.translation.TranslationErrors
 import java.util.Locale
 
 /** Las elecciones que comparten la pantalla principal y los ajustes: qué se
@@ -88,10 +90,30 @@ class Choices(private val ctx: Context) {
 
     fun setTranslationEngine(id: String) {
         prefs.translationEngine = id
-        OnlineServiceMutations.applyOnlineOrder(ctx)
+        engineChanged()
+        service?.refreshLiveOverlay()
+    }
+
+    /** Elegir el motor en línea es también el permiso para enviar el texto; por eso se pregunta. */
+    fun pickEngine(activity: AppCompatActivity, then: () -> Unit) {
+        val set = { id: String -> setTranslationEngine(id); then() }
+        activity.pick("Motor de traducción", ENGINES, prefs.translationEngine) { id ->
+            if (id != LingvaBackend.ID) set(id)
+            else activity.confirm(
+                "¿Traducir en línea?",
+                "El texto que se lea del juego se enviará a Google; las imágenes, nunca. Es un servicio gratuito no oficial y " +
+                    "puede dejar de funcionar: si falla, traduce un motor local. Con cualquier otro motor no se envía nada.",
+                "Activar",
+            ) { set(id) }
+        }
+    }
+
+    private fun engineChanged() {
+        TranslationBackendRegistry.setOrder(listOf(prefs.translationEngine))
+        TranslationBackendRegistry.resetCooldown(LingvaBackend.ID)
+        TranslationErrors.forget(LingvaBackend.ID)
         GroupTranslator.clearShared()
         GroupTranslator.reconcileShared(ctx)
-        service?.refreshLiveOverlay()
     }
 
     fun glossaryChanged() {
@@ -146,9 +168,7 @@ class Choices(private val ctx: Context) {
 
     fun setGame(game: String) {
         prefs.switchGame(game)
-        GroupTranslator.clearShared()
-        OnlineServiceMutations.applyOnlineOrder(ctx)
-        GroupTranslator.reconcileShared(ctx)
+        engineChanged()
         CaptureBackendResolver.activeOverlayUi?.refreshTranslationStyle()
         regionsChanged()
     }
@@ -176,12 +196,13 @@ class Choices(private val ctx: Context) {
         private val FIRST_TARGETS = listOf(TranslateLanguage.SPANISH, TranslateLanguage.ENGLISH)
 
         val ENGINES = listOf(
-            Prefs.ENGINE_AUTO to "Automático",
+            Prefs.ENGINE_AUTO to "Recomendado (sin conexión)",
             "bergamot" to "Bergamot (sin conexión)",
             MlKitBackend.ID to "ML Kit (sin conexión)",
             "hymt2_mnn" to "HY-MT2 1.8B (avanzado)",
             "qwen35_mnn_2b" to "Qwen 3.5 2B (avanzado)",
             "gemma_e2b_mnn" to "Gemma 4 E2B (avanzado)",
+            LingvaBackend.ID to "Google (en línea, gratuito)",
         )
 
         fun languageName(code: String): String =

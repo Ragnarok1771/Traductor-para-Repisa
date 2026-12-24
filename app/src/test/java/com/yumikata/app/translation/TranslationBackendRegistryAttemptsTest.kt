@@ -237,7 +237,7 @@ class TranslationBackendRegistryAttemptsTest {
     @Test fun `a batch that fails reports the failure and the next service's answer`() = runBlocking {
         val limited = FakeFailingBatchBackend(
             id = "deepl", priority = 10,
-            batchException = DeepLRateLimitException(),
+            batchException = LingvaRateLimitException(429),
         )
         TranslationBackendRegistry.init(listOf(limited, FakeBatchingBackend("lingva", 20)))
 
@@ -285,7 +285,7 @@ class TranslationBackendRegistryAttemptsTest {
     @Test fun `per-text names a failure the server answered over a sibling's timeout`() = runBlocking {
         // Codex native 2026-09-27: the first failure was reported, a
         // timeout, and the 429 that proved the server was reached was lost.
-        val limited = DeepLRateLimitException()
+        val limited = LingvaRateLimitException(429)
         TranslationBackendRegistry.init(listOf(
             FakePerTextBackend("deepl", 10, failures = mapOf("a" to SocketTimeoutException(), "b" to limited)),
             FakeDegradedBackend(),
@@ -349,7 +349,7 @@ class TranslationBackendRegistryAttemptsTest {
         // Codex native 2026-09-27: one text's 429 came back, the pass was
         // cancelled while another text was still out, and the report was
         // lost, so a cooldown could hide the error until it ended.
-        val limited = DeepLRateLimitException()
+        val limited = LingvaRateLimitException(429)
         val bStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
         val backend = object : TranslationBackend {
             override val id: BackendId = "deepl"

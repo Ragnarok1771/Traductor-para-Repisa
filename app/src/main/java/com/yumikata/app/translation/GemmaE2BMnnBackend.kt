@@ -5,7 +5,6 @@ import com.yumikata.app.R
 import com.yumikata.app.translation.gemma.GemmaE2BMnnModel
 import com.yumikata.app.translation.llm.OnDeviceLlmBackend
 import com.yumikata.app.translation.llm.PromptStyle
-import com.yumikata.app.translation.llm.StatusStringIds
 
 /**
  * MNN-backed Gemma 4 E2B Instruct tier — the premium-quality manual-lookup
@@ -60,12 +59,6 @@ class GemmaE2BMnnBackend(
      *  is the realistic floor for E2B's ~3.5 GB working set plus an active
      *  Android app's other allocations. */
     override val totalMemFloorBytes: Long = 6_000_000_000L
-
-    override val statusStringIds = StatusStringIds(
-        notDownloaded = R.string.gemma_e2b_mnn_status_not_downloaded,
-        disabled = R.string.gemma_e2b_mnn_status_downloaded_disabled,
-        ready = R.string.gemma_e2b_mnn_status_ready,
-    )
 
     companion object {
         /** Where TranslateGemma used to sit — the premium-quality manual-lookup

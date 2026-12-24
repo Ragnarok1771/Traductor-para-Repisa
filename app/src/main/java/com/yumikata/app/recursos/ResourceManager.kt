@@ -64,6 +64,8 @@ sealed interface State {
     data object Checking : State
     data class Failed(val message: String) : State
     data object Installed : State
+    /** Está, pero no pasó la comprobación. */
+    data object Damaged : State
 }
 
 /** Resultado de probar un par de verdad, sin red de por medio. */
@@ -78,7 +80,7 @@ object ResourceManager {
     /** Tamaño orientativo que publica Google; la biblioteca no da el real. */
     private const val ML_KIT_MODEL_BYTES = 30_000_000L
     private const val SMALL_MODEL_RAM_FLOOR = 700_000_000L
-    private const val ML_KIT_PREFIX = "mlkit-"
+    internal const val ML_KIT_PREFIX = "mlkit-"
 
     private val _states = MutableStateFlow<Map<String, State>>(emptyMap())
     val states: StateFlow<Map<String, State>> = _states
@@ -158,14 +160,15 @@ object ResourceManager {
 
     /** Consulta el disco para los que no están ocupados y actualiza [states]. */
     suspend fun refresh(ctx: Context, resources: List<Resource>) {
-        val mlKit = if (resources.any { it.helper == null }) MlKitModelPresence.queryDownloadedCodes() else emptySet()
+        val mlKit = if (resources.any { it.helper == null }) MlKitModelPresence.downloadedCodes() else emptySet()
         val found = resources.associate { r ->
             val present = r.helper?.isInstalled(ctx) ?: (r.id.removePrefix(ML_KIT_PREFIX) in mlKit)
             r.id to if (present) State.Installed else State.NotInstalled
         }
         _states.update { old ->
             old + found.filter { (id, state) ->
-                jobs[id]?.isActive != true && !(old[id] is State.Failed && state == State.NotInstalled)
+                jobs[id]?.isActive != true && !(old[id] is State.Failed && state == State.NotInstalled) &&
+                    !(old[id] is State.Damaged && state == State.Installed)
             }
         }
     }
@@ -276,7 +279,12 @@ object ResourceManager {
      * comprimido, ya comprobada al descargar: para ellos y para ML Kit se
      * comprueba que sigan completos.
      */
-    suspend fun verify(ctx: Context, r: Resource): Boolean {
+    suspend fun verify(ctx: Context, r: Resource): Boolean = intact(ctx, r).also { ok ->
+        if (!ok) Prefs(ctx).clearOfflineVerified()
+        set(r.id, if (ok) State.Installed else State.Damaged)
+    }
+
+    private suspend fun intact(ctx: Context, r: Resource): Boolean {
         val helper = r.helper ?: return r.id.removePrefix(ML_KIT_PREFIX) in MlKitModelPresence.queryDownloadedCodes()
         if (!helper.isInstalled(ctx)) return false
         val dir = helper.file(ctx)
@@ -301,14 +309,17 @@ object ResourceManager {
 
     /** Lo mínimo que hay que bajar para usar el par sin conexión. */
     suspend fun missingFor(ctx: Context, source: SourceLangId, target: String): List<Resource> {
-        val all = forPair(ctx, source, target)
-        val engine = if (localEngineFor(source, target) != null) emptyList() else {
-            all.filter { it.helper is BergamotModel }.ifEmpty { all.filter { it.helper == null } }
-        }
-        val ocr = OcrModelManager.selectedBackend(ctx, source)?.packKeys.orEmpty()
-        val wanted = engine + all.filter { it.id in ocr }
+        val hasEngine = localEngineFor(source, target) != null
+        val wanted = requiredFor(ctx, source, target).filter { !hasEngine || it.kind == Kind.OCR }
         refresh(ctx, wanted)
-        return wanted.filter { states.value[it.id] != State.Installed }
+        return wanted.filter { states.value[it.id].let { s -> s != State.Installed && s != State.Damaged } }
+    }
+
+    /** El motor recomendado para el par, con sus pasos intermedios, y el lector elegido. */
+    fun requiredFor(ctx: Context, source: SourceLangId, target: String): List<Resource> {
+        val all = forPair(ctx, source, target)
+        val ocr = OcrModelManager.selectedBackend(ctx, source)?.packKeys.orEmpty()
+        return all.filter { it.helper is BergamotModel }.ifEmpty { all.filter { it.helper == null } } + all.filter { it.id in ocr }
     }
 
     /**

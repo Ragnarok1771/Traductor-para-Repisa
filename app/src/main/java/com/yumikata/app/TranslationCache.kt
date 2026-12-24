@@ -32,25 +32,6 @@ class TranslationCache(private val capacity: Int = 500) {
     companion object {
         /** The process's one cache. */
         val shared = TranslationCache()
-
-        /**
-         * Composite routing identity for [reconcilePreferredBackend]. Beyond
-         * the preferred online backend id, it folds in the two user-actionable
-         * knobs that decide whether a SHORT text is served by the offline
-         * route or rides the online batch: [llmContextEnabled] (the LLM full
-         * bypass) and [bergamotEnabled]. Without them, a short cached from
-         * Bergamot before a toggle keeps serving after it — the user flips
-         * "LLM context" expecting Gemini to take over and the overlay keeps
-         * showing the offline text (adversarial-review find). Deliberately
-         * prefs-only: folding in the RESOLVED offline route would put
-         * Bergamot's filesystem probe on every reconcile; a pack/model
-         * install mid-session is the accepted residual (heals on restart).
-         */
-        fun routingIdentity(
-            preferredOnlineId: String,
-            llmContextEnabled: Boolean,
-        ): String =
-            "$preferredOnlineId|ctx=$llmContextEnabled"
     }
 
     data class Key(val text: String, val source: String, val target: String)

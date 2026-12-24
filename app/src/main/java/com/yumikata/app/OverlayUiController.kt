@@ -380,7 +380,7 @@ class OverlayUiController(
         it.onWithdrawn = com.yumikata.app.translation.TranslationErrors::onPillsWithdrawn
         it.onSettings = { _, _ ->
             context.startActivity(
-                Intent(context, com.yumikata.app.ui.OnlineServicesActivity::class.java)
+                com.yumikata.app.ui.SettingsActivity.intent(context, com.yumikata.app.ui.SettingsActivity.Category.TRANSLATION)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }

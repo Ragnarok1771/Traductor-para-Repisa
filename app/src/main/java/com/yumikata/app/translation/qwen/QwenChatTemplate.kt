@@ -28,24 +28,13 @@ object QwenChatTemplate {
     fun systemPrompt(source: String, target: String): String =
         LlmPromptTemplates.systemPrompt(source, target)
 
-    /**
-     * The user-turn body. Wrapped by the engine's `<|im_start|>user\n…<|im_end|>`
-     * markers on the MNN path, or sent as the API's user role by the cloud
-     * backends.
-     *
-     * This object is the one prose helper with consumers on BOTH sides of the
-     * `{context}` line — the cloud backends call this directly (online: pass
-     * `includeContext = true`), while [userBlock] reaches it for MNN (on-device:
-     * always false). Hence the un-defaulted parameter; see
-     * [LlmPromptTemplates.TOKEN_CONTEXT] for why on-device must not pay it.
-     */
+    /** The user-turn body, wrapped by the engine's `<|im_start|>user\n…<|im_end|>` markers. */
     fun userMessage(
         text: String,
         source: String,
         target: String,
-        includeContext: Boolean,
     ): String =
-        LlmPromptTemplates.translationUserMessage(text, source, target, includeContext)
+        LlmPromptTemplates.translationUserMessage(text, source, target)
 
     /**
      * The system prompt with the full `<|im_start|>system\n…<|im_end|>\n`
@@ -87,7 +76,7 @@ object QwenChatTemplate {
      * on-device user turn is therefore byte-identical to its pre-{context} form.
      */
     fun userBlock(text: String, source: String, target: String): String =
-        userEnvelope(userMessage(text, source, target, includeContext = false))
+        userEnvelope(userMessage(text, source, target))
 
     /**
      * Qwen 3.5 user turn — identical to [userBlock] but opens the assistant turn
@@ -99,5 +88,5 @@ object QwenChatTemplate {
      * ourselves. Used by [com.yumikata.app.translation.llm.PromptStyle.Qwen35Chat].
      */
     fun userBlockNoThink(text: String, source: String, target: String): String =
-        userEnvelopeNoThink(userMessage(text, source, target, includeContext = false))
+        userEnvelopeNoThink(userMessage(text, source, target))
 }

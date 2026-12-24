@@ -9,8 +9,6 @@
     <string name="notif_channel_name">Captura de pantalla</string>
     <string name="notif_title"><xliff:g id="app_name" example="Traductor">Traductor</xliff:g> está activo</string>
     <string name="a11y_restricted_settings_addendum">A partir de Android 13, si el interruptor aparece en gris, tócalo una vez y, después, abre la página “Información de la app” de <xliff:g id="app_name" example="Traductor">Traductor</xliff:g>, toca el menú ⋮ y selecciona “Permitir ajustes restringidos”.</string>
-    <string name="lang_delete_pack">Eliminar paquete de idioma</string>
-    <string name="hint_deepl_key">Pega aquí tu clave de API de <xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g></string>
     <string name="note_undrawn">Alguna traducción no cabe sobre el juego: aquí está completa.</string>
     <string name="note_mlkit_no_internet">⚠ Sin conexión a internet: mostrando la traducción sin conexión (menor calidad).</string>
     <string name="note_mlkit_service_unavailable">⚠ Servicio de traducción no disponible: mostrando la traducción sin conexión (menor calidad).</string>
@@ -20,7 +18,6 @@
     <string name="note_low_memory_fallback">⚠ Memoria insuficiente: mostrando la traducción sin conexión (menor calidad).</string>
     <string name="error_live_mode_unsupported_backend">El modo en vivo no está disponible con el método de captura de pantalla actual.</string>
     <string name="error_notifications_off">Las notificaciones están apagadas. Sin ellas no verías que la captura sigue activa, así que no se inicia. Actívalas en Ajustes → Privacidad y permisos.</string>
-    <string name="error_key_not_saved">Android no pudo cifrar la clave, así que no se guardó nada. Inténtalo otra vez o reinicia la consola.</string>
     <string name="error_screen_capture_denied">Modo en vivo detenido: se denegó el permiso de captura de pantalla.</string>
     <string name="error_single_app_not_fullscreen">La traducción está en pausa: la app capturada no ocupa toda la pantalla. Se reanudará cuando la app vuelva a estar en pantalla completa.</string>
     <string name="error_capture_blocked_secure">No se puede leer nada. El contenido protegido bloquea la captura de pantalla.</string>
@@ -34,124 +31,13 @@
     <string name="stream_kind_prompt_message">La traducción en vivo funciona de forma distinta con una sola aplicación que con toda la pantalla, y el sistema no indica cuál se compartió.</string>
     <string name="stream_kind_share_one_app">Compartir una aplicación</string>
     <string name="stream_kind_share_entire_screen">Compartir toda la pantalla</string>
-    <string name="label_edit">Editar</string>
-    <string name="label_done">Listo</string>
-    <string name="deepl_settings_title" translatable="false">DeepL</string>
-    <string name="deepl_settings_save">Guardar</string>
-    <string name="deepl_settings_close_cd">Cerrar</string>
-    <string name="deepl_settings_get_key_title">Obtener una clave de API gratuita de <xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g></string>
-    <string name="deepl_settings_get_key_subtitle">El plan gratuito incluye 500.000 caracteres al mes, pero requiere una tarjeta de crédito para registrarse</string>
-    <string name="deepl_settings_about"><xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g> es un servicio de traducción conocido por su alta calidad, especialmente en idiomas europeos.</string>
-    <string name="openai_display_name" translatable="false">OpenAI</string>
-    <string name="gemini_display_name" translatable="false">Gemini</string>
-    <string name="deepseek_display_name" translatable="false">DeepSeek</string>
-    <string name="mistral_display_name" translatable="false">Mistral</string>
-    <string name="groq_display_name" translatable="false">Groq</string>
-    <string name="openrouter_display_name" translatable="false">OpenRouter</string>
-    <string name="claude_display_name" translatable="false">Claude</string>
-    <string name="index_translate_display_name" translatable="false">Bilibili Index-Translate</string>
-    <string name="deepl_display_name" translatable="false">DeepL</string>
-    <string name="llm_backend_preset_custom">Personalizado</string>
-    <string name="llm_backend_api_key_label">Clave de API</string>
-    <string name="llm_backend_index_translate_note">Gratis, sin clave de API. Lo gestiona Bilibili, que no publica límites de uso para este servicio. El texto capturado se envía a Bilibili para traducirlo.</string>
-    <string name="llm_backend_model_label">Modelo</string>
-    <string name="llm_backend_provider_label">Proveedor</string>
-    <string name="llm_backend_base_url_label">URL personalizada</string>
-    <string name="llm_backend_base_url_custom_hint">Introduce la URL de tu servidor</string>
-    <string name="llm_backend_base_url_invalid">Usa https:// — http:// solo se permite para una dirección local o de red local (LAN)</string>
-    <string name="llm_backend_get_key_title_fmt">Obtener una clave de API de <xliff:g id="backend_name" example="OpenAI">%1$s</xliff:g></string>
-    <string name="llm_backend_thinking_title">Modo de razonamiento</string>
-    <string name="llm_backend_thinking_subtitle">El modelo razona antes de responder. Más lento, y el razonamiento se factura como tokens de salida.</string>
-    <string name="llm_backend_reasoning_title">Nivel de razonamiento</string>
-    <string name="llm_backend_reasoning_subtitle">Cuánto razona el modelo antes de responder. Cuanto más alto, más lento, y el razonamiento se factura como tokens de salida.</string>
-    <string name="llm_backend_reasoning_off">Ninguno</string>
-    <string name="llm_backend_reasoning_minimal">Mínimo</string>
-    <string name="llm_backend_reasoning_low">Bajo</string>
-    <string name="llm_backend_reasoning_medium">Medio</string>
-    <string name="llm_backend_reasoning_high">Alto</string>
-    <string name="llm_backend_model_custom_entry">Personalizado…</string>
-    <string name="llm_model_picker_loading">Cargando modelos…</string>
-    <string name="llm_model_picker_fetch_failed">No se pudo obtener la lista de modelos. Comprueba la clave de API o escribe un ID de modelo en Personalizado….</string>
-    <string name="llm_model_picker_fetch_failed_keyless">No se pudo obtener la lista de modelos. Inténtalo de nuevo más tarde o escribe un ID de modelo en Personalizado….</string>
-    <string name="llm_backend_invalid_key_alert_title">No se pudo verificar la clave de API</string>
-    <string name="llm_backend_invalid_key_alert_message_fmt"><xliff:g id="backend_name" example="OpenAI">%1$s</xliff:g> rechazó la clave que introdujiste. Compruébala en <xliff:g id="dev_console_url" example="platform.openai.com">%2$s</xliff:g> e inténtalo de nuevo.</string>
-    <string name="llm_backend_key_needs_workspace_scope">Esta clave no está asociada a un espacio de trabajo, así que no se puede usar aquí. En la Claude Console, crea una clave dentro de un espacio de trabajo concreto e introduce esa en su lugar.</string>
-    <string name="llm_backend_invalid_key_alert_button">OK</string>
-    <string name="settings_header_advanced_llm">Configuración avanzada de IA</string>
-    <string name="settings_llm_context_title">Usar las líneas recientes como contexto</string>
-    <string name="settings_llm_context_subtitle">Solo en línea. Envía a los traductores de IA y a DeepL las últimas líneas de texto registrado para que los pronombres y los nombres sean más coherentes.</string>
-    <string name="llm_prompt_row_system_title">Prompt del sistema</string>
-    <string name="llm_prompt_row_system_subtitle">La personalidad y las instrucciones que se envían a los traductores de IA, tanto en la nube como en el dispositivo.</string>
-    <string name="llm_prompt_row_translation_title">Prompt de traducción</string>
-    <string name="llm_prompt_row_translation_subtitle">La petición que envuelve cada frase.</string>
-    <string name="llm_prompt_row_batch_title">Prompt por lotes</string>
-    <string name="llm_prompt_row_batch_subtitle">La petición que usan los servicios en la nube para traducir toda una pantalla de una vez.</string>
-    <string name="llm_prompt_reset">Restablecer</string>
-    <string name="llm_prompt_reset_confirm_title">¿Restablecer este prompt?</string>
-    <string name="llm_prompt_reset_confirm_message">Tus cambios se sustituirán por el prompt integrado.</string>
-    <string name="llm_prompt_keywords_header">Palabras clave</string>
-    <string name="llm_prompt_save_anyway">Guardar de todos modos</string>
-    <string name="llm_prompt_kw_source_desc">El nombre en inglés del idioma de origen, p. ej., Japanese</string>
-    <string name="llm_prompt_kw_source_code_desc">El código del idioma de origen, p. ej., ja</string>
-    <string name="llm_prompt_kw_target_desc">El nombre en inglés del idioma de destino, p. ej., English</string>
-    <string name="llm_prompt_kw_target_code_desc">El código del idioma de destino, p. ej., en</string>
-    <string name="llm_prompt_kw_text_desc">El texto que se va a traducir</string>
-    <string name="llm_prompt_kw_context_desc">Las líneas recientes, cuando el contexto está activado</string>
-    <string name="llm_prompt_kw_context_translation_desc">Las líneas recientes, cuando el contexto está activado</string>
-    <string name="llm_prompt_kw_count_desc">El número de frases del lote</string>
-    <string name="llm_prompt_kw_strings_desc">Las frases que se van a traducir, como un array JSON</string>
-    <string name="llm_prompt_invalid_title">No se puede guardar este prompt</string>
-    <string name="llm_prompt_fatal_blank">El prompt no puede estar vacío.</string>
-    <string name="llm_prompt_fatal_missing_text">El prompt debe incluir {text}: de lo contrario, la frase que se va a traducir nunca se envía al modelo.</string>
-    <string name="llm_prompt_fatal_missing_strings">El prompt debe incluir {strings}: de lo contrario, las frases que se van a traducir nunca se envían al modelo.</string>
-    <string name="llm_prompt_warning_title">Revisa este prompt</string>
-    <string name="llm_prompt_advisory_missing_source">Falta {source} o {source_code}: no se le indicará al modelo desde qué idioma traduce.</string>
-    <string name="llm_prompt_advisory_missing_target">Falta {target} o {target_code}: no se le indicará al modelo a qué idioma debe traducir.</string>
-    <string name="llm_prompt_advisory_missing_count">Falta {N}: no se le indicará al modelo cuántas frases debe esperar.</string>
-    <string name="llm_prompt_advisory_foreign_token"><xliff:g id="keyword" example="{text}">%1$s</xliff:g> no se rellena en este prompt y se enviará como texto literal.</string>
-    <string name="llm_prompt_advisory_too_long">Este prompt es muy largo. Los modelos en el dispositivo pueden ralentizarse o quedarse sin contexto.</string>
-    <string name="llm_prompt_discard_title">¿Descartar los cambios?</string>
-    <string name="llm_prompt_discard_message">Los cambios que hiciste en este prompt no se han guardado.</string>
-    <string name="llm_prompt_discard_confirm">Descartar</string>
-    <string name="tr_service_order_footer">Las traducciones prueban cada servicio activado en el orden mostrado y recurren a otro cuando uno no está disponible. Los servicios de traducción en línea reciben el texto capturado. Revisa la política de privacidad de cada proveedor antes de activarlo.</string>
-    <string name="tr_service_add_online">Añadir servicio de traducción en línea</string>
-    <string name="add_online_service_title">Añadir servicio de traducción</string>
-    <string name="add_service_openai_providers_fmt" translatable="false">%1$s (%2$s)</string>
-    <string name="service_llm_badge">IA</string>
-    <string name="service_account_required">Requiere cuenta</string>
-    <string name="service_account_required_free">Requiere cuenta (opción gratuita)</string>
-    <string name="service_no_account_required">No requiere cuenta</string>
-    <string name="tr_service_key_tail_fmt">Clave ••••<xliff:g id="key_tail" example="4f2a">%1$s</xliff:g></string>
-    <string name="tr_service_remove_title_fmt">¿Quitar <xliff:g id="service_name" example="OpenAI">%1$s</xliff:g>?</string>
-    <string name="tr_service_remove_message">Esto quita el servicio de la lista y elimina su clave de API guardada.</string>
-    <string name="tr_service_remove_message_keyless">Esto quita el servicio de la lista.</string>
-    <string name="tr_service_remove_confirm">Quitar</string>
-    <string name="tr_service_delete_cd">Quitar servicio</string>
-    <string name="tr_service_status_loading">Comprobando el uso…</string>
-    <string name="tr_service_status_quota_fmt"><xliff:g id="used" example="120,345">%1$s</xliff:g> / <xliff:g id="total" example="500,000">%2$s</xliff:g> caracteres usados</string>
-    <string name="tr_service_status_quota_with_reset_fmt"><xliff:g id="quota_line" example="120,345 / 500,000 characters used">%1$s</xliff:g> · se restablece el <xliff:g id="reset_date" example="Jun 1">%2$s</xliff:g></string>
-    <string name="tr_service_status_invalid_key">Clave de API no válida</string>
-    <string name="tr_service_status_no_internet">Sin conexión, no se puede comprobar el uso</string>
-    <string name="tr_service_status_check_failed">No se pudo comprobar el uso</string>
-    <string name="tr_service_status_no_usage_today">Sin uso hoy</string>
-    <string name="tr_service_status_usage_today_fmt">Hoy: <xliff:g id="tokens" example="12,345">%1$s</xliff:g> tokens</string>
     <string name="model_refused_ram">Memoria insuficiente (<xliff:g id="device_ram" example="3.8 GB">%1$s</xliff:g> en este dispositivo; necesaria: <xliff:g id="needed_ram" example="4.0 GB">%2$s</xliff:g>)</string>
     <string name="model_refused_storage">Espacio libre insuficiente (necesario: <xliff:g id="needed" example="1.2 GB">%1$s</xliff:g>; disponible: <xliff:g id="available" example="400 MB">%2$s</xliff:g>)</string>
     <string name="qwen35_2b_mnn_display_name" translatable="false">Qwen 3.5 2B</string>
-    <string name="qwen35_2b_mnn_status_not_downloaded">Requiere <xliff:g id="ram" example="6 GB">%1$s</xliff:g> de memoria, <xliff:g id="disk_size" example="1.3 GB">%2$s</xliff:g> de almacenamiento</string>
-    <string name="qwen35_2b_mnn_status_downloaded_disabled">Descargado pero desactivado (<xliff:g id="disk_size" example="1.3 GB">%1$s</xliff:g> de almacenamiento)</string>
-    <string name="qwen35_2b_mnn_status_ready">Requiere <xliff:g id="ram" example="6 GB">%1$s</xliff:g> de memoria, <xliff:g id="disk_size" example="1.3 GB">%2$s</xliff:g> de almacenamiento</string>
     <string name="gemma_e2b_mnn_display_name" translatable="false">Gemma 4 E2B</string>
-    <string name="gemma_e2b_mnn_status_not_downloaded">Requiere <xliff:g id="ram" example="6 GB">%1$s</xliff:g> de memoria, <xliff:g id="disk_size" example="2.1 GB">%2$s</xliff:g> de almacenamiento</string>
-    <string name="gemma_e2b_mnn_status_downloaded_disabled">Descargado pero desactivado (<xliff:g id="disk_size" example="2.1 GB">%1$s</xliff:g> de almacenamiento)</string>
-    <string name="gemma_e2b_mnn_status_ready">Requiere <xliff:g id="ram" example="6 GB">%1$s</xliff:g> de memoria, <xliff:g id="disk_size" example="2.1 GB">%2$s</xliff:g> de almacenamiento</string>
     <string name="hymt2_display_name" translatable="false">Hy-MT2 1.8B</string>
-    <string name="hymt2_status_not_downloaded">Requiere <xliff:g id="ram" example="4 GB">%1$s</xliff:g> de memoria, <xliff:g id="disk_size" example="1.5 GB">%2$s</xliff:g> de almacenamiento</string>
-    <string name="hymt2_status_downloaded_disabled">Descargado pero desactivado (<xliff:g id="disk_size" example="1.5 GB">%1$s</xliff:g> de almacenamiento)</string>
-    <string name="hymt2_status_ready">Requiere <xliff:g id="ram" example="4 GB">%1$s</xliff:g> de memoria, <xliff:g id="disk_size" example="1.5 GB">%2$s</xliff:g> de almacenamiento</string>
     <string name="llm_hardware_unsupported_arm64">No compatible con este dispositivo (requiere una CPU arm64)</string>
     <string name="llm_hardware_unsupported_ram">No compatible con este dispositivo (requiere al menos <xliff:g id="min_ram_gb" example="4">%1$d</xliff:g> GB de RAM)</string>
-    <string name="llm_status_low_memory_badge">Memoria insuficiente: traduciendo con una alternativa</string>
     <string name="translation_error_connection">Error de conexión</string>
     <string name="translation_error_auth"><xliff:g id="service" example="Gemini">%1$s</xliff:g>: clave de API no válida</string>
     <string name="translation_error_billing"><xliff:g id="service" example="Claude">%1$s</xliff:g>: sin créditos</string>
@@ -166,26 +52,15 @@
     <string name="translation_error_unreachable"><xliff:g id="service" example="Lingva">%1$s</xliff:g>: no se puede conectar</string>
     <string name="hold_translation_failed">No se pudo traducir</string>
     <string name="btn_cancel">Cancelar</string>
-    <string name="btn_clear">Borrar</string>
-    <string name="btn_ok">OK</string>
     <string name="region_default_full_screen">Pantalla completa</string>
     <string name="region_default_capture">Región</string>
-    <string name="deepl_api_key_field_label">Clave de API de <xliff:g id="brand_deepl" example="DeepL">DeepL</xliff:g></string>
     <string name="dialog_hotkey_setup_title">Configurar atajo</string>
     <string name="dialog_hotkey_setup_instruction">Mantén presionada(s) la(s) tecla(s) durante 2 segundos</string>
     <string name="dialog_hotkey_setup_countdown">Mantén <xliff:g id="remaining_seconds" example="1.4">%1$s</xliff:g></string>
     <string name="dialog_hotkey_setup_typing_key">Esta tecla escribe caracteres. También se activará mientras escribes. Añade Ctrl o usa una tecla de función.</string>
     <string name="cd_close">Cerrar</string>
-    <string name="cd_drag_to_reorder">Arrastra para reordenar</string>
-    <string name="settings_header_online_translations">Traducciones en línea</string>
     <string name="ocr_label_paddle_accurate">PaddleOCR (Preciso)</string>
     <string name="ocr_label_paddle_fast">PaddleOCR (Rápido)</string>
-    <string name="backend_status_unavailable_default">No disponible</string>
-    <string name="backend_cooldown_retry_at">Reintentar a las</string>
-    <string name="backend_cooldown_retry_on">Reintentar el</string>
-    <string name="backend_cooldown_status_fmt"><xliff:g id="description" example="Rate limited">%1$s</xliff:g> · <xliff:g id="retry_word" example="Retry at">%2$s</xliff:g> <xliff:g id="retry_time" example="3:42 PM">%3$s</xliff:g></string>
-    <string name="lingva_display_name" translatable="false">Lingva</string>
-    <string name="toast_link_copied">Enlace copiado</string>
     <string name="capture_failed">No se pudo leer la pantalla. Vuelve a intentarlo.</string>
     <string name="check_no_model">Falta el modelo de traducción para este par de idiomas.</string>
     <string name="check_ocr_failed">La lectura de prueba falló: %1$s</string>

@@ -15,11 +15,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Pins the recorder's decision→sink mapping and the two-feature
- * independence contract: Append inserts (history) / pushes (ring);
- * Replace updates the SAME row (awaiting the async insert's id) and
- * replaces in the ring; Suppress touches nothing; both-prefs-off is a
- * no-op; a language switch recreates the gate and clears the ring.
+ * Pins the recorder's decision→sink mapping: Append inserts; Replace
+ * updates the SAME row (awaiting the async insert's id); Suppress touches
+ * nothing; history off is a no-op; a language switch recreates the gate.
  * Uses a fake sink + Unconfined scope so async paths run synchronously.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -71,9 +69,6 @@ class TranslationLogRecorderTest {
     @Before
     fun setUp() {
         Prefs(ctx).translationHistoryEnabled = true
-        Prefs(ctx).llmContextEnabled = true
-        // The active pair: the context ring admits a late translation only
-        // while its pair is still this one.
         Prefs(ctx).sourceLang = "ja"
         Prefs(ctx).setTarget("en")
         sink = FakeSink()
@@ -83,44 +78,21 @@ class TranslationLogRecorderTest {
     }
 
     @Test
-    fun appendInsertsRowAndPushesContextPair() {
+    fun appendInsertsRow() {
         recorder.onShown("こんにちは、世界のみなさん。", "Hello, everyone.", box, SourceLangId.JA, "en")
         assertEquals(1, sink.rows.size)
         val row = sink.rows.getValue(1L)
         assertEquals("こんにちは、世界のみなさん。", row.sourceText)
         assertEquals(TranslationHistoryStore.PROVENANCE_AUTO, row.provenance)
-        val block = recorder.contextBlockFor("ja", "en")
-        assertTrue(block.contains("こんにちは、世界のみなさん。 → Hello, everyone."))
-        assertTrue(block.endsWith("\n\n"))
     }
 
     @Test
-    fun theSourceLinesFollowTheSameSwitchAndTheSameScreenSkipAsTheBlock() {
-        recorder.onShown("こんにちは、世界のみなさん。", "Hello, everyone.", box, SourceLangId.JA, "en")
-        assertEquals(listOf("こんにちは、世界のみなさん。"), recorder.recentSourceLinesFor("ja", "en"))
-        // On the call's screen: left out, as the block leaves it out.
-        assertEquals(
-            emptyList<String>(),
-            recorder.recentSourceLinesFor("ja", "en", screenText = "アリス\nこんにちは、世界のみなさん。 それから？"),
-        )
-        // The switch off: none, with the line still in the ring.
-        Prefs(ctx).llmContextEnabled = false
-        assertEquals(emptyList<String>(), recorder.recentSourceLinesFor("ja", "en"))
-        assertEquals("", recorder.contextBlockFor("ja", "en"))
-        Prefs(ctx).llmContextEnabled = true
-        assertEquals(listOf("こんにちは、世界のみなさん。"), recorder.recentSourceLinesFor("ja", "en"))
-    }
-
-    @Test
-    fun replaceUpdatesTheSameRowAndTheRing() {
+    fun replaceUpdatesTheSameRow() {
         recorder.onShown("こんにちは、世界", "Hello, world", box, SourceLangId.JA, "en")
         recorder.onShown("こんにちは、世界のみなさん。", "Hello, everyone in the world.", box, SourceLangId.JA, "en")
         // Typewriter growth: still ONE row, holding the fullest read.
         assertEquals(1, sink.rows.size)
         assertEquals("こんにちは、世界のみなさん。", sink.rows.getValue(1L).sourceText)
-        val block = recorder.contextBlockFor("ja", "en")
-        assertTrue(block.contains("Hello, everyone in the world."))
-        assertTrue(!block.contains("Hello, world\n"))
     }
 
     @Test
@@ -132,20 +104,10 @@ class TranslationLogRecorderTest {
     }
 
     @Test
-    fun bothPrefsOffIsANoOp() {
-        Prefs(ctx).translationHistoryEnabled = false
-        Prefs(ctx).llmContextEnabled = false
-        recorder.onShown("こんにちは、世界のみなさん。", "Hello.", box, SourceLangId.JA, "en")
-        assertEquals(0, sink.rows.size)
-        assertEquals("", recorder.contextBlockFor("ja", "en"))
-    }
-
-    @Test
-    fun historyOffContextOnStillFeedsTheRing() {
+    fun historyOffIsANoOp() {
         Prefs(ctx).translationHistoryEnabled = false
         recorder.onShown("こんにちは、世界のみなさん。", "Hello.", box, SourceLangId.JA, "en")
         assertEquals(0, sink.rows.size)
-        assertTrue(recorder.contextBlockFor("ja", "en").isNotEmpty())
     }
 
     @Test
@@ -160,9 +122,6 @@ class TranslationLogRecorderTest {
         assertEquals("en", sink.rows.getValue(1L).targetLang)
         assertEquals("fr", sink.rows.getValue(2L).targetLang)
         assertTrue(sink.rows.getValue(1L).sessionId != sink.rows.getValue(2L).sessionId)
-        // Old-pair context cleared; new pair present.
-        assertEquals("", recorder.contextBlockFor("ja", "en"))
-        assertTrue(recorder.contextBlockFor("ja", "fr").contains("Bonjour"))
     }
 
     @Test
@@ -178,40 +137,11 @@ class TranslationLogRecorderTest {
     }
 
     @Test
-    fun languageSwitchClearsRingAndStartsNewSession() {
+    fun languageSwitchStartsNewSession() {
         recorder.onShown("こんにちは、世界のみなさん。", "Hello.", box, SourceLangId.JA, "en")
         val firstSession = sink.rows.getValue(1L).sessionId
         recorder.onShown("Bonjour tout le monde, mes amis.", "Hello everyone.", box, SourceLangId.FR, "en")
-        // Old-language pair must not leak into the new language's context.
-        assertEquals("", recorder.contextBlockFor("ja", "en"))
-        assertTrue(recorder.contextBlockFor("fr", "en").isNotEmpty())
         assertTrue(sink.rows.getValue(2L).sessionId != firstSession)
-    }
-
-    @Test
-    fun liveStopClearsContextButHistoryPersists() {
-        recorder.onShown("こんにちは、世界のみなさん。", "Hello.", box, SourceLangId.JA, "en")
-        recorder.onLiveStopped()
-        assertEquals("", recorder.contextBlockFor("ja", "en"))
-        assertEquals(1, sink.rows.size)
-    }
-
-    @Test
-    fun contextOnlyUseDoesNotBlockPersistenceAfterHistoryEnables() {
-        // Codex regression: with history off / context on, the gate marks
-        // lines seen while nothing persists; flipping history on must let
-        // re-sightings record.
-        Prefs(ctx).translationHistoryEnabled = false
-        recorder.onShown("こんにちは、世界のみなさん。", "Hello.", box, SourceLangId.JA, "en")
-        assertEquals(0, sink.rows.size)
-        assertTrue(recorder.contextBlockFor("ja", "en").isNotEmpty())
-
-        Prefs(ctx).translationHistoryEnabled = true
-        recorder.onHistoryEnabled()
-        recorder.onShown("こんにちは、世界のみなさん。", "Hello.", box, SourceLangId.JA, "en")
-        assertEquals(1, sink.rows.size)
-        // Ring continuity survived the flip (independence both ways).
-        assertTrue(recorder.contextBlockFor("ja", "en").isNotEmpty())
     }
 
     @Test
@@ -233,12 +163,6 @@ class TranslationLogRecorderTest {
         // An untouched line still dedupes.
         recorder.onShown("こんにちは、世界のみなさん。", "Hello.", box, SourceLangId.JA, "en")
         assertEquals(2, sink.rows.size)
-    }
-
-    @Test
-    fun contextBlockRespectsLanguagePair() {
-        recorder.onShown("こんにちは、世界のみなさん。", "Hello.", box, SourceLangId.JA, "en")
-        assertEquals("", recorder.contextBlockFor("ja", "fr"))
     }
 
     /** A Simplified/Traditional switch is a NEW session, like any other pair

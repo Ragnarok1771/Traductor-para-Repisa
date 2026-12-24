@@ -34,7 +34,6 @@ class GroupTranslatorTest {
         override val id: BackendId = "clearing"
         override val priority: Int = 10
         override val displayName: String = "Clearing"
-        override val status: BackendStatus = BackendStatus.Hidden
         override val requiresInternet: Boolean = true
         override val isDegradedFallback: Boolean = false
         val translateCalls = AtomicInteger(0)
@@ -58,7 +57,6 @@ class GroupTranslatorTest {
     ) : TranslationBackend, Cooldownable {
         val cooldown = CooldownState(null, id)
         override val displayName: String = id
-        override val status: BackendStatus = BackendStatus.Hidden
         override val requiresInternet: Boolean = true
         override val isDegradedFallback: Boolean = false
         val translateCalls = AtomicInteger(0)

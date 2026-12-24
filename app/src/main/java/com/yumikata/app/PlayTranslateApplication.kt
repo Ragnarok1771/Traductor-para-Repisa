@@ -10,13 +10,11 @@ import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.diagnostics.CrashHandler
 import android.content.Context
 import com.yumikata.app.translation.GemmaE2BMnnBackend
+import com.yumikata.app.translation.CooldownState
 import com.yumikata.app.translation.HyMt2Backend
+import com.yumikata.app.translation.LingvaBackend
 import com.yumikata.app.translation.BergamotBackend
 import com.yumikata.app.translation.MlKitBackend
-import com.yumikata.app.translation.OnlineBackendFactory
-import com.yumikata.app.translation.OnlineServiceMutations
-import com.yumikata.app.translation.OnlineServiceStore
-import com.yumikata.app.translation.ReportedThinkingRefresher
 import com.yumikata.app.translation.Qwen35Mnn2bBackend
 import com.yumikata.app.translation.TranslationBackendRegistry
 import com.yumikata.app.translation.mnn.MnnTranslator
@@ -71,17 +69,6 @@ class PlayTranslateApplication : Application() {
         // outlive a single CaptureService instance. Config is read via
         // closure each call so a Settings change propagates without
         // rebuilding the registry.
-        //
-        // Online backends are store-driven: OnlineServiceStore.init runs
-        // the one-shot legacy→instance migration and loads the ordered
-        // instance list, which the factory maps to backends. PlayTranslate
-        // Cloud is the one online backend that is not a store instance: a
-        // fixed id, its own page and switch, registered here like the
-        // offline tiers. The trailing applyOnlineOrder makes the waterfall
-        // put the cloud first and then honor the store's list order for
-        // the online segment (offline tiers follow by priority). The
-        // settings UI keeps membership + order in sync as instances are
-        // added / removed / reordered.
         // Composition-root install of the user-edited prompt overrides
         // (Advanced LLM Configuration). The template objects are stateless
         // and Context-free, so this closure is their one seam to Prefs —
@@ -89,21 +76,10 @@ class PlayTranslateApplication : Application() {
         // registry rebuild.
         com.yumikata.app.translation.llm.LlmPromptTemplates.overrideProvider =
             { kind -> kind.read(Prefs(this)) }
-        // {context} resolves against the live recording backend. Never
-        // force-inits the recorder (no context can exist before a first
-        // commit anyway); called from backend threads — contextBlockFor is
-        // thread-safe and returns "" whenever the feature is off.
-        com.yumikata.app.translation.llm.LlmPromptTemplates.contextProvider = { source, target ->
-            CaptureService.instance?.translationLogRecorderIfInitialized
-                ?.contextBlockFor(source, target) ?: ""
-        }
-        val sharedPrefs = getSharedPreferences("yumikata_prefs", Context.MODE_PRIVATE)
-        OnlineServiceStore.init(this)
-        val onlineBackends = OnlineServiceStore.all().map {
-            OnlineBackendFactory.build(this, sharedPrefs, it)
-        }
+        Prefs(this).forgetOldServices()
         TranslationBackendRegistry.init(
-            onlineBackends + listOf(
+            listOf(
+                LingvaBackend(enabledProvider = { chosenEngine() == LingvaBackend.ID }, cooldownState = CooldownState(this, LingvaBackend.ID)),
                 GemmaE2BMnnBackend(this) { chosenEngine() == "gemma_e2b_mnn" },
                 HyMt2Backend(this) { chosenEngine() == "hymt2_mnn" },
                 Qwen35Mnn2bBackend(this) { chosenEngine() == "qwen35_mnn_2b" },
@@ -111,12 +87,7 @@ class PlayTranslateApplication : Application() {
                 MlKitBackend(isFallback = ::mlKitIsFallback),
             )
         )
-        OnlineServiceMutations.applyOnlineOrder(this)
-        // What each service's provider reports about its model's thinking,
-        // asked in the background through the backends just registered,
-        // wherever a report is missing, about another model or a day old.
-        ReportedThinkingRefresher.init(appScope)
-        ReportedThinkingRefresher.refreshAllIfNeeded()
+        TranslationBackendRegistry.setOrder(listOf(chosenEngine()))
         com.yumikata.app.ocr.FrameReaders.init(this, appScope)
         // A regained network (airplane mode off, wifi back) drops every "Connection failed"
         // cooldown: those were recorded against the device being offline, not against the

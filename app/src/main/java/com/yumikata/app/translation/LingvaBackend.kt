@@ -15,8 +15,7 @@ import java.util.concurrent.TimeUnit
 
 /** Thrown when Google's endpoint rate-limits or blocks the caller
  *  (HTTP 429, or a 401 / 403 [isKeylessRefusal]). The cooldown is recorded at the throw site; the
- *  registry treats the throw as "this backend failed", same as
- *  [GeminiRateLimitException]. [httpCode] rides along so the registry's
+ *  registry treats the throw as "this backend failed". [httpCode] rides along so the registry's
  *  diagnostics ring can record the status without touching the message. */
 class LingvaRateLimitException(val httpCode: Int) :
     IOException("Lingva rate limited (HTTP $httpCode)"), ClassifiedFailure {
@@ -51,8 +50,8 @@ class LingvaRateLimitException(val httpCode: Int) :
  *    lifts it (63 KB of body answered) but the fixed params must stay in
  *    the query, and a page never approaches the GET cap, so GET stays.
  *
- * [enabledProvider] reflects the user's explicit on/off state from
- * Settings — the registry's waterfall skips this backend when disabled.
+ * [enabledProvider]: only while it is the engine the user picked. With any
+ * other choice, «Recomendado» included, nothing is ever sent.
  *
  * Cooldown: Google rate-limits per IP with plain 429s (observed in the
  * field: sustained live-mode cadence trips it, and continued retries
@@ -62,11 +61,8 @@ class LingvaRateLimitException(val httpCode: Int) :
  * restarting anything.
  */
 class LingvaBackend(
-    // Identity is parameterized (defaults preserve the legacy singleton)
-    // so the store-driven multi-instance wiring can register a re-added
-    // Lingva instance under a fresh id. See OnlineBackendFactory.
-    override val id: BackendId = "lingva",
-    override val displayName: String = "Lingva",
+    override val id: BackendId = ID,
+    override val displayName: String = "Google (en línea)",
     override val priority: Int = 20,
     private val enabledProvider: () -> Boolean,
     /** Null (legacy/test constructors) = no cooldown participation:
@@ -79,9 +75,6 @@ class LingvaBackend(
     override val requiresInternet: Boolean = true
     override val isDegradedFallback: Boolean = false
     override val qualityStars: StarRating = 4.0f
-
-    /** Constant: Lingva has no key to hold, so it never leaves this state. */
-    override val status: BackendStatus = BackendStatus.Account(ServiceType.LINGVA.account)
 
     override fun isUsable(source: String, target: String): Boolean =
         enabledProvider() && isSetUpFor(source, target)
@@ -267,7 +260,9 @@ class LingvaBackend(
 
     private fun encodeQ(text: String): String = "q=" + URLEncoder.encode(text, "UTF-8")
 
-    internal companion object {
+    companion object {
+        const val ID = "lingva"
+
         /** Cap on a batched request's full URL. Google's front end
          *  accepts a path+query of exactly 16384 bytes and answers 400 one
          *  byte past it (measured 2026-09-16; the count is independent of

@@ -17,16 +17,13 @@ import org.junit.Test
  *    Qwen 3.5's empty think block, Gemma 4's turn markers and `<bos>`,
  *    Hunyuan-MT's system turn and user turn);
  *  - each translation block as exactly that envelope around
- *    [LlmPromptTemplates]' translation prose, with `{context}` off (an
- *    on-device prompt never carries it), so the two cannot drift apart;
+ *    [LlmPromptTemplates]' translation prose, so the two cannot drift apart;
  *    Hunyuan-MT's translation as `<bos>` and one user turn around the
  *    model card's prompt, with no system turn and no edit taken;
  *  - which envelope a free-form prompt goes in for each model
  *    ([MnnTranslator.answerPrompt]).
  *
- * The block equalities run with a prompt override and a context provider
- * installed: a block assembled on its own, or with the context on, would
- * then differ from envelope(prose). Pure JVM.
+ * The block equalities also run with a prompt override installed. Pure JVM.
  */
 class ChatTemplateEnvelopeTest {
 
@@ -38,11 +35,9 @@ class ChatTemplateEnvelopeTest {
         LlmPromptTemplates.overrideProvider = { kind ->
             when (kind) {
                 PromptKind.SYSTEM -> "Be terse. {source} to {target}."
-                PromptKind.TRANSLATION -> "{context}Translate from {source}: {text}"
-                PromptKind.BATCH -> null
+                PromptKind.TRANSLATION -> "Translate from {source}: {text}"
             }
         }
-        LlmPromptTemplates.contextProvider = { _, _ -> "Recent lines:\n- 行くぞ → Let's go.\n\n" }
     }
 
     // ── Envelopes ────────────────────────────────────────────────────────
@@ -107,12 +102,12 @@ class ChatTemplateEnvelopeTest {
             )
             assertEquals(
                 "edited=$edited",
-                QwenChatTemplate.userEnvelope(QwenChatTemplate.userMessage("猫", "ja", "en", includeContext = false)),
+                QwenChatTemplate.userEnvelope(QwenChatTemplate.userMessage("猫", "ja", "en")),
                 QwenChatTemplate.userBlock("猫", "ja", "en"),
             )
             assertEquals(
                 "edited=$edited",
-                QwenChatTemplate.userEnvelopeNoThink(QwenChatTemplate.userMessage("猫", "ja", "en", includeContext = false)),
+                QwenChatTemplate.userEnvelopeNoThink(QwenChatTemplate.userMessage("猫", "ja", "en")),
                 QwenChatTemplate.userBlockNoThink("猫", "ja", "en"),
             )
         }
@@ -128,7 +123,7 @@ class ChatTemplateEnvelopeTest {
             )
             assertEquals(
                 "edited=$edited",
-                GemmaE2BChatTemplate.userEnvelope(GemmaE2BChatTemplate.userMessage("猫", "ja", "en", includeContext = false)),
+                GemmaE2BChatTemplate.userEnvelope(GemmaE2BChatTemplate.userMessage("猫", "ja", "en")),
                 GemmaE2BChatTemplate.userBlock("猫", "ja", "en"),
             )
         }
@@ -154,7 +149,7 @@ class ChatTemplateEnvelopeTest {
         assertEquals("猫<｜hy_Assistant｜>", HyMtChatTemplate.userBlock("猫", "ja", "en"))
     }
 
-    @Test fun `an edited translation block is the edit in the envelope, with no context`() {
+    @Test fun `an edited translation block is the edit in the envelope`() {
         // The literal form of the equalities above, for one edited pair.
         installEdits()
         assertEquals(

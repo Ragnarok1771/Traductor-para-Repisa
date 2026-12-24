@@ -4,15 +4,13 @@ import android.app.ActivityManager
 import android.content.Context
 import androidx.annotation.StringRes
 import com.yumikata.app.R
-import com.yumikata.app.translation.BackendStatus
-import com.yumikata.app.translation.Tone
 import com.yumikata.app.translation.TranslationBackend
 import com.yumikata.app.translation.mnn.MnnTranslator
 
 /**
  * Shared base for on-device LLM translation backends. Concrete subclasses
  * provide configuration: [id], [displayName], [priority], [quality],
- * [modelHelper], [promptStyle], [availMemFloorBytes], [statusStringIds].
+ * [modelHelper], [promptStyle], [availMemFloorBytes].
  * The shared logic — usability gating, status formatting, dispatch through
  * the [MnnTranslator] singleton — lives here.
  *
@@ -56,8 +54,6 @@ abstract class OnDeviceLlmBackend(
      *  [OnDeviceLlmDownloader] (download-time gate, via Settings). Public so
      *  Settings can wire its downloader without duplicating the constant. */
     abstract val totalMemFloorBytes: Long
-
-    protected abstract val statusStringIds: StatusStringIds
 
     /** Public read-through for the settings UI: is the model committed to
      *  disk and ready to load? Wraps [ModelHelper.isInstalled] so the
@@ -138,33 +134,13 @@ abstract class OnDeviceLlmBackend(
      */
     fun meetsHardwareRequirements(): Boolean = supportsRequiredAbi() && hasEnoughTotalMemory()
 
-    /**
-     * Why the device doesn't meet the hardware requirements, as an unresolved
-     * [BackendStatus.Info], or null if it does. Unresolved so it can be
-     * returned from [status] as-is — [BackendStatus] carries resources, never
-     * rendered text.
-     */
-    private fun hardwareIncompatibility(): BackendStatus.Info? = when {
-        // Yumikata 0.2.0: the native MNN library is not included in this
-        // build. Do not report "incompatible with this device": the device
-        // is fine, the engine is simply not shipped yet.
-        !supportsRequiredAbi() ->
-            BackendStatus.Info(R.string.llm_hardware_unsupported_arm64)
-        !hasEnoughTotalMemory() -> {
-            val needGb = (totalMemFloorBytes + 999_999_999L) / 1_000_000_000L
-            BackendStatus.Info(R.string.llm_hardware_unsupported_ram, listOf(needGb))
-        }
+    /** Por qué este aparato no puede con el modelo, o nulo. */
+    fun hardwareIncompatibilityReason(): String? = when {
+        !supportsRequiredAbi() -> context.getString(R.string.llm_hardware_unsupported_arm64)
+        !hasEnoughTotalMemory() ->
+            context.getString(R.string.llm_hardware_unsupported_ram, (totalMemFloorBytes + 999_999_999L) / 1_000_000_000L)
         else -> null
     }
-
-    /**
-     * The same explanation as prose, or null if the device does meet them.
-     * Read by the offline row's inert "disabled" line, which is plain text
-     * rather than a status line, so it needs the sentence rather than the
-     * resource.
-     */
-    fun hardwareIncompatibilityReason(): String? =
-        hardwareIncompatibility()?.resolve(context)
 
     /**
      * True iff this process is running 64-bit (and therefore can load MNN).
@@ -192,18 +168,6 @@ abstract class OnDeviceLlmBackend(
         val mi = ActivityManager.MemoryInfo()
         am.getMemoryInfo(mi)
         return mi.totalMem >= totalMemFloorBytes
-    }
-
-    /** Read live [ActivityManager.MemoryInfo.availMem]. The [status] getter
-     *  uses this to decide whether to show the "Low memory" badge — there
-     *  is no stored "we got displaced recently" flag, so the badge
-     *  reflects current conditions, not history. Cheap (microseconds)
-     *  and called only when the Settings row refreshes. */
-    private fun hasEnoughAvailMemory(): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val mi = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(mi)
-        return mi.availMem >= availMemFloorBytes
     }
 
     /**
@@ -244,69 +208,4 @@ abstract class OnDeviceLlmBackend(
         // still-active sibling. Engine teardown happens at process death;
         // explicit teardown is via MnnTranslator.close() if ever needed.
     }
-
-    override val status: BackendStatus
-        get() {
-            // Surface hardware incompatibility as the line-2 status — takes
-            // precedence over download/enabled/ready states because there's
-            // no point telling the user "downloaded" if the model can't run.
-            hardwareIncompatibility()?.let { return it }
-            val sizeStr = modelHelper.humanSize(context)
-            // Neutral tone across all states so an enabled on-device LLM doesn't
-            // visually outweigh sibling rows (DeepL, Lingva); accent would read
-            // as "preferred" which isn't the intent. Memory + disk format is
-            // shared between not-downloaded and active states — the toggle
-            // and download progress UI carry the state distinction; this line
-            // is purely informational about resource cost.
-            //
-            // availMemFloorBytes is the per-call resident floor: the enable-time
-            // gate warns below it, and MnnTranslator picks mmap vs. anonymous
-            // weights against it at load time. totalMemFloorBytes is the
-            // device-class gate; it bakes in headroom for the OS and other apps,
-            // so the user-facing status line shows the per-call number. Devices
-            // below totalMemFloorBytes never see this string — they get the
-            // hardware-incompatibility reason from hardwareIncompatibilityReason().
-            val memStr = humanSize(context, availMemFloorBytes)
-            return when {
-                !modelHelper.isInstalled(context) ->
-                    BackendStatus.Info(
-                        statusStringIds.notDownloaded,
-                        listOf(memStr, sizeStr),
-                        Tone.Neutral,
-                    )
-                !enabledProvider() ->
-                    BackendStatus.Info(
-                        statusStringIds.disabled,
-                        listOf(sizeStr),
-                        Tone.Neutral,
-                    )
-                !hasEnoughAvailMemory() ->
-                    // Live availMem is below the per-call floor right now,
-                    // so a translate attempt would throw transient and fall
-                    // through. No stored "we got displaced" flag — the
-                    // badge reflects current conditions, so it self-clears
-                    // the next time the row is refreshed after memory
-                    // recovers.
-                    BackendStatus.Info(
-                        R.string.llm_status_low_memory_badge,
-                        tone = Tone.Warning,
-                    )
-                else ->
-                    BackendStatus.Info(
-                        statusStringIds.ready,
-                        listOf(memStr, sizeStr),
-                        Tone.Neutral,
-                    )
-            }
-        }
 }
-
-/**
- * Bundle of `@StringRes` ids for the three states the row's status line can be in.
- * Each string accepts a single `%1$s` size argument formatted via [humanSize].
- */
-data class StatusStringIds(
-    @StringRes val notDownloaded: Int,
-    @StringRes val disabled: Int,
-    @StringRes val ready: Int,
-)

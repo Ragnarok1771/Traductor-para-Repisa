@@ -46,15 +46,6 @@ class BackendFailureTest {
 
     @Test fun `our exceptions carry their own kind, never the transport fallback`() {
         val cases = listOf(
-            GeminiAuthException() to BackendFailureKind.AUTH,
-            GeminiRateLimitException(BackendFailure(BackendFailureKind.DAILY_QUOTA, 429)) to
-                BackendFailureKind.DAILY_QUOTA,
-            OpenAiAuthException() to BackendFailureKind.AUTH,
-            OpenAiRateLimitException(BackendFailure(BackendFailureKind.BILLING, 429)) to
-                BackendFailureKind.BILLING,
-            DeepLAuthException() to BackendFailureKind.AUTH,
-            DeepLRateLimitException() to BackendFailureKind.RATE_LIMITED,
-            DeepLQuotaExceededException() to BackendFailureKind.MONTHLY_QUOTA,
             LingvaRateLimitException(403) to BackendFailureKind.RATE_LIMITED,
             BatchParseException("envelope") to BackendFailureKind.BAD_RESPONSE,
             StructuralFailureException("x", BackendFailure(BackendFailureKind.BILLING, 400)) to
@@ -76,16 +67,4 @@ class BackendFailureTest {
         assertEquals(BackendFailure(BackendFailureKind.REJECTED, 404), httpStatusFailure(404))
     }
 
-    @Test fun `DeepL's batch cap is refused before anything is sent, so it is no server answer`() {
-        // Every other BatchParseException follows a reply, which the
-        // registry counts as the server reached.
-        val deepl = DeepLBackend(keyProvider = { "key" }, enabledProvider = { true })
-        try {
-            runBlocking { deepl.translateBatch(List(51) { "text $it" }, "ja", "en") }
-            fail("expected the batch cap")
-        } catch (e: BatchParseException) {
-            assertFalse(e.serverAnswered)
-        }
-        assertTrue(BatchParseException("malformed reply").serverAnswered)
-    }
 }

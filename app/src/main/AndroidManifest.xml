@@ -46,12 +46,6 @@
         <activity android:name=".ui.RegionsActivity" />
         <activity android:name=".ui.HistoryActivity" />
         <activity android:name=".ui.DocumentActivity" />
-        <activity android:name=".ui.OnlineServicesActivity" />
-        <activity android:name=".ui.AddOnlineServiceActivity" />
-        <activity android:name=".ui.DeepLSettingsActivity" />
-        <activity android:name=".ui.LlmBackendSettingsActivity" />
-        <activity android:name=".ui.LlmModelPickerActivity" />
-        <activity android:name=".ui.LlmPromptEditorActivity" />
 
         <!-- Transparentes: solo existen para mostrar un diálogo del sistema. -->
         <activity
