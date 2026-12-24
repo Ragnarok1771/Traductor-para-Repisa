@@ -56,8 +56,9 @@ se compara. La espera de un diálogo nuevo no baja en la simulación. Los objeti
 ## 5. Pruebas
 - **Pruebas unitarias (servidor):** 1.485, 0 fallos, 1 omitida. Incluyen 20 casos de regiones con la sesión en marcha, cada uno en los dos modos de captura: tras cada operación se comprueba que **vuelve a leer y a traducir** el texto que toca, que hay una sola lectura a la vez y que no reaparece lo borrado.
 - **Menús y presentación:** 38 de 38 pantallas inventadas sin fallos contados (`COMPATIBILIDAD.md`).
+- **GitHub Actions:** compilación, las mismas pruebas y firma correctas. versionCode 108, certificado permanente `a13c2996…0421` y traspaso desde el antiguo.
 - **Notificaciones apagadas:** prueba automática; Iniciar y Una captura no arrancan nada.
-- **Emulador:** en curso.
+- **Emulador:** una compilación de prueba de la 0.4.5 (x86_64, sin optimizar) se instaló sobre la anterior y conservó sus ajustes. El editor se abrió 7 veces sobre otra pantalla y se movió; una vez se confirmó y las demás se canceló, sin cierre de la app. La región quedó guardada, y se eliminó. **Sin traducción en marcha y sin juego**; tampoco probado aquí el APK firmado. Es muy lento: sus tiempos no sirven, y hubo avisos de «no responde» en Traductor y en programas del propio Android, con el hilo principal de Traductor libre.
 
 ## 6. Límites
 - Los tiempos, la temperatura, el mando, la doble pantalla y los juegos reales solo se pueden comprobar en la consola.

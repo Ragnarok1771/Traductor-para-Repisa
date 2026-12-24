@@ -2,10 +2,10 @@
 
 ## 0.4.5 — 2026-12-24 (entrega para revisión)
 - Correcciones de la prueba física de la 0.4.4: sesión que dejaba de traducir, editor de regiones, presentación en un paso y menús secundarios. Informes en `docs/0.4.5/`.
-- APK: `Traductor-arm64.apk` (arm64-v8a, optimizado, versionCode 108), compilado, probado y firmado con la clave permanente en GitHub Actions. Enlace y huella al terminar.
+- APK: `Traductor-arm64.apk` (arm64-v8a, optimizado, versionCode 108), compilado, probado y firmado con la clave permanente en GitHub Actions. Ejecución: https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51533676958 (confirmación `6f3c02b`). SHA-256 `3c3dc17655154700aef5f8d56efa45123e4dae9a4989e04aa5ebad97303c1c51`.
 - **Verificado con pruebas unitarias (JVM):** 1.485 pruebas, 0 fallos, 1 omitida.
 - **Verificado con pantallas sintéticas:** 38 de 38 sin fallos contados.
-- **Verificado en emulador:** en curso.
+- **Verificado en emulador:** instalación sobre la anterior y editor de regiones (abrir, mover, confirmar, cancelar, eliminar), sin traducción en marcha.
 - **Causa no demostrada:** el cierre del editor en la AYN Thor. Falta su informe de cierre.
 - **No verificado en ningún aparato real:** pruebas 1 a 22 de `docs/0.4.5/PRUEBAS_AYN_THOR.md`.
 
