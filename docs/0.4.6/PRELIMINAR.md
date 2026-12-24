@@ -33,6 +33,6 @@ Para descargarla, toca `Traductor-0.4.6-arm64.apk` en «Assets». Los archivos �
 ## Estado de las pruebas
 - **Automáticas:** 1.507, 0 fallos, 1 omitida.
 - **Pantallas inventadas:** 41 de 41 sin fallos contados.
-- **Emulador:** @EMU@
+- **Emulador:** se actualizó sobre la 0.4.5 conservando los ajustes y abrió sin cierres; PaddleOCR leyó bien una frase japonesa inclinada con el OpenCV reducido. Sin juego ni traducción en marcha.
 - **AYN Thor:** pendiente. Guía: [`PRUEBAS_AYN_THOR.md`](https://github.com/Ragnarok1771/Traductor-para-Repisa/blob/claude/gifted-bardeen-hcnz8w/docs/0.4.6/PRUEBAS_AYN_THOR.md).
 - [Informe técnico y comparación con la 0.4.5](https://github.com/Ragnarok1771/Traductor-para-Repisa/blob/claude/gifted-bardeen-hcnz8w/docs/0.4.6/INFORME_TECNICO.md).
