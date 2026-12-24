@@ -81,6 +81,10 @@ jobs:
           archivo="Traductor-$version-arm64.apk"
           mv "$apk" "$archivo"
           commit=$(gh api "repos/$GH_REPO/actions/runs/$EJECUCION" --jq .head_sha)
+          # GitHub no deja etiquetar desde aquí una confirmación con otros flujos: se etiqueta la actual, y solo
+          # si su código es el mismo que se compiló.
+          git fetch -q --depth 1 origin "$commit"
+          git diff --quiet "$commit" HEAD -- . ':!*.md' ':!.github' ':!scripts' ':!firma' || { echo "El código ha cambiado desde la compilación $commit"; exit 1; }
           {
             cat "$notas"
             printf '\n## Datos del archivo\n'
@@ -90,7 +94,7 @@ jobs:
             printf -- '- **Código:** confirmación `%s`, [compilación](%s/%s/actions/runs/%s)\n' "${commit:0:7}" "$GITHUB_SERVER_URL" "$GH_REPO" "$EJECUCION"
           } > cuerpo.md
           # Si la versión ya existe, falla: una entrega no se sustituye en silencio.
-          gh release create "v$version" "$archivo" --prerelease --latest=false --target "$commit" \
+          gh release create "v$version" "$archivo" --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Traductor $version (versión de prueba)" --notes-file cuerpo.md
           # Se baja como lo hará la consola, sin cuenta.
           enlace="$GITHUB_SERVER_URL/$GH_REPO/releases/download/v$version/$archivo"
