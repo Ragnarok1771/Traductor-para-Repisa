@@ -1,5 +1,6 @@
 package com.yumikata.app.ocr
 
+import com.yumikata.app.diagnostics.LiveStats
 import android.graphics.Bitmap
 import android.util.Log
 import com.yumikata.app.BuildConfig
@@ -89,9 +90,9 @@ object OcrPipeline {
         val scaleFactor =
             if (processed === bitmap) 1f else processed.width.toFloat() / bitmap.width
         try {
-            val recognized = engine.recognize(
-                OcrImage(processed, sourceLang, screenshotWidth, regionPreFilter),
-            )
+            val recognized = LiveStats.timed(LiveStats.Stage.OCR) {
+                engine.recognize(OcrImage(processed, sourceLang, screenshotWidth, regionPreFilter))
+            }
             // Shared text normalization (pipe-trim / UI-decoration / noise) for EVERY
             // engine — folds in passes that used to live only in the ML Kit adapter, so
             // Meiki/Paddle/manga-ocr get them too. LayoutAnalyzer.analyze (whose sole
@@ -164,12 +165,14 @@ object OcrPipeline {
             }
             val regions = ruby?.kept ?: rec.regions
             if (regions.isEmpty()) return@withRecognition null
-            val groups = LayoutAnalyzer.analyze(
-                regions = regions,
-                sourceLang = sourceLang,
-                screenshotWidthInRegionSpace = screenshotWidth * rec.scaleFactor,
-                strategy = strategy,
-            )
+            val groups = LiveStats.timed(LiveStats.Stage.CLASSIFY) {
+                LayoutAnalyzer.analyze(
+                    regions = regions,
+                    sourceLang = sourceLang,
+                    screenshotWidthInRegionSpace = screenshotWidth * rec.scaleFactor,
+                    strategy = strategy,
+                )
+            }
             if (groups.isEmpty()) return@withRecognition null
             // Optional manga-ocr refinement, post-layout so both entry points share it.
             // Crops come from `processed` (engine-input space, same as the group boxes),

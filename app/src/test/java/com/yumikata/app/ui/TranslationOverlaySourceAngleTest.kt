@@ -71,20 +71,6 @@ class TranslationOverlaySourceAngleTest {
     }
 
     @Test
-    fun slantedSkeleton_takesTheSameRotatedPlacement() {
-        val v = laidOutOverlay()
-        v.setBoxes(listOf(slantedBox.copy(translatedText = "")), 0, 0, 1000, 1000)
-
-        assertEquals(1, v.childCount)
-        val child = v.getChildAt(0)
-        assertEquals("skeletons rotate with their source", 30f, child.rotation)
-        assertEquals(212, child.layoutParams.width)
-        assertEquals(52, child.layoutParams.height)
-        assertEquals(396.5f - 106f, child.translationX, 0.01f)
-        assertEquals(367.5f - 26f, child.translationY, 0.01f)
-    }
-
-    @Test
     fun uprightBox_staysUnrotatedWithMargins() {
         val v = laidOutOverlay()
         v.setBoxes(listOf(slantedBox.copy(angleDeg = 0f, orientedWidth = 0f, orientedHeight = 0f)), 0, 0, 1000, 1000)

@@ -364,7 +364,7 @@ class OverlayUiController(
 
     // ── Región ────────────────────────────────────────────────────────────
 
-    private val regionController = RegionOverlayController(context, overlayHost)
+    val regionController = RegionOverlayController(context, overlayHost)
 
     fun showRegionIndicator(display: Display, regions: List<RegionEntry>) =
         regionController.showRegionIndicator(display, regions)

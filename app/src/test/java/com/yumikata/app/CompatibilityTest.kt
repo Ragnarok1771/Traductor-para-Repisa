@@ -127,8 +127,8 @@ class CompatibilityTest {
         var kept = 0
         var toKeep = 0
         val sizes = ArrayList<Float>()
-        /** Qué se dibujó y dónde: texto, tamaño y centro. */
-        val drawn = ArrayList<Triple<String, Float, PointF>>()
+        /** Qué se dibujó y dónde: texto, tamaño y lo que ocupa. */
+        val drawn = ArrayList<Triple<String, Float, RectF>>()
         val score get() = "$translated/$expected"
     }
 
@@ -177,7 +177,13 @@ class CompatibilityTest {
         view.setBoxes(boxes, 0, 0, game.width, game.height, growthLimits = GrowthLimits(Rect(0, 0, game.width, game.height), ocr?.keptBounds.orEmpty() + zones))
         layOut()
         if (System.getenv("ESCENA") == "${out.number}") view.placed().forEach { (box, frame, px) -> println("CAJA $frame letra $px de $box") }
-        for ((box, frame, px) in view.placed()) out.drawn += Triple(box.translatedText, px, PointF(frame.exactCenterX(), frame.exactCenterY()))
+        view.placed().forEachIndexed { i, (box, frame, px) ->
+            // Lo que se ve moverse es el texto, no su caja.
+            val text = (view.getChildAt(i) as? TextView)?.takeIf { box.angleDeg == 0f && it.layout != null }
+            val at = RectF(frame)
+            text?.layout?.let { at.left = frame.left + text.paddingLeft + it.getLineLeft(0); at.right = frame.left + text.paddingLeft + it.getLineRight(0) }
+            out.drawn += Triple(box.translatedText, px, at)
+        }
         if (shake) return out
         save(out, game, view)
         judge(out, truths, icons, zones, boxes.mapIndexed { i, b -> b to view.getChildAt(i) }.filter { it.second.visibility == android.view.View.VISIBLE }, game)
@@ -205,8 +211,10 @@ class CompatibilityTest {
     private fun changes(a: Outcome, b: Outcome): List<String> {
         if (a.drawn.map { it.first }.sorted() != b.drawn.map { it.first }.sorted()) return listOf("cambian los textos: ${a.drawn.map { it.first } - b.drawn.map { it.first }.toSet()} / ${b.drawn.map { it.first } - a.drawn.map { it.first }.toSet()}")
         return a.drawn.mapNotNull { (text, px, at) ->
-            val (_, px2, at2) = b.drawn.filter { it.first == text }.minBy { abs(it.third.x - at.x) + abs(it.third.y - at.y) }
-            val moved = max(abs(at.x - at2.x), abs(at.y - at2.y))
+            val (_, px2, at2) = b.drawn.filter { it.first == text }.minBy { abs(it.third.centerX() - at.centerX()) + abs(it.third.centerY() - at.centerY()) }
+            // Al cambiar un píxel de letra cambia el ancho: el sitio se conserva si se conserva el borde (o el centro) que lo fija.
+            val across = minOf(abs(at.left - at2.left), abs(at.right - at2.right), abs(at.centerX() - at2.centerX()))
+            val moved = max(across, abs(at.centerY() - at2.centerY()))
             if (abs(px - px2) > max(2.5f, 0.1f * px) || moved > 6f) "«$text» ${px.toInt()}→${px2.toInt()} px, se mueve ${moved.toInt()}" else null
         }
     }

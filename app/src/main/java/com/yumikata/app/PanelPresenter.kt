@@ -33,10 +33,11 @@ class PanelPresenter(
         frame: CapturedFrame,
         cropLeft: Int,
         cropTop: Int,
-        onPartial: suspend (List<TextBox>) -> Unit,
-    ): List<TextBox> {
+        everyMs: Long,
+        gone: suspend (pending: List<TextBox>) -> Boolean,
+        onReady: suspend (List<TextBox>) -> Unit,
+    ): List<TextBox>? {
         // No color sampling, no skeleton pass — nothing renders on screen.
-        val texts = work.map { it.text }
         val placeholders = work.map { r ->
             val (cMin, cMean) = ReadingArbiter.scoreOf(r.group)
             TextBox(
@@ -52,7 +53,7 @@ class PanelPresenter(
                 sourceConfMean = cMean,
             )
         }
-        return OverlayToolkit.translatePlaceholders(service, placeholders, texts)
+        return OverlayToolkit.translatePlaceholders(service, placeholders, everyMs, gone) {}
     }
 
     override suspend fun emitApplied(

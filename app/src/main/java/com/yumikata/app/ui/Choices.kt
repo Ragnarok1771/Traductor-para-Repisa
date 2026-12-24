@@ -151,15 +151,18 @@ class Choices(private val ctx: Context) {
         service?.refreshLiveOverlay()
     }
 
+    /** La pantalla cuyas regiones cuentan: la que de verdad se captura, que puede no ser la elegida si se desconectó. */
+    val regionDisplay: Int
+        get() = CaptureBackendResolver.active().capturableTargets(ctx, prefs.captureDisplayIds).firstOrNull() ?: display
+
     fun regionsChanged() {
-        service?.regionsChanged(display)
-        service?.refreshLiveOverlay()
+        service?.regionsChanged(regionDisplay)
     }
 
     val regionSummary: String
         get() {
-            val read = prefs.activeZones(display).size
-            val skipped = prefs.activeExclusions(display).size
+            val read = prefs.activeZones(regionDisplay).size
+            val skipped = prefs.activeExclusions(regionDisplay).size
             return when (read) {
                 0 -> "Pantalla completa"
                 1 -> "1 región"

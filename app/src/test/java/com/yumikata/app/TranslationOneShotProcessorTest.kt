@@ -51,7 +51,7 @@ class TranslationOneShotProcessorTest {
         paints to boxes.map(TextBox::translatedText)
     }
 
-    @Test fun `a device read paints the skeletons once, then the final boxes`() {
+    @Test fun `a device read has nothing translated to paint at first, then the final boxes`() {
         val (paints, final) = build(
             atOnce = listOf(null, null),
             final = listOf(tr("one", "Fake"), tr("two", "Fake")),
@@ -60,7 +60,7 @@ class TranslationOneShotProcessorTest {
         assertEquals(listOf("one", "two"), final)
     }
 
-    @Test fun `a device read with a cached group paints it at once and the rest as skeletons, then the final boxes`() {
+    @Test fun `a device read with a cached group paints it at once, then the final boxes`() {
         val (paints, final) = build(
             atOnce = listOf(tr("one", "Fake"), null),
             final = listOf(tr("one", "Fake"), tr("two", "Fake")),

@@ -1,5 +1,6 @@
 package com.yumikata.app.translation
 
+import com.yumikata.app.diagnostics.LiveStats
 import android.content.Context
 import com.yumikata.app.Prefs
 import com.yumikata.app.filter.SessionNames
@@ -154,7 +155,7 @@ class GroupTranslator(
             return groupTexts.map { GroupTranslation(target.localize(it), null, null) }
         }
         // Lo que el glosario resuelve por completo no llega a ningún motor.
-        val glossary = glossary()
+        val glossary = LiveStats.timed(LiveStats.Stage.GLOSSARY) { glossary() }
         val direct = groupTexts.map { glossaryTranslation(it, glossary) }
         val asked = groupTexts.filterIndexed { i, _ -> direct[i] == null }
         if (asked.isEmpty()) return direct.filterNotNull()

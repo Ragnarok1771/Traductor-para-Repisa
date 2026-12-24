@@ -77,7 +77,7 @@ data class ResolvedBox(
  */
 internal object OverlayLayout {
 
-    private const val BOX_PADDING_DP = 6f
+    const val BOX_PADDING_DP = 6f
 
     /** Lo que la caja sobresale del texto aunque no haya fondo libre: el OCR recorta un poco las letras. */
     private const val TIGHT_PADDING_DP = 2f

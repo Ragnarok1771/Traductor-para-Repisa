@@ -184,4 +184,46 @@ def r32():
     e.p((60,500,1220,700),(250,246,252),20,(200,120,170),4); f=e.f('ShipporiMincho-Regular.ttf',32); L=['「もしよかったら、いっしょに図書館へ行きませんか。','　静かで落ち着く場所なんです」']
     for i,l in enumerate(L): e.d.text((110,540+i*56),l,font=f,fill=(70,40,60))
     e.textos.append(dict(t=''.join(L).replace('　',''),es='«Si te apetece, ¿vamos juntos a la biblioteca? Es un sitio tranquilo.»',rol='traducir',b=[116,546,870,628])); return e
-for k in [int(a) for a in sys.argv[2:]] or range(1,33): (globals().get(f's{k}') or globals()[f'r{k}'])().fin()
+# ── 0.4.5: menús secundarios ──
+def valor(e,t,s,x,y,px=30,**k):
+    """Un valor entre flechas, centrado en su sitio."""
+    e.t(t,x,y,px,s,a='mm',rol='traducir' if s else 'cifra',**k)
+    for d in(-1,1): e.d.polygon([(x+d*150,y),(x+d*132,y-11),(x+d*132,y+11)],fill=(214,180,96)); e.iconos.append(dict(b=[x+d*150-(0 if d<0 else 18),y-11,x+d*150+(18 if d<0 else 0),y+11],k='flecha'))
+def deslizador(e,x0,x1,y,v,c=(214,180,96)):
+    e.p((x0,y-5,x1,y+5),(90,92,104),5); m=int(x0+(x1-x0)*v); e.p((x0,y-5,m,y+5),c,5); e.d.ellipse((m-13,y-13,m+13,y+13),fill=(246,246,250)); e.iconos.append(dict(b=[m-13,y-13,m+13,y+13],k='deslizador'))
+def interruptor(e,x,y,si):
+    e.p((x,y-16,x+64,y+16),(96,190,120) if si else (90,92,104),16); k=x+48 if si else x+16; e.d.ellipse((k-12,y-12,k+12,y+12),fill=(250,250,250)); e.iconos.append(dict(b=[x,y-16,x+64,y+16],k='interruptor'))
+def m33():
+    e=E(33,'Ajustes con categorías, valores entre flechas y descripción',bg=(26,28,40)); e.t('Settings',90,60,54,'Ajustes',w=700)
+    for i,(t,s,k) in enumerate((('Gameplay','Jugabilidad','espadas'),('Audio','Audio','circulo'),('Graphics','Gráficos','escudo'),('Controls','Controles','bota'))):
+        y=210+i*96; sel=i==0; e.p((70,y-38,430,y+38),(232,222,190) if sel else (40,44,60),8); e.ico((88,y-24,136,y+24),k,(40,36,34) if sel else (214,180,96),None); e.t(t,156,y,34,s,a='lm',c=(40,36,34) if sel else (235,235,240))
+    for i,(t,s,v,vs) in enumerate((('Difficulty','Dificultad','Normal','Normal'),('Battle speed','Velocidad de batalla','Fast','Rápida'),('Message window','Ventana de mensajes','Always show','Mostrar siempre'),('Camera reset','Restablecer la cámara','Automatic','Automática'),('Enemy level','Nivel enemigo','3',None))):
+        y=210+i*92; sel=i==1; K=dict(c=(30,28,30)) if sel else {}; e.p((490,y-36,1830,y+36),(236,214,150) if sel else (36,40,54),6); e.t(t,530,y,32,s,a='lm',**K); valor(e,v,vs,1610,y,**K)
+    e.p((490,880,1830,1010),(18,20,30),10,(90,92,104),2); e.t('Changes how quickly actions play out during combat.',530,945,30,'Cambia la rapidez con la que se ejecutan las acciones en combate.',a='lm'); return e
+def m34():
+    e=E(34,'Ajustes con deslizadores e interruptores',1280,720,(16,18,26)); e.t('Sound',640,56,40,'Sonido',a='mm',w=700)
+    for i,(t,s,v) in enumerate((('Master volume','Volumen general',80),('Music','Música',55),('Sound effects','Efectos de sonido',100),('Voices','Voces',30))): y=150+i*72; e.t(t,120,y,27,s,a='lm'); deslizador(e,520,980,y,v/100); e.t(str(v),1090,y,27,rol='cifra',a='rm')
+    for i,(t,s,si) in enumerate((('Subtitles','Subtítulos',1),('Mute in background','Silenciar en segundo plano',0),('Controller vibration','Vibración del mando',1))): y=450+i*72; e.t(t,120,y,27,s,a='lm'); interruptor(e,1026,y,si)
+    return e
+def m35():
+    e=E(35,'Opciones con el valor pegado a la etiqueta',1280,960,(70,52,40)); e.p((80,120,1200,840),(238,226,200),14,(120,90,50),5); K=dict(c=(66,48,34)); e.t('Options',640,70,48,'Opciones',a='mm',font=ORN,w=700)
+    for i,(t,s,v,vs) in enumerate((('Text speed','Velocidad del texto','Slow','Lenta'),('Window color','Color de ventana','Blue','Azul'),('Run by default','Correr siempre','Yes','Sí'),('Voice language','Idioma de las voces','Japanese','Japonés'),('Auto save','Guardado automático','Off','Desactivado'))): y=200+i*118; b=e.t(t,150,y,38,s,a='lm',**K); e.t(v,int(b[2])+64,y,38,vs,a='lm',c=(170,60,30)); e.d.line((140,y+50,1140,y+50),fill=(190,168,130),width=2)
+    return e
+def m36():
+    e=E(36,'Ajustes en dos columnas con pestañas'); e.fondo('degradado')
+    for k,x in(('L1',130),('R1',1790)): e.p((x-40,60,x+40,116),(230,230,236),12); e.t(k,x,88,32,rol='control',c=(20,20,26),a='mm')
+    for i,(t,s) in enumerate((('System','Sistema'),('Display','Pantalla'),('Language','Idioma'),('Network','Red'))): x=390+i*380; e.t(t,x,88,38,s,a='mm',w=700 if i==1 else 500,c=(255,255,255) if i==1 else (170,170,190)); i==1 and e.d.rectangle((x-90,122,x+90,128),fill=(255,210,90))
+    for j,(h,hs,F) in enumerate((('Picture','Imagen',(('Brightness','Brillo','50',None),('Contrast','Contraste','High','Alto'),('Resolution','Resolución','1920 x 1080',None),('Motion blur','Desenfoque de movimiento','Off','No'))),('Interface','Interfaz',(('Minimap','Minimapa','On','Sí'),('Damage numbers','Números de daño','On','Sí'),('Text size','Tamaño del texto','Large','Grande'),('Quest marker','Marcador de misión','Simple','Simple'))))):
+        x=110+j*880; e.t(h,x+20,220,34,hs,a='lm',c=(255,210,90),w=700)
+        for i,(t,s,v,vs) in enumerate(F): y=310+i*110; e.p((x,y-42,x+820,y+42),(24,24,44),10); e.t(t,x+24,y,32,s,a='lm'); e.t(v,x+790,y,32,vs,rol='traducir' if vs else 'cifra',a='rm',c=(200,220,255))
+    return e
+def m37():
+    e=E(37,'Ajustes en japonés',lang='ja',bg=(236,238,244)); e.p((160,150,1760,960),(252,252,255),18,(150,160,190),4); e.t('環境設定',240,84,50,'Configuración',font=JP,a='lm',w=700,c=(40,50,80))
+    for i,(t,s,v,vs) in enumerate((('文字の速さ','Velocidad del texto','はやい','Rápida'),('画面の明るさ','Brillo de pantalla','ふつう','Normal'),('自動セーブ','Autoguardado','あり','Sí'),('音声の言語','Idioma de voces','日本語','Japonés'),('振動機能','Vibración','なし','No'))): y=240+i*140; sel=i==2; e.p((190,y-52,1730,y+52),(70,96,170) if sel else (240,242,248),10); C=(255,255,255) if sel else (40,50,80); e.t(t,240,y,42,s,font=JP,a='lm',c=C); e.t(v,1670,y,42,vs,font=JP,a='rm',c=C)
+    return e
+def m38():
+    e=E(38,'Menú de opciones con iconos entre los textos'); e.fondo('madera')
+    for i,(k,t,s,v,vs) in enumerate((('espadas','Auto attack','Ataque automático','Enabled','Activado'),('escudo','Guard timing','Momento de defensa','Easy','Fácil'),('bota','Dash type','Tipo de carrera','Hold','Mantener'),('circulo','Lock target','Fijar objetivo','Nearest','Más cercano'))):
+        y=230+i*170; e.p((260,y-60,1660,y+60),(244,236,214) if i!=2 else (255,206,96),16,(110,80,40),4); C=dict(c=(56,42,32),w=700); e.ico((290,y-36,362,y+36),k,(150,84,40),None); e.t(t,390,y,42,s,a='lm',**C); e.ico((980,y-26,1032,y+26),'circulo',(150,84,40),None); e.t(v,1620,y,42,vs,a='rm',**C)
+    e.t('A',1240,980,34,rol='control',borde=2); e.t('Accept',1290,980,34,'Aceptar',borde=2); e.t('B',1460,980,34,rol='control',borde=2); e.t('Cancel',1510,980,34,'Cancelar',borde=2); return e
+for k in [int(a) for a in sys.argv[2:]] or range(1,39): (globals().get(f'm{k}') or globals().get(f's{k}') or globals()[f'r{k}'])().fin()

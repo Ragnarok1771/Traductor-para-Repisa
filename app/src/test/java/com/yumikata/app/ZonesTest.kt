@@ -7,10 +7,8 @@ import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.ocr.FrameReader
 import com.yumikata.app.ocr.FrameReading
 import com.yumikata.app.ocr.ReadRequest
-import com.yumikata.app.ui.ZonesView.Gesture
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -127,17 +125,20 @@ class ZonesTest {
         assertEquals("en", prefs.sourceLang)
     }
 
-    @Test fun `el dedo dibuja, mueve sin salirse y ajusta por la esquina`() {
-        val zone = RegionEntry("a", .2f, .6f, .2f, .6f)
-        fun drag(x: Float, y: Float, toX: Float, toY: Float) =
-            Gesture.start(listOf(zone), x, y, .03f, .03f).apply { move(toX, toY) }
-        fun RegionEntry.edges() = listOf(left, top, right, bottom).map { Math.round(it * 100) }
-        assertEquals(listOf(60, 60, 100, 100), drag(.4f, .4f, .95f, .95f).zone.edges())
-        assertEquals(listOf(20, 20, 80, 70), drag(.6f, .6f, .8f, .7f).zone.edges())
-        assertEquals("cruzar el borde opuesto no invierte la región", listOf(10, 20, 20, 60), drag(.6f, .4f, .1f, .4f).zone.edges())
-        val new = drag(.9f, .9f, .7f, .8f)
-        assertTrue(new.isNew)
-        assertEquals(listOf(70, 80, 90, 90), new.zone.edges())
-        assertFalse(drag(.4f, .4f, .401f, .4f).moved)
+    @Test fun `una region dañada se repara o se descarta sin llevarse las demas`() {
+        val sp = RuntimeEnvironment.getApplication().getSharedPreferences(Prefs.FILE, 0)
+        fun zone(id: String, top: Any?, bottom: Any?) = """{"id":"$id","label":"$id","top":$top,"bottom":$bottom,"left":0.1,"right":0.9}"""
+        val stored = listOf(
+            zone("sana", .2, .4), zone("al reves", .8, .6), zone("salida", -.5, .3), zone("sin alto", .5, .5),
+            zone("texto", "\"x\"", .5).replace("0.9", "\"?\""), "7", "null", """{"label":"sin nada"}""",
+        )
+        sp.edit().putString("translation_zones_0", stored.joinToString(",", "[", "]")).commit()
+        val read = prefs.translationZones(0)
+        assertEquals(listOf("sana", "al reves", "salida"), read.map { it.id }.filter { it in listOf("sana", "al reves", "salida", "sin alto") })
+        assertEquals(.6f to .8f, read[1].top to read[1].bottom)
+        assertEquals(0f, read[2].top)
+        assertTrue(read.all { it.bottom > it.top && it.right > it.left && it.id.isNotEmpty() })
+        sp.edit().putString("translation_zones_0", "{roto").commit()
+        assertTrue(prefs.translationZones(0).isEmpty())
     }
 }

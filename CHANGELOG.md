@@ -1,5 +1,39 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.5 — 2026-12-24
+Solo correcciones de la prueba física de la 0.4.4. versionCode 108. Detalle, con lo demostrado y lo que
+es hipótesis, en `docs/0.4.5/INFORME_TECNICO.md`.
+
+**La traducción no se queda muerta**
+- Si un ciclo de lectura se interrumpe o falla, el siguiente se programa siempre, con esperas crecientes hasta 15 s. Antes una sola interrupción inesperada dejaba la sesión «activa» sin traducir.
+- El panel y Diagnóstico dicen el estado real: esperando cambios, leyendo, traduciendo, pausada mientras se edita, sin nada que leer o reintentando, con el motivo.
+- Una región entera bajo la barra de estado ya no provoca un error en cada lectura.
+- Si las zonas excluidas lo tapan todo, se explica y se deja de capturar hasta que cambie.
+- Una región guardada con datos dañados se repara o se descarta ella sola; el resto se conserva.
+- Cada cambio de regiones o de juego hace una sola actualización; antes eran dos.
+
+**Editor de regiones nuevo**
+- Vuelve el recuadro de PlayTranslate directamente sobre el juego: se mueve desde dentro y se ajusta desde lados y esquinas. Blanco traduce; rojo con rayas excluye.
+- La pantalla inferior tiene dos listas, «Regiones de traducción» y «Regiones excluidas», con activar, Editar, Renombrar y Eliminar a la vista en cada una, y «Eliminar todas» con confirmación.
+- «Volver a pantalla completa» desactiva las regiones sin borrarlas.
+- Nada se guarda hasta confirmar; cancelar deja todo como estaba. La sesión sigue abierta y vuelve a traducir sola.
+- Desaparece la vista previa de la pantalla inferior.
+
+**Presentación en un solo paso**
+- Cada texto aparece una vez, ya traducido, con su tamaño y sitio finales. No hay recuadros provisionales.
+- Lo que ya se ve no se mueve ni cambia de letra cuando llega otro texto.
+- Los textos cercanos salen juntos y no esperan al más lento de la pantalla.
+
+**Menús secundarios**
+- La traducción empieza (o acaba) en la misma vertical que el original, para que las columnas sigan rectas.
+- Una nota de letra pequeña ya no encoge a todas las opciones del menú.
+- El contorno del texto gris sobre fondo oscuro es oscuro. Antes salía blanco y parecía negrita.
+
+**Consumo y medidas**
+- En Equilibrado, si la escena se mueve un buen rato sin traer texto, se lee cada 3 s en vez de cada 2. Al aparecer texto, o al pulsar algo si la accesibilidad está activa, vuelve a su ritmo.
+- Con el juego quieto se hace una lectura por cambio, no dos.
+- Diagnóstico separa 17 etapas, con la primera lectura aparte, mediana y p95, y cuenta reinicios de ciclo y cambios de regiones.
+
 ## 0.4.4 — 2026-12-24
 Entrega conjunta de la 0.4.2, la 0.4.3 y la 0.4.4. versionCode 107. Detalle en
 `docs/0.4.4/INFORME_TECNICO.md`.

@@ -5,7 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.SystemClock
 import com.yumikata.app.translation.GroupTranslation
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.language.TextAlignment
 import com.yumikata.app.language.TextOrientation
 import com.yumikata.app.model.TextSegments
@@ -273,6 +275,8 @@ object OverlayToolkit {
     data class OcrPipelineRead(
         val result: OcrPipelineResult?,
         val attribution: ReaderAttribution?,
+        /** El aviso de inicio tapaba parte de la pantalla: queda por leer lo que hubiera debajo. */
+        val underCard: Boolean = false,
     )
 
     /**
@@ -290,7 +294,8 @@ object OverlayToolkit {
     ): Rect {
         val top    = maxOf((rawHeight * activeRegion.top).toInt(), statusBarHeight)
         val left   = (rawWidth  * activeRegion.left).toInt()
-        val bottom = (rawHeight * activeRegion.bottom).toInt()
+        // Una región entera bajo la barra de estado se queda sin alto, no del revés.
+        val bottom = maxOf((rawHeight * activeRegion.bottom).toInt(), top)
         val right  = (rawWidth  * activeRegion.right).toInt()
         return Rect(left, top, right, bottom)
     }
@@ -326,6 +331,7 @@ object OverlayToolkit {
         zones: List<Rect> = emptyList(),
         excluded: List<Rect> = emptyList(),
     ): OcrPipelineRead {
+        val started = SystemClock.uptimeMillis()
         val crop = computeOcrCrop(raw.width, raw.height, activeRegion, statusBarHeight)
         val hidden = blackoutRects + excluded + Zones.outside(zones, crop)
         val needsCrop = crop.top > 0 || crop.left > 0 || crop.bottom < raw.height || crop.right < raw.width
@@ -350,6 +356,7 @@ object OverlayToolkit {
         }
 
         val exCropped = excludeRect?.let { Rect(it).apply { offset(-crop.left, -crop.top) } }
+        LiveStats.add(LiveStats.Stage.PREPARE, SystemClock.uptimeMillis() - started)
         try {
             val inCrop = zones.map { Rect(it).apply { offset(-crop.left, -crop.top) } }
                 .filter { it.intersect(0, 0, bitmap.width, bitmap.height) }
@@ -531,6 +538,7 @@ object OverlayToolkit {
         /** Per-box drawn rect ([TextBox.drawBounds]); the matched rect when absent. */
         drawBounds: List<Rect> = emptyList(),
     ): List<TextBox> {
+        val started = SystemClock.uptimeMillis()
         val colors = sampleGroupColors(raw, bounds, left, top)
         return bounds.mapIndexed { idx, rect ->
             val (bg, tc, patch, scenery) = colors[idx]
@@ -544,7 +552,7 @@ object OverlayToolkit {
                 sourceConfMin = cMin, sourceConfMean = cMean,
                 drawBounds = drawBounds.getOrElse(idx) { rect }, bgPatch = patch)
                 .measuredOn(raw, left, top, scenery)
-        }
+        }.also { LiveStats.add(LiveStats.Stage.COLORS, SystemClock.uptimeMillis() - started) }
     }
 
     /** La caja con las medidas de las letras originales y el sitio libre a su alrededor. */
@@ -561,13 +569,15 @@ object OverlayToolkit {
         return copy(glyphHeight = glyph.height, bold = glyph.bold, freeSpace = free)
     }
 
-    /**
-     * Translate [texts] (cache-first) and return [placeholders] with filled
-     * [TextBox.translatedText]. Only cache misses hit [service]'s translator.
-     */
+    /** [placeholders] ya traducidas; ver [translateAsReady]. Solo lo que no está en la caché llega al motor. */
     internal suspend fun translatePlaceholders(
-        service: CaptureService, placeholders: List<TextBox>, texts: List<String>,
-    ): List<TextBox> = placeholders.filledFrom(service.translateGroupsSeparately(texts))
+        service: CaptureService, placeholders: List<TextBox>,
+        everyMs: Long, gone: suspend (List<TextBox>) -> Boolean, show: suspend (List<TextBox>) -> Unit,
+    ): List<TextBox>? = translateAsReady(
+        placeholders, service.cachedTranslations(placeholders.map { it.sourceText }),
+        translate = { service.translator.translateGroupsSeparately(listOf(it)).single() },
+        everyMs, gone, show,
+    )
 
     // ── Factory ───────────────────────────────────────────────────────────
 

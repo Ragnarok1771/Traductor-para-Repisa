@@ -1,12 +1,10 @@
 package com.yumikata.app
 
+import com.yumikata.app.language.await
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * Wraps ML Kit's on-device translator.
@@ -43,26 +41,14 @@ class TranslationManager(
             if (requireWifi) requireWifi()
         }.build()
 
-        suspendCancellableCoroutine<Unit> { cont ->
-            translator.downloadModelIfNeeded(conditions)
-                .addOnSuccessListener {
-                    modelReady = true
-                    cont.resume(Unit)
-                }
-                .addOnFailureListener { e -> cont.resumeWithException(e) }
-        }
+        translator.downloadModelIfNeeded(conditions).await()
+        modelReady = true
     }
 
     /**
      * Translates [text]. Call [ensureModelReady] at least once before this.
      */
-    suspend fun translate(text: String): String {
-        return suspendCancellableCoroutine { cont ->
-            translator.translate(text)
-                .addOnSuccessListener { result -> cont.resume(result) }
-                .addOnFailureListener { e -> cont.resumeWithException(e) }
-        }
-    }
+    suspend fun translate(text: String): String = translator.translate(text).await()
 
     fun close() {
         translator.close()

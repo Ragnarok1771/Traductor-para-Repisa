@@ -65,23 +65,26 @@ class MainActivityTest {
         prefs.hideGameOverlays = false
     }
 
-    @Test fun `el editor de regiones guarda lo dibujado con el dedo`() {
-        prefs.setTranslationZones(0, listOf(RegionEntry("Diálogo", .7f, .95f, .1f, .9f, "d")))
+    @Test fun `la pagina de regiones deja editar y eliminar a la vista, y cada categoria va por su lado`() {
+        prefs.setTranslationZones(0, listOf(RegionEntry("Diálogo", .7f, .95f, .1f, .9f, "d"), RegionEntry("Menú", 0f, .5f, id = "m")))
         prefs.setExclusionZones(0, listOf(RegionEntry("FPS", 0f, .12f, 0f, .2f, "f")))
         val activity = Robolectric.buildActivity(com.yumikata.app.ui.RegionsActivity::class.java).setup().get()
-        fun zones(v: View): com.yumikata.app.ui.ZonesView? = v as? com.yumikata.app.ui.ZonesView
-            ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { zones(g.getChildAt(it)) } }
         activity.snapshot("regiones")
-        val view = zones(activity.window.decorView)!!
-        fun touch(action: Int, x: Float, y: Float) = view.dispatchTouchEvent(
-            android.view.MotionEvent.obtain(0, 0, action, x * view.width, y * view.height, 0),
-        )
-        touch(0, .5f, .3f); touch(2, .8f, .5f); touch(1, .8f, .5f)
-        assertEquals(listOf("Diálogo", "Región 1"), prefs.activeZones(0).map { it.label })
-        assertEquals(.8f, prefs.activeZones(0)[1].right, .01f)
-        activity.find("Volver a pantalla completa").let { (it.parent.parent as View).performClick() }
+        fun all() = texts(activity.window.decorView)
+        fun tap(row: String) = (activity.find(row).parent.parent as View).performClick()
+        assertEquals("los tres botones, en cada región", 9, all().count { it.text.toString() in listOf("Editar", "Renombrar", "Eliminar") && it.isShown })
+        tap("Volver a pantalla completa")
         assertTrue(prefs.activeZones(0).isEmpty())
-        assertEquals(2, prefs.translationZones(0).size)
+        assertEquals("se conservan", 2, prefs.translationZones(0).size)
+        all().first { it.contentDescription == "Eliminar «Diálogo»" }.performClick()
+        assertEquals(listOf("m"), prefs.translationZones(0).map { it.id })
+        tap("Eliminar todas las regiones de traducción")
+        assertEquals("pide confirmación", 1, prefs.translationZones(0).size)
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue(prefs.translationZones(0).isEmpty())
+        assertEquals("la otra categoría no se toca", listOf("f"), prefs.exclusionZones(0).map { it.id })
     }
 
     @Test fun `los recursos se ordenan por idioma y cada uno explica sus dos sentidos`() {

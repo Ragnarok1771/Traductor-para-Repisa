@@ -231,7 +231,7 @@ class ReconcilerLiveMode(
 
     override fun refresh() {
         resetState()
-        engine.scheduleNext()
+        engine.scheduleNext(LiveMode.HIDE_SETTLE_MS)
     }
 
     override fun dismiss() {
@@ -407,8 +407,7 @@ class ReconcilerLiveMode(
             if (mgr.contentVisible != null && !controller.frameGeometryProven()) {
                 clearDisplayed()
             }
-            engine.forceNext()
-            return prefs.captureIntervalMs
+            return engine.captureFailed()
         }
         val raw = frame.bitmap
         // The hold's cap anchor: stamped by the source at serve time
@@ -458,11 +457,11 @@ class ReconcilerLiveMode(
 
             val settled = holdDeadlineMs == null && !overlayHidden && !deliveryOwed &&
                 cachedBoxes.orEmpty().none { it.translatedText.isEmpty() }
-            if (!forced && settled) {
+            if (!forced && settled) LiveStats.timed(LiveStats.Stage.CHANGES) {
                 val ignored = service.unreadRects(displayId, raw.width, raw.height, crop) +
                     if (frame.includesOwnOverlays) CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
                     else emptyList()
-                val look = lookGate.look(raw, crop, ignored, prefs.performance.animatedReadMs, SystemClock.uptimeMillis())
+                val look = lookGate.look(raw, crop, ignored, prefs.performance, SystemClock.uptimeMillis())
                 if (look != LookGate.Look.READ) {
                     LiveStats.unchanged++
                     if (look == LookGate.Look.SKIP) return pacing(prefs)
@@ -616,37 +615,45 @@ class ReconcilerLiveMode(
 
             // The presenter turns regions into anchors — serially, in-cycle,
             // so at most one OCR and one present pass (MT / tokenizer) are
-            // ever in flight (the loop's backpressure). Provisional renders
-            // (skeletons, cache fills) may land first via onPartial.
-            val translate = suspend {
-                presenter.present(
-                    toTranslate, frame, cropLeft, cropTop,
-                    onPartial = { partial ->
-                        cachedBoxes = kept + partial
-                        showBoxes(kept + partial, groups)
-                    },
-                )
+            // ever in flight (the loop's backpressure).
+            LiveStats.doing = LiveStats.Doing.TRANSLATING
+            var firstShown = false
+            suspend fun showReady(ready: List<TextBox>) {
+                cachedBoxes = kept + ready
+                LiveStats.timed(LiveStats.Stage.SHOW) { showBoxes(kept + ready, groups) }
+                if (!firstShown) LiveStats.add(LiveStats.Stage.FIRST, SystemClock.uptimeMillis() - captureAtMs)
+                firstShown = true
             }
-            val zones = toTranslate.map { Rect(it.bounds).apply { offset(cropLeft, cropTop) } }
-            val finalAnchors = if (contaminated || !mayAbandon) translate() else unlessGone(
-                maxOf(prefs.captureIntervalMs, WATCH_MIN_MS),
-                gone = {
+            // Las cajas que se sustituyen se quitan ya: dejarían la traducción vieja sobre el texto nuevo.
+            if (cachedBoxes != null) showBoxes(kept, groups)
+            cachedBoxes = kept.ifEmpty { null }
+            fun hideIfEmpty() {
+                if (cachedBoxes == null) CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
+            }
+            val finalAnchors = presenter.present(
+                toTranslate, frame, cropLeft, cropTop,
+                everyMs = if (contaminated || !mayAbandon) Long.MAX_VALUE else maxOf(prefs.captureIntervalMs, WATCH_MIN_MS),
+                gone = { pending ->
                     // Esta captura cuenta como vista: el ciclo siguiente mira por su cuenta.
                     engine.forceNext()
                     val now = mgr.requestRaw(displayId)?.bitmap
+                    val zones = pending.map { Rect(it.bounds).apply { offset(cropLeft, cropTop) } }
                     (now != null && allChanged(now, raw, zones)).also { now?.recycle() }
                 },
-                work = translate,
+                onReady = ::showReady,
             )
             mayAbandon = finalAnchors != null
             if (finalAnchors == null) {
-                // Lo que se traducía ya no está en pantalla: no se enseña.
+                // Lo que faltaba por traducir ya no está en pantalla: no se enseña.
                 LiveStats.cancelled++
-                cachedBoxes?.filter { it !in kept }?.let { presenter.onAnchorsDropped(it) }
-                cachedBoxes = kept.ifEmpty { null }
-                if (kept.isEmpty()) CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
-                else showBoxes(kept, groups)
+                hideIfEmpty()
                 return mgr.minCaptureIntervalMs
+            }
+            if (finalAnchors.isEmpty()) {
+                // Sin traducción no hay nada que enseñar, y no es motivo para volver a leer enseguida.
+                found = false
+                hideIfEmpty()
+                return pacing(prefs)
             }
             // Recording backend (Text History / LLM context): the presenter
             // return is the one seam where source, translation, and rect
@@ -663,7 +670,6 @@ class ReconcilerLiveMode(
                 }
             }
             cachedBoxes = kept + finalAnchors
-            LiveStats.timed(LiveStats.Stage.SHOW) { showBoxes(kept + finalAnchors, groups) }
             LiveStats.add(LiveStats.Stage.TOTAL, SystemClock.uptimeMillis() - captureAtMs)
             presenter.emitApplied(
                 kept + finalAnchors, pipeline?.ocrResult,

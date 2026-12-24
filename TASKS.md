@@ -1,11 +1,12 @@
 # TASKS — Traductor (antes Yumikata)
 
-## Dónde se está (24-12-2026, versión 0.4.4)
+## Dónde se está (24-12-2026, versión 0.4.5)
 Para retomar en otra sesión, leer en este orden: `AGENTS.md` (reglas), `PROGRESS.md` (qué está
-comprobado y qué no), `docs/0.4.4/INFORME_TECNICO.md`, `docs/0.4.0/ARQUITECTURA.md` y `DECISIONS.md`.
+comprobado y qué no), `docs/0.4.5/INFORME_TECNICO.md`, `docs/0.4.0/ARQUITECTURA.md` y `DECISIONS.md`.
 
-- [ ] Pruebas físicas en la AYN Thor: `docs/0.4.4/PRUEBAS_AYN_THOR.md`. Con la 0.4.1 el propietario
-  aprobó iniciar, capturar, traducir y detener; de la 0.4.4 no hay nada probado en consola.
+- [ ] Pruebas físicas en la AYN Thor: `docs/0.4.5/PRUEBAS_AYN_THOR.md`. En la 0.4.4 funcionaron iniciar,
+  detener, nombres, niveles, iconos y la actualización; fallaron regiones, presentación y rapidez.
+- [ ] Causa del cierre del editor en la 0.4.4: hace falta el informe de cierre de la consola.
 - [ ] Medir PWR, temperatura y FPS en la consola (prueba 17) antes de volver a tocar el rendimiento.
 - [ ] Averiguar qué interrumpe la traducción al hacer una captura de pantalla (prueba 29).
 - [x] Clave de firma permanente, validada en la AYN Thor el 24-12-2026; clave temporal eliminada: `firma/README.md`.

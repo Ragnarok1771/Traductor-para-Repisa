@@ -165,21 +165,25 @@ class Prefs(context: Context) {
     private fun regionMap(): JSONObject =
         runCatching { JSONObject(sp.getString(KEY_SELECTED_REGION_BY_DISPLAY, null) ?: "{}") }.getOrDefault(JSONObject())
 
-    private fun readRegions(key: String): List<RegionEntry> = runCatching {
-        val array = JSONArray(sp.getString(key, null) ?: "[]")
-        List(array.length()) { i ->
-            val o = array.getJSONObject(i)
+    /** Una región dañada se repara o se descarta sola, sin llevarse las demás. */
+    private fun readRegions(key: String): List<RegionEntry> {
+        val array = runCatching { JSONArray(sp.getString(key, null) ?: "[]") }.getOrDefault(JSONArray())
+        return (0 until array.length()).mapNotNull { i ->
+            val o = array.optJSONObject(i) ?: return@mapNotNull null
+            fun span(from: String, to: String): Pair<Float, Float>? {
+                val a = o.optDouble(from, 0.0).toFloat()
+                val b = o.optDouble(to, 1.0).toFloat()
+                if (a.isNaN() || b.isNaN()) return null
+                return (minOf(a, b).coerceIn(0f, 1f) to maxOf(a, b).coerceIn(0f, 1f)).takeIf { it.second - it.first >= MIN_REGION }
+            }
+            val (top, bottom) = span("top", "bottom") ?: return@mapNotNull null
+            val (left, right) = span("left", "right") ?: return@mapNotNull null
             RegionEntry(
-                label = o.optString("label"),
-                top = o.getDouble("top").toFloat(),
-                bottom = o.getDouble("bottom").toFloat(),
-                left = o.optDouble("left", 0.0).toFloat(),
-                right = o.optDouble("right", 1.0).toFloat(),
-                id = o.getString("id"),
-                enabled = o.optBoolean("enabled", true),
+                o.optString("label"), top, bottom, left, right,
+                id = o.optString("id").ifEmpty { "$key-$i" }, enabled = o.optBoolean("enabled", true),
             )
-        }
-    }.getOrDefault(emptyList())
+        }.distinctBy { it.id }
+    }
 
     private fun writeRegions(key: String, list: List<RegionEntry>) {
         val array = JSONArray()
@@ -360,6 +364,8 @@ class Prefs(context: Context) {
 
     companion object {
         const val FILE = "yumikata_prefs"
+        /** Lo mínimo que mide una región en cada eje, en fracción de la pantalla. */
+        private const val MIN_REGION = .01f
         const val MIN_CAPTURE_INTERVAL_SEC = 0.5f
         const val DEFAULT_CAPTURE_INTERVAL_SEC = 1.0f
         const val OVERLAY_MIN_TEXT_SP_DEFAULT = 6

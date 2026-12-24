@@ -99,6 +99,17 @@ class DiagnosticsActivity : PageActivity() {
         }
     }
 
+    /** Lo que la sesión hace de verdad, no solo si está encendida. */
+    private fun state(): String {
+        val service = CaptureService.instance
+        return when {
+            service?.isLive != true -> "detenida"
+            service.regionEdit.value != null -> "en pausa mientras se ajusta una región"
+            service.livePaused -> "en pausa por la vista previa o un aviso en pantalla"
+            else -> service.liveProblem.value?.let { "no puede traducir. $it" } ?: LiveStats.doing.title
+        }
+    }
+
     private fun session(memoryMb: Long?): String = buildString {
         val ocr = choices.ocrEngines().firstOrNull { it.first == choices.ocrEngine }?.second ?: "—"
         val used = TranslationBackendRegistry.orderedBackends().firstOrNull {
@@ -110,10 +121,16 @@ class DiagnosticsActivity : PageActivity() {
         appendLine("Modelo avanzado: " + if (MnnTranslator.getInstance(applicationContext).isLoaded) "cargado" else "sin cargar")
         appendLine("Memoria de Traductor: ${memoryMb?.let { "$it MB" } ?: "…"}")
         appendLine()
+        appendLine("Estado real: ${state()}")
+        appendLine()
         appendLine("Capturas miradas: ${LiveStats.captures}")
         appendLine("Descartadas sin leer, por no traer cambios: ${LiveStats.unchanged}")
+        appendLine("Lecturas con OCR: ${LiveStats.reads}")
+        appendLine("Traducciones hechas: ${LiveStats.translated}")
         appendLine("Traducciones reutilizadas: ${LiveStats.reused}")
         appendLine("Traducciones abandonadas porque el texto ya no estaba: ${LiveStats.cancelled}")
+        appendLine("Lecturas repetidas por un fallo: ${LiveStats.restarts}")
+        appendLine("Cambios de regiones: ${LiveStats.regionChanges}")
         appendLine()
         for (stage in LiveStats.Stage.entries) appendLine("${stage.title}: ${LiveStats.of(stage) ?: "sin medidas"}")
         appendLine()

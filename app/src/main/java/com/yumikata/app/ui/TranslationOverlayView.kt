@@ -1,5 +1,6 @@
 package com.yumikata.app.ui
 
+import com.yumikata.app.diagnostics.LiveStats
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
@@ -16,6 +17,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -33,6 +35,8 @@ import com.yumikata.app.language.TextAlignment
 import com.yumikata.app.language.TextOrientation
 import androidx.core.graphics.createBitmap
 import java.text.BreakIterator
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -66,9 +70,8 @@ internal fun lineBreakRuns(text: String): List<String> {
  * translated text is readable over game graphics. Font size auto-scales
  * via Android's built-in [TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration].
  *
- * When boxes have empty [TextBox.translatedText], skeleton placeholder lines
- * are shown with a pulsing animation until text arrives via a subsequent
- * [setBoxes] call.
+ * Cada caja llega ya traducida y se queda donde se dibujó mientras no cambie
+ * ([drawn]); las que lleguen sin traducir no se dibujan.
  *
  * @param pinholeMode Fixed at construction. When true, [dispatchDraw] punches
  *   pinhole holes through all children and [rebuildChildren] forces translation-
@@ -179,8 +182,6 @@ class TranslationOverlayView(
             TypedValue.COMPLEX_UNIT_SP, VerticalTextLayout.MIN_WIDTH_SP, context.resources.displayMetrics
         )
     }
-    private val skeletonBarHeight = (8f * dp).toInt()
-    private val skeletonCornerRadius = 3f * dp
 
     /** The layout-bearing configuration every translation text child gets, in
      *  one place: pass 4's measurer builds its template through here too, so
@@ -219,13 +220,13 @@ class TranslationOverlayView(
      *  layout then stays exactly the historical one). Sizes are the px a
      *  `setTextSize(SP, n)` gives, rounded up, so the settings preview and
      *  the overlay agree. */
-    private fun minTextGrowth(): MinTextGrowth? {
+    private fun minTextGrowth(boxes: List<TextBox>, limits: GrowthLimits): MinTextGrowth? {
         if (!minTextRaised && boxes.none { it.glyphHeight > 0 }) return null
         return MinTextGrowth(
-            targetPx = kotlin.math.ceil(spToPx(renderConfig.minTextSp.toFloat())).toInt(),
-            floorPx = kotlin.math.ceil(spToPx(minTextSizeSp.toFloat())).toInt(),
+            targetPx = ceil(spToPx(renderConfig.minTextSp.toFloat())).toInt(),
+            floorPx = ceil(spToPx(minTextSizeSp.toFloat())).toInt(),
             measurer = minTextMeasurer,
-            limits = growthLimits,
+            limits = limits,
             fitFor = ::fitFor,
         )
     }
@@ -243,31 +244,35 @@ class TranslationOverlayView(
 
     /** En automático, el tamaño original es el techo; un tamaño o un mínimo elegidos mandan. */
     private fun fitFor(box: TextBox): BoxFit {
-        val chosen = if (minTextRaised) kotlin.math.ceil(spToPx(renderConfig.minTextSp.toFloat())).toInt() else 0
+        val chosen = if (minTextRaised) ceil(spToPx(renderConfig.minTextSp.toFloat())).toInt() else 0
         val source = if (box.orientation == TextOrientation.VERTICAL || renderConfig.maxTextSp < AUTO_MAX_SP) 0 else sourceTextPx(box)
         val target = maxOf(chosen, source)
         // Por debajo de la mitad deja de leerse; el texto que ya era diminuto cede menos.
         val floor = maxOf(target / 2, minOf(spToPx(minTextSizeSp.toFloat()).roundToInt(), target * 3 / 4))
-        return BoxFit(target, floor, oneLine = box.glyphHeight > 0 && box.lineCount == 1, anywhere = minTextRaised)
+        val start = if (box.alignment == TextAlignment.CENTER) 0 else ceil(OverlayLayout.BOX_PADDING_DP * dp - textMargin).toInt() + 3
+        return BoxFit(target, floor, oneLine = box.glyphHeight > 0 && box.lineCount == 1, anywhere = minTextRaised, startPx = start)
     }
 
     /**
      * Los textos que en el juego miden lo mismo (fichas, filas, botones) llevan el mismo tamaño aquí:
-     * el del que más tuvo que encoger, sin bajar del 80 % por culpa de otro. Encoger nunca destapa nada.
+     * el de en medio o, si alguno tuvo que encoger, el suyo, sin bajar del 80 % por culpa de otro. Encoger nunca
+     * destapa nada, y lo que en el juego ya era algo más pequeño no arrastra a los demás. Las
+     * que ya se veían ([fixed]) marcan el tamaño de las nuevas, pero no cambian.
      */
-    private fun coherent(boxes: List<TextBox>, resolved: List<ResolvedBox>): List<ResolvedBox> {
+    private fun coherent(boxes: List<TextBox>, resolved: List<ResolvedBox>, fixed: List<Boolean>): List<ResolvedBox> {
         val sizes = resolved.map { it.floorPx }.toMutableList()
         val alike = boxes.indices.filter { sizes[it] != null && boxes[it].glyphHeight > 0 && boxes[it].lineCount == 1 }
-            .map { it to fitFor(boxes[it]).targetPx }.sortedBy { it.second }
+            .map { it to fitFor(boxes[it]).targetPx }.sortedByDescending { it.second }
         var from = 0
         while (from < alike.size) {
             var to = from + 1
             // Se corta donde hay un salto, no a una distancia fija: así no depende de un píxel de más.
-            while (to < alike.size && alike[to].second <= alike[to - 1].second * 1.09f && alike[to].second <= alike[from].second * 1.25f) to++
+            while (to < alike.size && alike[to].second * 1.09f >= alike[to - 1].second && alike[to].second * 1.25f >= alike[from].second) to++
             val row = alike.subList(from, to)
             val target = row[row.size / 2].second
-            val shared = maxOf((0.8f * target).toInt(), row.minOf { sizes[it.first]!! })
-            for ((i, _) in row) sizes[i] = minOf(sizes[i]!!, shared)
+            val shrunk = row.mapNotNull { (i, wanted) -> sizes[i]!!.takeIf { it < wanted } }.minOrNull() ?: target
+            val shared = minOf(target, maxOf((0.8f * target).toInt(), shrunk))
+            for ((i, _) in row) if (!fixed[i]) sizes[i] = minOf(sizes[i]!!, shared)
             from = to
         }
         return resolved.mapIndexed { i, r -> if (r.floorPx == sizes[i]) r else r.copy(floorPx = sizes[i]) }
@@ -319,18 +324,20 @@ class TranslationOverlayView(
     fun updateRenderConfig(config: OverlayRenderConfig) {
         if (config == renderConfig) return
         renderConfig = config
+        drawn = emptyMap()
         minWidthPaint.typeface = config.typeface(context)
         minTextMeasurer = newMeasurer()
         if (width > 0 && height > 0) rebuildChildren()
     }
 
     fun setBoxes(
-        boxes: List<TextBox>,
+        all: List<TextBox>,
         cropLeft: Int, cropTop: Int,
         screenshotW: Int, screenshotH: Int,
         authoritativeBounds: Boolean = false,
         growthLimits: GrowthLimits = GrowthLimits.NONE,
     ) {
+        val boxes = all.filter { it.translatedText.isNotEmpty() }
         val limitsChanged = growthLimits != this.growthLimits && (minTextRaised || boxes.any { it.glyphHeight > 0 })
         this.growthLimits = growthLimits
 
@@ -368,6 +375,7 @@ class TranslationOverlayView(
         }
 
         this.boxes = boxes
+        if (!cropSame) drawn = emptyMap()
         cropOffsetX = cropLeft
         cropOffsetY = cropTop
         this.screenshotW = screenshotW
@@ -406,6 +414,7 @@ class TranslationOverlayView(
         // per overlay) for those modes.
         pinholeMaskBitmap?.recycle()
         pinholeMaskBitmap = if (pinholeMode && w > 0 && h > 0) createPinholeMask(w, h) else null
+        drawn = emptyMap()
         post { rebuildChildren() }
     }
 
@@ -427,6 +436,47 @@ class TranslationOverlayView(
         canvas.restoreToCount(layer)
     }
 
+    /** Dónde quedó cada caja la última vez: lo que ya se ve no se mueve ni cambia de letra porque llegue otra. */
+    private var drawn: Map<Any, ResolvedBox> = emptyMap()
+
+    private fun placeKey(box: TextBox): Any =
+        listOf(box.sourceText, box.translatedText, box.bounds, box.drawBounds, box.angleDeg, box.lineCount)
+
+    private fun resolve(boxes: List<TextBox>): List<ResolvedBox> {
+        val kept = boxes.map { drawn[placeKey(it)] }.toMutableList()
+        // Sin medir el hueco libre no se sabe apartar a las nuevas de las que ya están: se recoloca todo, como siempre.
+        if (kept.all { it == null } || boxes.any { it.freeSpace == null }) return coherent(boxes, place(boxes, growthLimits), kept.map { false })
+        val scaleX = width.toFloat() / screenshotW
+        val scaleY = height.toFloat() / screenshotH
+        fun map(r: Rect) = OverlayLayout.mapRect(r, cropOffsetX, cropOffsetY, scaleX, scaleY)
+        val sources = boxes.map { map(it.drawBounds) }
+        val avoid = growthLimits.avoid.map(::map)
+        for (i in boxes.indices) {
+            val rect = kept[i]?.rect ?: continue
+            // La que había crecido hasta donde ahora hay otro texto sí tiene que apartarse.
+            val blocked = { r: RectF -> RectF.intersects(rect, r) && !RectF.intersects(sources[i], r) }
+            if (avoid.any(blocked) || sources.indices.any { it != i && blocked(sources[it]) }) kept[i] = null
+        }
+        val fresh = boxes.indices.filter { kept[it] == null }
+        val taken = kept.filterNotNull().map { k ->
+            Rect(
+                floor(k.rect.left / scaleX).toInt() - cropOffsetX, floor(k.rect.top / scaleY).toInt() - cropOffsetY,
+                ceil(k.rect.right / scaleX).toInt() - cropOffsetX, ceil(k.rect.bottom / scaleY).toInt() - cropOffsetY,
+            )
+        }
+        val placed = place(fresh.map { boxes[it] }, growthLimits.copy(avoid = growthLimits.avoid + taken)).iterator()
+        val fixed = kept.map { it != null }
+        return coherent(boxes, kept.map { it ?: placed.next() }, fixed)
+    }
+
+    private fun place(boxes: List<TextBox>, limits: GrowthLimits) = OverlayLayout.resolveScreenRects(
+        boxes, cropOffsetX, cropOffsetY, screenshotW, screenshotH, width, height, dp,
+        targetIsVerticalScript = renderConfig.verticalTextTarget,
+        targetStackable = renderConfig.verticalTextStackable,
+        growEnabled = renderConfig.verticalGrowEnabled,
+        minText = minTextGrowth(boxes, limits),
+    )
+
     private fun rebuildChildren() {
         removeAllViews()
         undrawn = emptyList()
@@ -441,13 +491,8 @@ class TranslationOverlayView(
             else box
         }
 
-        val resolved = coherent(measured, OverlayLayout.resolveScreenRects(
-            measured, cropOffsetX, cropOffsetY, screenshotW, screenshotH, width, height, dp,
-            targetIsVerticalScript = renderConfig.verticalTextTarget,
-            targetStackable = renderConfig.verticalTextStackable,
-            growEnabled = renderConfig.verticalGrowEnabled,
-            minText = minTextGrowth(),
-        ))
+        val resolved = LiveStats.timed(LiveStats.Stage.LAYOUT) { resolve(measured) }
+        drawn = measured.indices.associate { placeKey(measured[it]) to resolved[it] }
 
         val hasPlaceholders = boxes.any { it.translatedText.isEmpty() }
 
@@ -485,7 +530,7 @@ class TranslationOverlayView(
             val rectW = rect.width().toInt().coerceAtLeast(1)
             val rectH = rect.height().toInt().coerceAtLeast(1)
 
-            // Shared background fill for every non-skeleton child. Pinholes
+            // Shared background fill for every child. Pinholes
             // need opaque bg (pinholes handle transparency); without
             // pinholes, native alpha (~224 = 88% opaque). When
             // [boostContrast] is on (MP backend where the BSP clamps window
@@ -509,6 +554,8 @@ class TranslationOverlayView(
                 return ColorUtils.setAlphaComponent(solid, Color.alpha(solid) * renderConfig.bgOpacityPercent / 100)
             }
             val fillColor = fill(boxBgColor)
+            // Del lado del fondo: un texto gris sobre negro con el contorno blanco parece otro.
+            val outline = if (ColorUtils.calculateLuminance(boxTextColor) >= ColorUtils.calculateLuminance(fillColor or OPAQUE)) Color.BLACK else Color.WHITE
 
             // GROW boxes cap their font so the translation stays a small, centred block in the
             // tall on-source background rather than ballooning to fill the height. On top of
@@ -534,29 +581,18 @@ class TranslationOverlayView(
             val autoMax = unbreakableFitMaxSp(box.translatedText, wrapWidthPx, baseMax)
 
             val child: View = when {
-                box.translatedText.isEmpty() -> {
-                    // Skeleton bars follow the SOURCE orientation: a vertical OCR box shows
-                    // vertical column-stripes (matching the text being covered) even when its
-                    // translation will land horizontally once it arrives. A SOURCE_ANGLE
-                    // skeleton builds at the oriented dims — the placement branch below
-                    // rotates it onto the slanted source like the text child.
-                    val verticalSkeleton = box.orientation == TextOrientation.VERTICAL
-                    val sw = if (mode == RenderMode.SOURCE_ANGLE) angledW else rectW
-                    val sh = if (mode == RenderMode.SOURCE_ANGLE) angledH else rectH
-                    buildSkeletonView(sw, sh, box.lineCount, boxBgColor, boxTextColor, box.alignment, verticalSkeleton)
-                }
                 mode == RenderMode.STACK_UPRIGHT -> VerticalTextView(context).apply {
                     text = box.translatedText
                     textColor = boxTextColor
                     typeface = typefaceOf(box)
-                    outlineColor = if (ColorUtils.calculateLuminance(boxTextColor) > 0.4) Color.BLACK else Color.WHITE
+                    outlineColor = outline
                     outlineWidth = renderConfig.outlineDp * dp
                     background = boxBackground(fillColor, box.bgPatch.takeIf { renderConfig.bgColorOverride == null }?.map(::fill))
                 }
                 else -> OutlinedTextView(context).apply {
                     text = box.translatedText
                     setTextColor(boxTextColor)
-                    outlineColor = if (ColorUtils.calculateLuminance(boxTextColor) > 0.4) Color.BLACK else Color.WHITE
+                    outlineColor = outline
                     outlineWidth = renderConfig.outlineDp * dp
                     configureTranslationText(this)
                     typeface = typefaceOf(box)
@@ -592,6 +628,7 @@ class TranslationOverlayView(
                         // Un contorno fijo se come la letra pequeña y la hace parecer negrita.
                         outlineWidth = minOf(outlineWidth, 0.08f * floorPx)
                         if (floorPx < fitFor(box).targetPx) letterSpacing = -0.02f
+                        if (upright && box.lineCount == 1) startWhereTheGameDid(this, rect, OverlayLayout.mapRect(box.drawBounds, cropOffsetX, cropOffsetY, scaleX, scaleY))
                     } else {
                         // Pass 4 sized this rect for floorPx. A 1px ladder contains
                         // floorPx exactly (the sp ladder need not, under Android 14's
@@ -628,7 +665,7 @@ class TranslationOverlayView(
                 // Slanted source: lay out at the chip's dims, rotate about the
                 // child's center (the default pivot) by the chip's angle, and pin
                 // on the chip's center — the resolved payload carries the carve's
-                // outcome, so autosize, skeletons, and placement all follow it.
+                // outcome, so autosize and placement all follow it.
                 // Exact only while scaleX == scaleY; unequal scales would need a
                 // shear no single View rotation can express (both derive from the
                 // same display, so they agree in every production caller).
@@ -649,7 +686,7 @@ class TranslationOverlayView(
                 }
             } else {
                 // STACK_UPRIGHT / HORIZONTAL_IN_PLACE / GROW_HORIZONTAL / LEGACY_HORIZONTAL
-                // and skeletons: fill the (possibly grown) box footprint at its rect.
+                // fill the (possibly grown) box footprint at its rect.
                 val lp = LayoutParams(rectW, rectH).apply {
                     leftMargin = rect.left.toInt()
                     topMargin = rect.top.toInt()
@@ -664,8 +701,18 @@ class TranslationOverlayView(
     /** Minimum on-screen width (px) for a legible horizontal line of [text]: the widest run that
      *  can't be split across lines, measured at the legibility floor, plus the inner text margins.
      *  See [widestUnbreakableRunPx]; the resolver's ½-screen clamp bounds the result. */
+    /** La caja sobresale del texto original; con sitio de sobra, el traducido empieza (o acaba) en su misma vertical. */
+    private fun startWhereTheGameDid(tv: OutlinedTextView, rect: RectF, source: RectF) {
+        val spare = (rect.width() - tv.paddingLeft - tv.paddingRight - Layout.getDesiredWidth(tv.text, tv.paint)).toInt() - 2
+        val horizontal = tv.gravity and Gravity.HORIZONTAL_GRAVITY_MASK
+        val left = if (horizontal == Gravity.RIGHT || horizontal == Gravity.CENTER_HORIZONTAL) 0 else (source.left - rect.left).toInt() - tv.paddingLeft
+        val right = if (horizontal == Gravity.RIGHT) (rect.right - source.right).toInt() - tv.paddingRight else 0
+        if (spare <= 0) return
+        tv.setPadding(tv.paddingLeft + left.coerceIn(0, spare), tv.paddingTop, tv.paddingRight + right.coerceIn(0, spare), tv.paddingBottom)
+    }
+
     private fun computeMinWidthPx(text: String): Int =
-        kotlin.math.ceil(widestUnbreakableRunPx(text).toDouble()).toInt() + 2 * textMargin
+        ceil(widestUnbreakableRunPx(text).toDouble()).toInt() + 2 * textMargin
 
     /** Floor-font width (px) of the widest run of [text] that can't be broken across lines — the
      *  widest of [lineBreakRuns], which respects script line-break rules (spaces for Latin,
@@ -685,86 +732,8 @@ class TranslationOverlayView(
         val widthAtFloor = widestUnbreakableRunPx(text)
         if (widthAtFloor <= 0f) return ceilingSp
         val avail = (layoutWidthPx - 2 * textMargin).coerceAtLeast(1)
-        val fit = kotlin.math.floor(VerticalTextLayout.MIN_WIDTH_SP * avail / widthAtFloor).toInt()
+        val fit = floor(VerticalTextLayout.MIN_WIDTH_SP * avail / widthAtFloor).toInt()
         return fit.coerceIn(minTextSizeSp + 1, ceilingSp)
-    }
-
-    /** Builds a skeleton placeholder with [lineCount] bars evenly spaced within the box.
-     *  When [isVertical] is true, bars are drawn as vertical column-stripes in
-     *  right-to-left reading order (first column at the right, last at the left),
-     *  anchored to the top of the box. Horizontal alignment is ignored for
-     *  vertical boxes since [OcrManager] always classifies them as LEFT.
-     *  When [alignment] is [TextAlignment.CENTER] (horizontal only), bars are
-     *  horizontally centered within the box so the short last-row bar visually
-     *  reflects center-aligned source text rather than dropping to the left edge. */
-    private fun buildSkeletonView(
-        boxW: Int, boxH: Int, lineCount: Int, bgColor: Int, barColor: Int,
-        alignment: TextAlignment = TextAlignment.LEFT,
-        isVertical: Boolean = false,
-    ): View {
-        val container = FrameLayout(context).apply {
-            setBackgroundColor(bgColor)
-        }
-
-        val sideMargin = textMargin * 2
-
-        if (isVertical) {
-            val availH = boxH - sideMargin * 2
-
-            for (col in 0 until lineCount) {
-                val heightFraction = if (col == lineCount - 1 && lineCount > 1) 0.6f else 0.85f
-                val barH = (availH * heightFraction).toInt().coerceAtLeast(1)
-
-                // Reading order: col 0 (first) is rightmost; col N-1 (last) is leftmost.
-                val slot = lineCount - 1 - col
-                val centerX = boxW * (slot + 1) / (lineCount + 1)
-                val barLeft = centerX - skeletonBarHeight / 2
-
-                val bar = View(context).apply {
-                    background = GradientDrawable().apply {
-                        setColor(barColor)
-                        cornerRadius = skeletonCornerRadius
-                    }
-                }
-                val barLp = LayoutParams(skeletonBarHeight, barH).apply {
-                    leftMargin = barLeft
-                    topMargin = sideMargin
-                }
-                container.addView(bar, barLp)
-            }
-        } else {
-            val availW = boxW - sideMargin * 2
-
-            for (line in 0 until lineCount) {
-                val widthFraction = if (line == lineCount - 1 && lineCount > 1) 0.6f else 0.85f
-                val barW = (availW * widthFraction).toInt().coerceAtLeast(1)
-
-                // Evenly distribute: bar centers at boxH*(i+1)/(N+1)
-                val centerY = boxH * (line + 1) / (lineCount + 1)
-                val barTop = centerY - skeletonBarHeight / 2
-
-                val bar = View(context).apply {
-                    background = GradientDrawable().apply {
-                        setColor(barColor)
-                        cornerRadius = skeletonCornerRadius
-                    }
-                }
-                val barLeft = if (alignment == TextAlignment.CENTER) {
-                    ((boxW - barW) / 2).coerceAtLeast(sideMargin)
-                } else if (alignment == TextAlignment.RIGHT) {
-                    (boxW - barW - sideMargin).coerceAtLeast(sideMargin)
-                } else {
-                    sideMargin
-                }
-                val barLp = LayoutParams(barW, skeletonBarHeight).apply {
-                    leftMargin = barLeft
-                    topMargin = barTop
-                }
-                container.addView(bar, barLp)
-            }
-        }
-
-        return container
     }
 
     /**

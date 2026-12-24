@@ -1,146 +1,133 @@
 package com.yumikata.app.ui
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.hardware.display.DisplayManager
 import android.os.Bundle
-import android.util.DisplayMetrics
-import android.widget.LinearLayout
 import androidx.lifecycle.lifecycleScope
 import com.yumikata.app.CaptureService
-import com.yumikata.app.PanelState
+import com.yumikata.app.CaptureService.RegionEdit
 import com.yumikata.app.Prefs
 import com.yumikata.app.RegionEntry
-import com.yumikata.app.capture.CaptureLifecycle
-import kotlinx.coroutines.Dispatchers
+import com.yumikata.app.capture.CaptureBackendResolver
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-/** Qué partes de la pantalla del juego se leen y cuáles nunca. Cada cambio se guarda al soltar. */
+/** Qué partes de la pantalla del juego se traducen y cuáles nunca. El recuadro se ajusta sobre el propio juego. */
 class RegionsActivity : PageActivity() {
 
     private val prefs by lazy { Prefs(this) }
     private val choices by lazy { Choices(this) }
-    private val gameDisplay by lazy { choices.display }
-    private lateinit var view: ZonesView
-    private var selected: String? = null
-    private var image: Bitmap? = null
+    private val gameDisplay get() = choices.regionDisplay
+    private val service get() = CaptureService.instance
 
     override val pageTitle = "Regiones"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val service = CaptureService.instance ?: return
-        lifecycleScope.launch {
-            // Mientras no se pida otra, vale la última captura que ya se tradujo.
-            val last = (service.panelState.value as? PanelState.Result)?.result?.screenshotPath
-            if (last != null) show(withContext(Dispatchers.IO) { BitmapFactory.decodeFile(last) })
-            service.preview.collect(::show)
-        }
+        lifecycleScope.launch { service?.regionEdit?.collect { redraw() } }
     }
 
+    /** Salir de aquí con el editor abierto es cancelarlo. */
     override fun onDestroy() {
-        CaptureService.instance?.preview?.value = null
+        if (isFinishing) service?.finishRegionEdit(save = false)
         super.onDestroy()
     }
 
-    private fun show(frame: Bitmap?) {
-        image = frame ?: return
-        if (::view.isInitialized) view.preview = frame
+    override fun content(page: Page) = with(page) {
+        val edit = service?.regionEdit?.value
+        if (edit != null) editing(edit) else lists()
     }
 
-    override fun content(page: Page) = with(page) {
-        val excluding = ::view.isInitialized && view.drawsExcluded
-        view = ZonesView(this@RegionsActivity, aspect(), ::select, ::edited).apply {
-            preview = image
-            drawsExcluded = excluding
-            selected = this@RegionsActivity.selected
-            zones = prefs.translationZones(gameDisplay).map { ZonesView.Shown(it, false) } +
-                prefs.exclusionZones(gameDisplay).map { ZonesView.Shown(it, true) }
-        }
-        note(
-            "Arrastra en un hueco para dibujar. Toca una región para moverla o ajustarla por los bordes. Se guarda sola.",
-        )
-        add(LinearLayout(this@RegionsActivity).apply {
-            fun mode(text: String, value: Boolean) = addView(
-                pillButton(text, primary = excluding == value) { view.drawsExcluded = value; redraw() }
-                    .apply { isSelected = excluding == value },
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (value) marginStart = dp(8) },
-            )
-            mode("Dibujar qué traducir", false)
-            mode("Dibujar qué excluir", true)
-        })
-        add(view)
-        button(if (image == null) "Ver la pantalla del juego" else "Actualizar la vista", primary = false) {
-            if (!CapturePermission.granted(this@RegionsActivity)) CapturePermission.ask(this@RegionsActivity)
-            else CaptureLifecycle.startCaptureService(this@RegionsActivity, CaptureService.ACTION_PREVIEW)
-        }
+    private fun Page.lists() {
+        note("El recuadro aparece sobre el juego: blanco lo que se traduce, rojo y rayado lo que no. Las excluidas mandan sobre las demás.")
+        service?.nothingToRead(gameDisplay)?.let { note(it, com.yumikata.app.R.attr.ptText) }
 
-        val zones = prefs.translationZones(gameDisplay)
+        val zones = stored(false)
         section("Regiones de traducción")
-        if (zones.none { it.enabled }) row("Pantalla completa", "Sin regiones activas se lee toda la pantalla.")
+        if (zones.none { it.enabled }) row("Pantalla completa", "Sin regiones activas se traduce toda la pantalla.")
         zones.forEach { zone(it, excluded = false) }
+        row("Añadir una región") { edit(new(excluded = false), excluded = false) }
         row("Añadir una región predefinida") {
             pick("Región", Prefs.DEFAULT_REGION_LIST.drop(1).map { it to it.label }, null) {
-                save(false, zones + it.copy(id = java.util.UUID.randomUUID().toString()))
+                save(false, stored(false) + it.copy(id = java.util.UUID.randomUUID().toString()))
             }
         }
         if (zones.any { it.enabled }) row("Volver a pantalla completa", "Las regiones se conservan, desactivadas.") {
-            save(false, zones.map { it.copy(enabled = false) })
+            save(false, stored(false).map { it.copy(enabled = false) })
+        }
+        if (zones.isNotEmpty()) row("Eliminar todas las regiones de traducción") {
+            confirm("¿Eliminar las regiones de traducción?", "Se borran las ${zones.size} de este perfil y se vuelve a pantalla completa. Las excluidas se conservan.", "Eliminar") {
+                save(false, emptyList())
+            }
         }
 
         section("Regiones excluidas")
-        val exclusions = prefs.exclusionZones(gameDisplay)
-        if (exclusions.isEmpty()) row("Ninguna", "Tapa contadores de FPS, relojes o iconos que no deban leerse nunca.")
+        val exclusions = stored(true)
+        if (exclusions.isEmpty()) row("Ninguna", "Tapa contadores de FPS, relojes o iconos que no deban traducirse nunca.")
         exclusions.forEach { zone(it, excluded = true) }
+        row("Añadir una región excluida") { edit(new(excluded = true), excluded = true) }
+        if (exclusions.isNotEmpty()) row("Eliminar todas las regiones excluidas") {
+            confirm("¿Eliminar las regiones excluidas?", "Se borran las ${exclusions.size} de este perfil. Las de traducción se conservan.", "Eliminar") {
+                save(true, emptyList())
+            }
+        }
     }
 
     private fun Page.zone(zone: RegionEntry, excluded: Boolean) {
-        val name = zone.label.ifEmpty { "Región" }
+        val name = zone.displayName(this@RegionsActivity)
         switch(
             name, "%d × %d %% de la pantalla".format(
                 ((zone.right - zone.left) * 100).toInt(), ((zone.bottom - zone.top) * 100).toInt(),
             ), zone.enabled,
-        ) { on -> replace(zone.copy(enabled = on)) }
-        if (zone.id != selected) {
-            row("Ajustar «$name»") { select(zone.id) }
-            return
-        }
-        // Lo mismo que con el dedo, para el mando.
+        ) { on -> replace(zone.copy(enabled = on), excluded) }
+        actions(
+            "Editar" to { edit(zone, excluded) },
+            "Renombrar" to {
+                askText("Nombre de la región", zone.label) { replace(zone.copy(label = it.trim().ifEmpty { name }), excluded) }
+            },
+            "Eliminar" to { save(excluded, stored(excluded).filter { it.id != zone.id }) },
+            about = name,
+        )
+    }
+
+    /** Lo mismo que con el dedo, para el mando. */
+    private fun Page.editing(edit: RegionEdit) {
+        val zone = edit.zone
+        note(
+            if (edit.excluded) "Ajusta sobre el juego lo que NO se debe traducir. La traducción sigue activa y vuelve al terminar."
+            else "Ajusta sobre el juego lo que se debe traducir. La traducción sigue activa y vuelve al terminar.",
+        )
+        section(zone.displayName(this@RegionsActivity))
         fun edge(title: String, value: Float, range: IntRange, change: (Float) -> RegionEntry) =
-            slider(title, null, range, (value * 100).toInt().coerceIn(range), { "$it %" }) { replace(change(it / 100f)) }
-        edge("Izquierda", zone.left, 0..(zone.right * 100).toInt() - 2) { zone.copy(left = it) }
-        edge("Derecha", zone.right, (zone.left * 100).toInt() + 2..100) { zone.copy(right = it) }
-        edge("Arriba", zone.top, 0..(zone.bottom * 100).toInt() - 2) { zone.copy(top = it) }
-        edge("Abajo", zone.bottom, (zone.top * 100).toInt() + 2..100) { zone.copy(bottom = it) }
-        row("Cambiar el nombre de «$name»") {
-            askText("Nombre de la región", zone.label) { replace(zone.copy(label = it.trim().ifEmpty { name })) }
-        }
-        row("Eliminar «$name»") { save(excluded, stored(excluded) - zone) }
+            slider(title, null, range, Math.round(value * 100).coerceIn(range), { "$it %" }) { service?.moveRegionEdit(change(it / 100f)) }
+        fun percent(v: Float) = Math.round(v * 100)
+        edge("Izquierda", zone.left, 0..(percent(zone.right) - STEP).coerceAtLeast(0)) { zone.copy(left = it) }
+        edge("Derecha", zone.right, (percent(zone.left) + STEP).coerceAtMost(100)..100) { zone.copy(right = it) }
+        edge("Arriba", zone.top, 0..(percent(zone.bottom) - STEP).coerceAtLeast(0)) { zone.copy(top = it) }
+        edge("Abajo", zone.bottom, (percent(zone.top) + STEP).coerceAtMost(100)..100) { zone.copy(bottom = it) }
+        button("Guardar") { service?.finishRegionEdit(save = true) }
+        button("Cancelar", primary = false) { service?.finishRegionEdit(save = false) }
+    }
+
+    private fun edit(zone: RegionEntry, excluded: Boolean) {
+        if (!CapturePermission.granted(this)) return CapturePermission.ask(this)
+        CaptureBackendResolver.reresolve(this)
+        val opened = service?.editRegion(gameDisplay, zone.copy(enabled = true), excluded) == true
+        if (!opened) return toast("No se pudo abrir el editor sobre el juego. El motivo está en Diagnóstico.").let {}
+        // En una consola de una sola pantalla esta página taparía el juego.
+        @Suppress("DEPRECATION")
+        if (window.decorView.display?.displayId == gameDisplay) moveTaskToBack(true)
+    }
+
+    private fun new(excluded: Boolean): RegionEntry {
+        val list = stored(excluded)
+        val name = if (excluded) "Excluida" else "Región"
+        val number = generateSequence(1) { it + 1 }.first { n -> list.none { it.label == "$name $n" } }
+        return RegionEntry("$name $number", .3f, .7f, .25f, .75f)
     }
 
     private fun stored(excluded: Boolean) =
         if (excluded) prefs.exclusionZones(gameDisplay) else prefs.translationZones(gameDisplay)
 
-    private fun select(id: String?) {
-        selected = id
-        view.selected = id
-        view.whenFree { redraw() }
-    }
-
-    private fun edited(zone: RegionEntry) {
-        selected = zone.id
-        if (stored(true).any { it.id == zone.id } || stored(false).any { it.id == zone.id }) return replace(zone)
-        val excluded = view.drawsExcluded
-        val list = stored(excluded)
-        val number = generateSequence(1) { it + 1 }.first { n -> list.none { it.label.endsWith(" $n") } }
-        save(excluded, list + zone.copy(label = if (excluded) "Excluida $number" else "Región $number"))
-    }
-
-    private fun replace(zone: RegionEntry) {
-        val excluded = stored(true).any { it.id == zone.id }
+    private fun replace(zone: RegionEntry, excluded: Boolean) =
         save(excluded, stored(excluded).map { if (it.id == zone.id) zone else it })
-    }
 
     private fun save(excluded: Boolean, zones: List<RegionEntry>) {
         if (excluded) prefs.setExclusionZones(gameDisplay, zones) else prefs.setTranslationZones(gameDisplay, zones)
@@ -148,11 +135,8 @@ class RegionsActivity : PageActivity() {
         redraw()
     }
 
-    /** La proporción de la pantalla del juego, que suele ser otra. */
-    @Suppress("DEPRECATION")
-    private fun aspect(): Float {
-        val size = DisplayMetrics()
-        getSystemService(DisplayManager::class.java).getDisplay(gameDisplay)?.getRealMetrics(size)
-        return if (size.heightPixels > 0) size.widthPixels.toFloat() / size.heightPixels else 16f / 9f
+    private companion object {
+        /** Lo mínimo entre dos bordes, en tanto por ciento. */
+        const val STEP = 4
     }
 }

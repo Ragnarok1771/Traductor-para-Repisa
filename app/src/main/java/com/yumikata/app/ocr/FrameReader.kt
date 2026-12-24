@@ -1,5 +1,6 @@
 package com.yumikata.app.ocr
 
+import com.yumikata.app.diagnostics.LiveStats
 import android.content.Context
 import android.graphics.Bitmap
 import com.yumikata.app.OcrManager
@@ -79,7 +80,7 @@ class DeviceFrameReader(
             )?.let { read ->
                 val framed = read.copy(groups = SourceLayout.splitByFrames(read.groups, bitmap))
                 request.onUnfiltered?.invoke(framed)
-                OcrFilter.apply(framed, prefs)
+                LiveStats.timed(LiveStats.Stage.FILTER) { OcrFilter.apply(framed, prefs) }
             }
             // Text found: the engine that produced it (null for the empty engine, which
             // keeps today's null provenance). Nothing found: the engine that looked.

@@ -105,7 +105,7 @@ class MainActivity : AppCompatActivity() {
             service = connected
             observing = lifecycleScope.launch {
                 launch { connected.panelState.collect { updateResult(it) } }
-                combine(connected.sessionState, ResourceManager.states) { s, _ -> s }.collect {
+                combine(connected.sessionState, ResourceManager.states, connected.liveProblem, connected.regionEdit) { s, _, _, _ -> s }.collect {
                     session = it
                     refresh()
                 }
@@ -252,7 +252,10 @@ class MainActivity : AppCompatActivity() {
             SessionState.STARTING -> "Iniciando…"
             SessionState.READY -> "Sesión abierta, sin traducir"
             SessionState.CAPTURING -> "Capturando…"
-            SessionState.LIVE -> "Traduciendo"
+            SessionState.LIVE -> when {
+                service?.regionEdit?.value != null -> "En pausa mientras ajustas una región"
+                else -> service?.liveProblem?.value?.let { "Activa, pero sin traducir: $it" } ?: "Traduciendo"
+            }
         } + if (prefs.translationEngine == LingvaBackend.ID) " · en línea" else " · sin conexión"
         statusDot.setColor(themeColor(if (active) R.attr.ptAccent else R.attr.ptTextDim))
         start.text = if (active) "Detener" else "Iniciar"

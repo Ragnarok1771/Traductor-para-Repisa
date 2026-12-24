@@ -7,8 +7,7 @@ import com.yumikata.app.ui.TextBox
 
 /**
  * [LivePresenter] for live TRANSLATION: regions become color-sampled
- * translation boxes (skeleton first, cached translations instantly, the rest machine-translated
- * in-cycle). Anchors ARE the display boxes. Panel
+ * translation boxes, shown once each, already translated ([translateAsReady]). Anchors ARE the display boxes. Panel
  * emission mirrors the pinhole tier's: full displayed state, only while the
  * in-app panel is actually visible.
  */
@@ -25,8 +24,10 @@ class TranslationPresenter(
         frame: CapturedFrame,
         cropLeft: Int,
         cropTop: Int,
-        onPartial: suspend (List<TextBox>) -> Unit,
-    ): List<TextBox> {
+        everyMs: Long,
+        gone: suspend (pending: List<TextBox>) -> Boolean,
+        onReady: suspend (List<TextBox>) -> Unit,
+    ): List<TextBox>? {
         val texts = work.map { it.text }
         val placeholders = OverlayToolkit.buildPlaceholderBoxes(
             texts,
@@ -39,11 +40,7 @@ class TranslationPresenter(
             work.map { Triple(it.angleDeg, it.orientedWidth, it.orientedHeight) },
             drawBounds = work.map { it.group?.drawBounds ?: it.bounds },
         )
-        val partial = placeholders.filledFrom(service.cachedTranslations(texts))
-        // La caché y los huecos se pintan ya; la traducción rellena después.
-        onPartial(partial)
-        if (partial.none { it.translatedText.isEmpty() }) return partial
-        return OverlayToolkit.translatePlaceholders(service, placeholders, texts)
+        return OverlayToolkit.translatePlaceholders(service, placeholders, everyMs, gone, onReady)
     }
 
     /** Full displayed state to the in-app panel — same shape as the pinhole

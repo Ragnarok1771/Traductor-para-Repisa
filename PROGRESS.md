@@ -1,5 +1,14 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.5 — 2026-12-24 (entrega para revisión)
+- Correcciones de la prueba física de la 0.4.4: sesión que dejaba de traducir, editor de regiones, presentación en un paso y menús secundarios. Informes en `docs/0.4.5/`.
+- APK: `Traductor-arm64.apk` (arm64-v8a, optimizado, versionCode 108), compilado, probado y firmado con la clave permanente en GitHub Actions. Enlace y huella al terminar.
+- **Verificado con pruebas unitarias (JVM):** 1.485 pruebas, 0 fallos, 1 omitida.
+- **Verificado con pantallas sintéticas:** 38 de 38 sin fallos contados.
+- **Verificado en emulador:** en curso.
+- **Causa no demostrada:** el cierre del editor en la AYN Thor. Falta su informe de cierre.
+- **No verificado en ningún aparato real:** pruebas 1 a 22 de `docs/0.4.5/PRUEBAS_AYN_THOR.md`.
+
 ## 0.4.4 — 2026-12-24 (terminada; se entrega con la firma permanente)
 - Reúne la 0.4.2, la 0.4.3 y la 0.4.4. Informes en `docs/0.4.4/`.
 - APK: `Traductor-arm64.apk` (arm64-v8a, optimizado, versionCode 107, SHA-256 `65841a6ef77c8a8897b3a821472d4fbb69f49cbc5db4ab5daffbe7b2c5e7cee4`), compilado, probado y firmado con la clave permanente en [GitHub Actions](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51517014645). La misma versión con la clave temporal ocupaba 85.854.117 bytes; la 0.4.1, 86.185.615. Actualización en la AYN Thor: **validada por el propietario** (0.4.1 → 0.4.4 sin desinstalar, firma `1a8c9f33` activa y `648dc484` en el historial; se conservan idiomas, modelos y ajustes; el historial estaba vacío, sin verificar).

@@ -15,11 +15,13 @@ Los escenarios 1 a 20 sirven para ajustar. Los de **reserva** se dibujaron despu
 lo hecho vale para una pantalla nueva. Al ajustar algo mirando uno, deja de servir para eso: ya
 pasó con 24, 27, 28, 30 y 31. Para volver a medir hay que dibujar otros.
 
+Los 33 a 38 (0.4.5) son menús secundarios y ya se han usado para ajustar.
+
 Volver a generarlos solo hace falta para añadir uno. Necesita Python con `MNN==3.6.2`,
 `opencv-python-headless`, `pillow` y `numpy`, y una carpeta con estas fuentes de Google Fonts
 (OFL): Nunito, Cinzel, PressStart2P, VT323, Oswald, MedievalSharp, NotoSansJP, DotGothic16,
 ShipporiMincho y Exo2-Italic.
 
 ```bash
-python escenas.py CARPETA_DE_FUENTES 33
+python escenas.py CARPETA_DE_FUENTES 39
 ```

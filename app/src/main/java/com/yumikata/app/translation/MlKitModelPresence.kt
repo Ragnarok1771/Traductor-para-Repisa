@@ -1,15 +1,12 @@
 package com.yumikata.app.translation
 
+import com.yumikata.app.language.await
 import android.util.Log
-import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.yumikata.app.language.TranslationManagerProvider
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 import android.os.SystemClock
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -108,9 +105,5 @@ internal object MlKitModelPresence {
     } catch (e: Exception) {
         Log.w("MlKitModelPresence", "No se pudo consultar los modelos de ML Kit", e)
         emptySet()
-    }
-
-    private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-        addOnSuccessListener { cont.resume(it) }.addOnFailureListener { cont.resumeWithException(it) }
     }
 }

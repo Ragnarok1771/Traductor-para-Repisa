@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import android.view.Display
+import androidx.annotation.VisibleForTesting
 import com.yumikata.app.CaptureService
 import com.yumikata.app.OverlayUiController
 import com.yumikata.app.PlayTranslateAccessibilityService
@@ -23,10 +24,14 @@ object CaptureBackendResolver {
     @Volatile
     private var useMediaProjection = false
 
+    @VisibleForTesting
+    @Volatile
+    var overrideForTest: CaptureBackend? = null
+
     /** The capture backend the app should use right now. Below API 30 the
      *  accessibility `takeScreenshot` path doesn't exist, so MediaProjection is
      *  the only possible backend regardless of the cached flag. */
-    fun active(): CaptureBackend =
+    fun active(): CaptureBackend = overrideForTest ?:
         if (useMediaProjection || Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
             MediaProjectionCaptureBackend
         else

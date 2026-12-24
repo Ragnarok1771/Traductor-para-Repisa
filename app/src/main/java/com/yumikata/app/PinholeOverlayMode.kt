@@ -198,6 +198,7 @@ class PinholeOverlayMode(
     }
 
     override fun refresh() {
+        if (cachedBoxes != null) lookTwice = true
         resetState()
         // Full gate clear, not just holds: refresh() is reached by
         // coordinate- and content-changing callers (afterRegionChange,
@@ -209,8 +210,12 @@ class PinholeOverlayMode(
         // Arming preservation is only for dismiss() (the tap-advance
         // flow), whose coordinate space is unchanged.
         typewriterGate.clear()
-        engine.scheduleNext()
+        engine.scheduleNext(LiveMode.HIDE_SETTLE_MS)
     }
+
+    /** La primera lectura tras quitar lo nuestro (los cuadros, el editor de regiones) puede llevarlo aún: tapa texto del juego sin que
+     *  después cambie nada que avise. Se confirma con otra. */
+    private var lookTwice = false
 
     override fun getCachedState(): CachedOverlayState? {
         val boxes = cachedBoxes ?: return null
@@ -365,7 +370,10 @@ class PinholeOverlayMode(
     /** Run one capture-detect-translate cycle. Returns the delay (ms) before the next cycle. */
     private suspend fun runCycle(): Long {
         val prefs = Prefs(service)
-        if (service.livePaused) return 100L
+        if (service.livePausedOn(displayId)) {
+            lookTwice = true
+            return 100L
+        }
         val mgr = liveSource()
         if (mgr == null) {
             // Backend unavailable (service unbinding / mid-swap). Retry
@@ -411,8 +419,7 @@ class PinholeOverlayMode(
             // Transient capture failure — a persistently failing capture must
             // keep retrying every interval, not park silently until the
             // screen happens to change.
-            engine.forceNext()
-            return prefs.captureIntervalMs
+            return engine.captureFailed()
         }
         val raw = frame.bitmap
         LiveStats.captures++
@@ -561,12 +568,12 @@ class PinholeOverlayMode(
             // releasing read's whole point is that the screen may have gone
             // quiet — exactly what the pixel skip keys on.
             val typewriterActive = typewriterDeadlineMs != null
-            run gate@{
+            LiveStats.timed(LiveStats.Stage.CHANGES) { run gate@{
                 val gateBoxes = cachedBoxes
                 if (gateBoxes == null) {
                     if (forcedLook || typewriterActive) return@gate
                     val ignored = chromeRects + service.unreadRects(displayId, raw.width, raw.height, crop)
-                    val look = lookGate.look(raw, crop, ignored, prefs.performance.animatedReadMs, SystemClock.uptimeMillis())
+                    val look = lookGate.look(raw, crop, ignored, prefs.performance, SystemClock.uptimeMillis())
                     if (look == LookGate.Look.READ) return@gate
                     LiveStats.unchanged++
                     if (look == LookGate.Look.SKIP) return prefs.captureIntervalMs
@@ -614,7 +621,7 @@ class PinholeOverlayMode(
                 // modo de rendimiento ([LookGate.tooSoon]).
                 val quiet = !outside.fired && outside.volatileBlocks == 0
                 if (!forcedLook && !typewriterActive && allKeep && !reconcileCycle &&
-                    (quiet || lookGate.tooSoon(outside.fired, prefs.performance.animatedReadMs, SystemClock.uptimeMillis()))
+                    (quiet || lookGate.tooSoon(outside.fired, prefs.performance, SystemClock.uptimeMillis()))
                 ) {
                     // A moving-but-differing block must get a floor-paced
                     // follow-up look even if the screen has gone silent.
@@ -634,7 +641,7 @@ class PinholeOverlayMode(
                     )
                 }
                 pinholePre = outcomes
-            }
+            } }
             gateSkipStreak = 0
 
             // 4. Reconcile cleanRef against the visible overlay state.
@@ -683,6 +690,8 @@ class PinholeOverlayMode(
             } finally {
                 if (ocrImage !== raw && !ocrImage.isRecycled) ocrImage.recycle()
             }
+            if (read.underCard || lookTwice) engine.forceNext()
+            lookTwice = false
             val shownUndrawn = undrawn
             val pipeline = read.result?.let(::withoutUndrawn)
             if (read.result == null) undrawn = emptyList()
@@ -696,7 +705,7 @@ class PinholeOverlayMode(
             // A hold (or the rescue alert) may have started during the OCR
             // suspension. Bail now to avoid wasting CPU on classification/
             // translation the blocked showLiveOverlay will never render.
-            if (service.livePaused) return 100L
+            if (service.livePausedOn(displayId)) return 100L
 
             // No text on screen and no overlays → nothing to do. This is
             // still a FULL LOOK, so the gate's once-per-full-look contract
@@ -925,9 +934,9 @@ class PinholeOverlayMode(
                     showOverlayAndCapture(
                         nextBoxes, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(nextBoxes),
                     )
-                } else if (placeGroups.isEmpty()) {
-                    // No surviving boxes AND no replacement coming — empty
-                    // the main overlay so stale boxes don't linger.
+                } else if (placeGroups.isEmpty() || service.translator.cachedTranslations(placeGroups.map { it.text }).any { it == null }) {
+                    // No surviving boxes, and no replacement ready to swap in —
+                    // empty the main overlay so stale boxes don't linger.
                     // setBoxes(emptyList()) (not hideTranslationOverlayForDisplay)
                     // keeps the overlay window alive: tearing it down forces
                     // a wm.removeView / wm.addView round-trip whose
@@ -936,17 +945,9 @@ class PinholeOverlayMode(
                     CaptureBackendResolver.activeOverlayUi?.translationOverlayForDisplay(displayId)
                         ?.setBoxes(emptyList(), cropLeft, cropTop, screenshotW, screenshotH)
                 }
-                // else: placeGroups is non-empty — the path below will call
-                // setBoxes(merged) which is the actual swap. Calling
-                // setBoxes(emptyList()) here too would force an extra
-                // rebuildChildren back-to-back; on stable content where
-                // classifyOcrResults treats every match as
-                // "contentMatchRemoval + queued placeholder", that means
-                // every cycle does two redundant rebuilds. Fuzzy-match
-                // dedup in TranslationOverlayView.setBoxes makes the
-                // single setBoxes(merged) call below a no-op when the
-                // placeholders match the existing children — zero rebuilds
-                // for genuinely-unchanged content.
+                // else: every replacement is cached and step 12 swaps it in at
+                // once; on stable content its fuzzy-match dedup makes that
+                // swap a no-op, where emptying first would blink.
             }
 
             // 11. Seed cleanRef if missing AND we'll actually use it this
@@ -961,7 +962,8 @@ class PinholeOverlayMode(
                 cleanRefBitmap = raw.copy(raw.config ?: Bitmap.Config.ARGB_8888, true)
             }
 
-            // 12. Show new text (with skeletons for uncached, instant for cached)
+            // 12. Show new text, each box once and already translated ([translateAsReady])
+            var placedNow = 0
             if (placeGroups.isNotEmpty()) {
                 val farTexts = placeGroups.map { it.text }
                 val farBounds = placeGroups.map { it.bounds }
@@ -975,62 +977,44 @@ class PinholeOverlayMode(
                     drawBounds = placeGroups.map { it.drawBounds },
                 )
 
-                if (placeholders.isNotEmpty()) {
-                    val partial = placeholders.filledFrom(service.cachedTranslations(farTexts))
-                    val anyUnfilled = partial.any { it.translatedText.isEmpty() }
-
-                    // Puts [boxes], this look's placeholders as they now stand,
-                    // in place of the look's previous ones at the end of
-                    // cachedBoxes, and shows exactly that.
-                    val before = cachedBoxes ?: emptyList()
-                    suspend fun showPlaced(boxes: List<TextBox>) {
-                        val placed = before + boxes
-                        cachedBoxes = placed
-                        showOverlayAndCapture(
-                            placed, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(placed),
-                        )
+                // Puts [ready], this look's boxes translated so far, after the
+                // ones that were already there, and shows exactly that.
+                val before = cachedBoxes ?: emptyList()
+                suspend fun showPlaced(ready: List<TextBox>) {
+                    val placed = before + ready
+                    cachedBoxes = placed
+                    LiveStats.timed(LiveStats.Stage.SHOW) {
+                        showOverlayAndCapture(placed, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(placed))
                     }
-
-                    val merged = before + partial
-                    cachedBoxes = merged
-                    showOverlayAndCapture(
-                        merged, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(merged),
-                    )
-
-                    // Recording backend: the cache hits filled here never reach
-                    // translatePlaceholders' result as fresh: record them now.
-                    val (recordSrc, recordTgt) = recordPair()
-                    recordShown(placeGroups, recordSrc, recordTgt) { i -> partial[i] }
-
-                    // Every box still a skeleton goes through one translate call,
-                    // after the first paint above is on screen.
-                    if (anyUnfilled) {
-                        val translate = suspend { OverlayToolkit.translatePlaceholders(service, placeholders, farTexts) }
-                        val pending = partial.indices.filter { partial[it].translatedText.isEmpty() }.map { before.size + it }
-                        val translated = if (!mayAbandon) translate() else unlessGone(
-                            maxOf(prefs.captureIntervalMs, WATCH_MIN_MS),
-                            gone = { textGone(mgr, coords, pending, chromeRects) },
-                            work = translate,
-                        )
-                        mayAbandon = translated != null
-                        if (translated == null) {
-                            // Lo que se traducía ya no está en pantalla: no se enseña.
-                            LiveStats.cancelled++
-                            showPlaced(emptyList())
-                            cachedBoxes = before.ifEmpty { null }
-                            engine.forceNext()
-                            return mgr.minCaptureIntervalMs
-                        }
-                        LiveStats.timed(LiveStats.Stage.SHOW) { showPlaced(translated) }
-                        // Freshly translated boxes only: the boxes filled in
-                        // the first paint already recorded (gate dedupe would
-                        // absorb a double, but don't lean on it).
-                        recordShown(placeGroups, recordSrc, recordTgt) { i ->
-                            if (partial[i].translatedText.isEmpty()) translated[i] else null
-                        }
-                    LiveStats.add(LiveStats.Stage.TOTAL, SystemClock.uptimeMillis() - frame.capturedAtMs)
-                    }
-
+                    if (placedNow == 0) LiveStats.add(LiveStats.Stage.FIRST, SystemClock.uptimeMillis() - frame.capturedAtMs)
+                    placedNow = ready.size
+                }
+                val (recordSrc, recordTgt) = recordPair()
+                LiveStats.doing = LiveStats.Doing.TRANSLATING
+                val translated = OverlayToolkit.translatePlaceholders(
+                    service, placeholders,
+                    everyMs = if (!mayAbandon) Long.MAX_VALUE else maxOf(prefs.captureIntervalMs, WATCH_MIN_MS),
+                    gone = { pending ->
+                        // Esta captura cuenta como vista: el ciclo siguiente mira por su cuenta.
+                        engine.forceNext()
+                        val now = mgr.requestRaw(displayId)?.bitmap
+                        val zones = pending.map { Rect(it.bounds).apply { offset(cropLeft, cropTop) } }
+                        (now != null && allChanged(now, raw, zones)).also { now?.recycle() }
+                    },
+                    show = ::showPlaced,
+                )
+                mayAbandon = translated != null
+                if (translated == null) {
+                    // Lo que faltaba por traducir ya no está en pantalla: no se enseña.
+                    LiveStats.cancelled++
+                    engine.forceNext()
+                    return mgr.minCaptureIntervalMs
+                }
+                // Sin traducción no hay nada que enseñar, y no es motivo para volver a leer enseguida.
+                if (placedNow == 0) found = anyChanged
+                else LiveStats.add(LiveStats.Stage.TOTAL, SystemClock.uptimeMillis() - frame.capturedAtMs)
+                recordShown(placeGroups, recordSrc, recordTgt) { i ->
+                    translated.firstOrNull { it.sourceText == placeGroups[i].text && it.bounds == placeGroups[i].bounds }
                 }
             }
 
@@ -1053,8 +1037,10 @@ class PinholeOverlayMode(
                 }
             }
 
-            // 14. Timing. A cycle that mutated the overlay (removals applied
-            //     or new text placed) forces exactly one follow-up look — the
+            // 14. Timing. A cycle that removed or moved boxes forces exactly one
+            //     follow-up look (text uncovered by a removal changes no pixel
+            //     outside the boxes; placing new ones uncovers nothing, so
+            //     it does not pay a second OCR) — the
             //     deterministic replacement for relying on our own repaint
             //     echoing back through the mirror as a delivery. On a static
             //     screen the follow-up finds nothing, forces nothing, and the
@@ -1062,8 +1048,8 @@ class PinholeOverlayMode(
             //     the reveal animates, deliveries wake the loop anyway; once
             //     it stops, the cap deadline (park bound + pacing clamp)
             //     provides the releasing read.
-            if (anyChanged || placeGroups.isNotEmpty()) {
-                engine.forceNext()
+            if (anyChanged) engine.forceNext()
+            if (anyChanged || placedNow > 0) {
                 // The overlay layout changed: block membership under the
                 // exclusion rects shifted and the reference re-baselined, so
                 // the outside grid's temporal state is stale.
@@ -1081,7 +1067,7 @@ class PinholeOverlayMode(
                 )
             }
             return typewriterPacing(
-                if (anyRemoved) mgr.minCaptureIntervalMs else prefs.captureIntervalMs,
+                if (anyRemoved || read.underCard) mgr.minCaptureIntervalMs else prefs.captureIntervalMs,
                 mgr.minCaptureIntervalMs,
             )
         } finally {
@@ -1091,26 +1077,6 @@ class PinholeOverlayMode(
                 complete?.let { lookGate.read(it, frame.capturedAtMs) }
                 if (!raw.isRecycled) raw.recycle()
             }
-        }
-    }
-
-    /** Si los textos que se traducen, los de las cajas [pending], ya cambiaron en el juego. */
-    private suspend fun textGone(
-        mgr: LiveCaptureSource, coords: FrameCoordinates, pending: List<Int>, chrome: List<Rect>,
-    ): Boolean {
-        // Esta captura cuenta como vista: el ciclo siguiente mira por su cuenta.
-        engine.forceNext()
-        val now = mgr.requestRaw(displayId)?.bitmap ?: return false
-        try {
-            val ref = cleanRefBitmap ?: return false
-            if (now.width != ref.width || now.height != ref.height) return true
-            val shown = CaptureBackendResolver.activeOverlayUi?.boxFootprints(displayId).orEmpty().map { it.rect }
-            val boxes = cachedBoxes.orEmpty()
-            if (shown.size != boxes.size) return false
-            val rects = coords.viewListToBitmap(shown)
-            return pending.all { it in boxes.indices && checkPinholes(now, ref, rects[it], boxes[it], chrome).result == PinholeResult.REMOVE }
-        } finally {
-            now.recycle()
         }
     }
 

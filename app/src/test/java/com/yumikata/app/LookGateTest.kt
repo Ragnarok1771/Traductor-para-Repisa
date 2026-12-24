@@ -325,7 +325,7 @@ class LookGateTest {
         for (i in 0 until seconds * 1000 / step) {
             val now = 10_000 + i * step
             val shot = scene(i.toInt())
-            if (gate.look(shot, all, emptyList(), mode.animatedReadMs, now) == LookGate.Look.READ) {
+            if (gate.look(shot, all, emptyList(), mode, now) == LookGate.Look.READ) {
                 reads++
                 gate.read(foundNew = false, atMs = now, frame = shot, crop = all)
             }
@@ -337,7 +337,7 @@ class LookGateTest {
         val reads = Performance.entries.associateWith { readsIn(it, 60) }
         println("Lecturas en un minuto de escena en movimiento: $reads")
         assertTrue("$reads", reads.getValue(Performance.BATTERY) in 12..18)
-        assertTrue("$reads", reads.getValue(Performance.BALANCED) in 20..35)
+        assertTrue("$reads", reads.getValue(Performance.BALANCED) in 18..26)
         assertTrue("$reads", reads.getValue(Performance.DIALOGUE) in 50..75)
     }
 
@@ -350,20 +350,20 @@ class LookGateTest {
             fun reads(box: Int): Boolean {
                 now += step
                 val shot = scene(++i, box)
-                return (gate.look(shot, all, emptyList(), mode.animatedReadMs, now) == LookGate.Look.READ)
+                return (gate.look(shot, all, emptyList(), mode, now) == LookGate.Look.READ)
                     .also { if (it) gate.read(foundNew = false, atMs = now, frame = shot, crop = all) }
             }
             repeat(20) { reads(Color.BLACK) }
             val since = now
             while (!reads(Color.WHITE)) Unit
-            assertTrue("$mode: ${now - since} ms", now - since <= mode.animatedReadMs + step)
+            assertTrue("$mode: ${now - since} ms", now - since <= mode.restingReadMs + step)
         }
     }
 
     @Test fun `lo excluido puede moverse sin que se lea`() {
         val gate = LookGate()
         gate.read(true, 0, scene(0), all)
-        repeat(10) { assertEquals(LookGate.Look.SKIP, gate.look(scene(it), all, listOf(all), 0, 1_000L * it)) }
+        repeat(10) { assertEquals(LookGate.Look.SKIP, gate.look(scene(it), all, listOf(all), Performance.DIALOGUE, 1_000L * it)) }
     }
 
     @Test fun `solo se abandona si cambian todas las frases pendientes`() {

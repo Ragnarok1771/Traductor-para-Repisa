@@ -44,8 +44,11 @@ internal class MinTextGrowth(
 )
 
 /** @property oneLine el original es un solo renglón: se busca primero sitio en uno.
- *  @property anywhere se eligió un tamaño: puede crecer fuera del fondo libre. */
-internal class BoxFit(val targetPx: Int, val floorPx: Int, val oneLine: Boolean, val anywhere: Boolean = false)
+ *  @property anywhere se eligió un tamaño: puede crecer fuera del fondo libre.
+ *  @property startPx lo que se deja libre, si hay sitio, para que la traducción empiece donde el original. */
+internal class BoxFit(
+    val targetPx: Int, val floorPx: Int, val oneLine: Boolean, val anywhere: Boolean = false, val startPx: Int = 0,
+)
 
 /**
  * Pass 4 of [OverlayLayout.resolveScreenRects]: grow each box whose text can't
@@ -114,7 +117,12 @@ internal object MinTextLayout {
             rooms.getOrNull(i)?.takeUnless { wanted.anywhere }?.let { if (!room.intersect(it)) room.set(r) }
             val free = emptyRectsContaining(r, obstaclesFor(i, rects, avoid, r), room)
             // Un renglón de menú se queda en un renglón mientras sea legible; si no cabe, en varios.
-            out[i] = wanted.takeIf { it.oneLine }?.let { settle(Fit(box, mode, r, growth.measurer, true), it, free, r, rects[i]) }
+            val roomy = wanted.takeIf { it.oneLine && it.startPx > 0 }?.let { w ->
+                val rect = RectF(rects[i])
+                val fit = Fit(box, mode, r, growth.measurer, true, w.startPx)
+                settle(fit, w, free, r, rect)?.takeIf { it.floorPx == w.targetPx && !fit.leavesColumn(rect) }?.also { rects[i].set(rect) }
+            }
+            out[i] = roomy ?: wanted.takeIf { it.oneLine }?.let { settle(Fit(box, mode, r, growth.measurer, true), it, free, r, rects[i]) }
                 ?: settle(Fit(box, mode, r, growth.measurer, false), wanted, free, r, rects[i])
                 ?: Outcome(null, null)
         }
@@ -151,6 +159,15 @@ internal object MinTextLayout {
             // and place lays the text across the same rooms the same way.
             placed = fit.place(px, rooms) ?: return null
         }
+        // Una fila que se sale de su columna se nota más que una letra un poco menor.
+        if (wanted.oneLine && fit.leavesColumn(placed)) {
+            val smaller = (px - 1 downTo maxOf(wanted.floorPx, (0.88f * wanted.targetPx).toInt()))
+                .firstOrNull { p -> fit.place(p, rooms)?.let { !fit.leavesColumn(it) } == true }
+            if (smaller != null) {
+                px = smaller
+                placed = fit.place(px, rooms)!!
+            }
+        }
         if (placed == r) return Outcome(null, px)
         rect.set(placed)
         return Outcome(r, px)
@@ -169,6 +186,7 @@ internal object MinTextLayout {
         private val r: RectF,
         private val measurer: MinTextMeasurer,
         private val oneLine: Boolean,
+        private val startPx: Int = 0,
     ) {
         private val axes = axesFor(box, mode)
         private val wrapHave = if (axes.wrapIsWidth) r.width() else r.height()
@@ -182,7 +200,7 @@ internal object MinTextLayout {
         private fun at(px: Int, wrap: Int): FitSize? {
             val key = (px.toLong() shl 32) or (wrap.toLong() and 0xffffffffL)
             if (laid.containsKey(key)) return laid[key]
-            val s = measurer.footprint(box, mode, px, wrap)
+            val s = measurer.footprint(box, mode, px, if (wrap == UNBOUNDED) wrap else wrap - startPx)
             val fits = !oneLine || s == null || wrap == UNBOUNDED || crossOf(s) <= 1.5f * (at(px, UNBOUNDED)?.let(::crossOf) ?: 0)
             return s.takeIf { fits }.also { laid[key] = it }
         }
@@ -198,6 +216,9 @@ internal object MinTextLayout {
             val s = at(px, wrapHave.toInt()) ?: return false
             return crossOf(s) <= crossHave.toInt()
         }
+
+        /** Si [placed] mueve el borde (o el centro) por el que la caja está alineada. */
+        fun leavesColumn(placed: RectF): Boolean = anchorCost(r.left, r.right, placed.left, placed.right, axes.x) > EPS
 
         /** The frame at the box's own wrap, where some room holds it. */
         private fun keepingWrap(px: Int, rooms: List<RectF>): FitSize? {

@@ -156,6 +156,18 @@ class Page(private val ctx: Context, val root: LinearLayout) {
         }
     }
 
+    /** Botones a la vista debajo de la última fila; [about] dice de qué son a quien usa el lector de pantalla. */
+    fun actions(vararg actions: Pair<String, () -> Unit>, about: String) {
+        target().addView(LinearLayout(ctx).apply {
+            setPadding(ctx.dp(12), 0, ctx.dp(12), ctx.dp(12))
+            for ((text, onClick) in actions) {
+                val button = ctx.pillButton(text, primary = false, onClick).apply { contentDescription = "$text «$about»" }
+                focusables += button
+                addView(button, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.dp(4); marginEnd = ctx.dp(4) })
+            }
+        })
+    }
+
     fun <T> choice(
         title: String, subtitle: String? = null, options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit,
     ) {

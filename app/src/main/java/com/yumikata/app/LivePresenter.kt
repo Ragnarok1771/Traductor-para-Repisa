@@ -27,19 +27,21 @@ interface LivePresenter {
 
     /**
      * Turn [work] (regions the reconciler wants (re)presented — RETRANSLATE
-     * and NEW alike, post-hold) into their anchor boxes, 1:1 with [work].
+     * and NEW alike, post-hold) into their anchor boxes, those with an answer.
      * May suspend (MT, tokenizer); runs serially
-     * inside the cycle, which is the loop's backpressure. [onPartial] may be
-     * invoked with provisional anchors (skeletons and cache fills) before the
-     * slow work completes; the return value is final.
+     * inside the cycle, which is the loop's backpressure. [onReady] gets the
+     * anchors that are already final, again with each batch that finishes; the
+     * rest of the contract is [translateAsReady]'s.
      */
     suspend fun present(
         work: List<ScanlineReconciler.Region>,
         frame: CapturedFrame,
         cropLeft: Int,
         cropTop: Int,
-        onPartial: suspend (List<TextBox>) -> Unit,
-    ): List<TextBox>
+        everyMs: Long,
+        gone: suspend (pending: List<TextBox>) -> Boolean,
+        onReady: suspend (List<TextBox>) -> Unit,
+    ): List<TextBox>?
 
     /** Display boxes for one anchor. Identity by default. */
     fun displayBoxesFor(anchor: TextBox): List<TextBox> = listOf(anchor)

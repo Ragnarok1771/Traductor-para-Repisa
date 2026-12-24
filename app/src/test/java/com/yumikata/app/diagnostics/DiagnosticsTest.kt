@@ -17,14 +17,15 @@ class DiagnosticsTest {
     @Test fun `media y percentil 95`() {
         assertNull(LiveStats.Summary.of(emptyList()))
         val s = LiveStats.Summary.of((1L..100L).toList())!!
-        assertEquals(LiveStats.Summary(last = 100, mean = 50, p95 = 95, count = 100), s)
+        assertEquals(LiveStats.Summary(last = 100, median = 50, p95 = 95, count = 100), s)
         assertEquals(7L, LiveStats.Summary.of(listOf(7L))!!.p95)
     }
 
     @Test fun `las medidas y los errores no crecen sin limite y se reinician`() {
         LiveStats.reset()
         repeat(500) { LiveStats.add(LiveStats.Stage.READ, it.toLong()); LiveStats.error("fallo $it") }
-        assertEquals(100, LiveStats.of(LiveStats.Stage.READ)!!.count)
+        assertTrue(LiveStats.of(LiveStats.Stage.READ)!!, LiveStats.of(LiveStats.Stage.READ)!!.startsWith("primera 0 ms · última 499 ms"))
+        assertTrue("solo las últimas cien", LiveStats.of(LiveStats.Stage.READ)!!.endsWith("(100)"))
         assertEquals(10, LiveStats.errors.size)
         LiveStats.reset()
         assertNull(LiveStats.of(LiveStats.Stage.READ))

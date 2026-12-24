@@ -1,5 +1,20 @@
 # DECISIONS — Traductor (antes Yumikata)
 
+## D-062. Un ciclo que falla no termina la sesión (0.4.5)
+Toda salida de un ciclo, también una cancelación que nadie pidió, programa el siguiente: espera creciente hasta 15 s y aviso tras tres fallos seguidos. El origen queda en el registro y en Diagnóstico. No se reinicia la captura ni se vuelve a pedir permiso.
+
+## D-063. Las regiones se dibujan sobre el juego (0.4.5)
+Sustituye la vista previa de la 0.4.3 por el recuadro de PlayTranslate (revisión `0f3f350`), adaptado a varias regiones, exclusiones y perfiles. La vista previa pedía una captura aparte y obligaba a calcular a escala. Mientras se edita no se captura; blanco y rojo se distinguen además por las rayas.
+
+## D-064. Nada se enseña a medias (0.4.5)
+Se retiran los recuadros de espera. Un grupo de textos cercanos se muestra al completarse; si tarda más de 1 s, se enseña lo que haya. Coste: durante la traducción se ve el original, no un hueco.
+
+## D-065. Lo que ya se ve no se recoloca (0.4.5)
+La posición y la letra se fijan al dibujar y duran mientras el original no cambie. Solo se aparta un cuadro si había crecido hasta donde el juego escribe ahora otra cosa. Coste: un texto que llega tarde puede quedar un poco más pequeño que sus vecinos.
+
+## D-066. Equilibrado descansa más tras un rato sin texto (0.4.5)
+Amplía D-049: tras ocho lecturas seguidas sin nada nuevo, el mínimo pasa de 1,5 s a 3 s. En la simulación son unas 23 lecturas por minuto en vez de 31. Un diálogo que salga solo tras un rato largo de movimiento puede tardar hasta 3 s en leerse; Diálogos rápidos no cambia.
+
 ## D-043. La letra se mide, no se supone (0.4.2)
 El tamaño sale de la altura real de las letras y la alineación, de la posición del texto en su cuadro o de sus líneas vecinas. No se centra nada por ser una sola línea. El grosor lo decide D-055.
 

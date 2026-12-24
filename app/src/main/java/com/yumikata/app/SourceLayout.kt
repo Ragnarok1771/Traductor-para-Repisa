@@ -127,7 +127,7 @@ object SourceLayout {
             when {
                 o === g || o.lines.size > 1 || o.angleDeg != 0f || o.orientation == TextOrientation.VERTICAL -> null
                 gap < 0 || gap > 8 * a.height() -> null
-                max(a.height(), b.height()) > 1.5f * minOf(a.height(), b.height()) -> null
+                max(a.height(), b.height()) > 1.4f * minOf(a.height(), b.height()) -> null
                 // Dos textos igual de anchos coinciden por los dos lados y no dicen nada.
                 max(left, right) <= tol -> null
                 left <= tol && left <= right / 2 -> TextAlignment.LEFT
@@ -153,7 +153,7 @@ object SourceLayout {
         val left = clear(raw, a, Side.LEFT, bg, screen)
         val right = clear(raw, a, Side.RIGHT, bg, screen)
         return when {
-            minOf(left, right) >= 0.4f * h && abs(left - right) <= max(0.25f * h, 0.06f * (left + right)) -> TextAlignment.CENTER
+            minOf(left, right) >= 0.4f * h && abs(left - right) <= max(0.25f * h, 0.08f * (left + right)) -> TextAlignment.CENTER
             right <= 1.5f * h && left >= 3 * h && left >= 3 * right -> TextAlignment.RIGHT
             else -> null
         }

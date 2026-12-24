@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -107,11 +109,31 @@ internal class LiveCycleEngine(
      *  re-running after cancellation is safe). */
     private var firstCycleGateRan = false
 
-    /** Launch the next link of the chain: pace → park → cycle → relaunch. */
+    /** Por qué la sesión no puede traducir ahora mismo, para decírselo a la persona. Lo pone el ciclo; nulo si puede. */
+    var problem: String? = null
+
+    private var failures = 0
+    private var missed = false
+
+    /** El último trabajo que se canceló a propósito. */
+    private var cancelled: Job? = null
+
+    /**
+     * Launch the next link of the chain: pace → previous link gone → park → cycle → relaunch.
+     *
+     * El eslabón anterior puede tardar en irse aunque se cancele, porque el OCR nativo no se interrumpe: se
+     * espera a que acabe, para que nunca haya dos lecturas de la misma pantalla a la vez ni la vieja escriba
+     * sobre lo que ya ha puesto la nueva. La espera tiene tope: un motor colgado no deja la sesión muerta.
+     */
     fun scheduleNext(delayMs: Long = 0) {
+        val previous = currentJob
         currentJob = scope.launch {
+            val self = coroutineContext.job
             try {
                 if (delayMs > 0) delay(delayMs)
+                if (previous != null && withTimeoutOrNull(MAX_WAIT_PREVIOUS_MS) { previous.join() } == null) {
+                    LiveStats.error("Una lectura cancelada no terminaba y se dejó atrás")
+                }
                 if (!firstCycleGateRan) {
                     try {
                         firstCycleGate()
@@ -121,33 +143,76 @@ internal class LiveCycleEngine(
                         throw e
                     }
                 }
-                awaitCycleReason()
-                val nextDelay = cycle()
+                LiveStats.doing = LiveStats.Doing.WAITING
+                LiveStats.timed(LiveStats.Stage.CHANGE_WAIT) { awaitCycleReason() }
+                problem = service.nothingToRead(displayId)
+                missed = false
+                // Con todo excluido no se captura siquiera; quitar una exclusión despierta el ciclo.
+                val nextDelay = if (problem != null) BLOCKED_MS.also { forceNextCycle = false } else cycle()
                 // A cancelled job must never launch its successor — see the
                 // class doc's loop-integrity contract.
                 ensureActive()
+                if (!missed) failures = 0
+                service.liveProblem.value = problem
                 scheduleNext(nextDelay)
             } catch (e: CancellationException) {
-                // Normal cancellation (stop/refresh/dismiss) — propagate.
-                throw e
+                // Normal cancellation (stop/refresh/dismiss) — propagate. Una cancelación que no pidió nadie
+                // de aquí (un cliente cerrado, un plazo interno) no puede acabar con la cadena: la sesión
+                // seguiría «activa» sin volver a leer nunca.
+                if (currentJob !== self || cancelled === self || !scope.isActive) throw e
+                failed(e)
             } catch (e: Exception) {
-                // Unexpected throw (display went away, WindowManager token
-                // invalidated, bitmap op on detached view, etc.). Log and
-                // reschedule so the cycle self-heals instead of silently
-                // going dormant. Force the retry — self-healing must not
-                // depend on the screen changing.
-                Log.e(tag, "runCycle failed, rescheduling", e)
-                LiveStats.error("La lectura falló y se repitió (${e.javaClass.simpleName})")
-                if (e is MissingOfflineModelException) service.emitError(e.message.orEmpty())
                 ensureActive()
-                forceNextCycle = true
-                scheduleNext(Prefs(service).captureIntervalMs)
+                failed(e)
+            } catch (e: OutOfMemoryError) {
+                ensureActive()
+                failed(e)
             }
         }
     }
 
+    /**
+     * Unexpected throw (display went away, WindowManager token invalidated, bitmap op on detached view, etc.).
+     * Log and reschedule so the cycle self-heals instead of silently going dormant. Force the retry —
+     * self-healing must not depend on the screen changing. Los reintentos seguidos se espacian: algo que no
+     * se arregla solo no debe calentar la consola.
+     */
+    private fun failed(e: Throwable) {
+        Log.e(tag, "runCycle failed, rescheduling", e)
+        LiveStats.restarts++
+        LiveStats.error("La lectura falló y se repitió (${e.javaClass.simpleName} en ${origin(e)})")
+        if (e is MissingOfflineModelException) service.emitError(e.message.orEmpty())
+        forceNextCycle = true
+        val wait = retryDelay()
+        if (e is MissingOfflineModelException) service.liveProblem.value = e.message
+        else if (failures >= TELL_AFTER) service.liveProblem.value =
+            "La lectura falla una y otra vez (${e.javaClass.simpleName}). Se sigue intentando; el detalle está en Ajustes → Diagnóstico."
+        LiveStats.doing = LiveStats.Doing.FAILING
+        scheduleNext(wait)
+    }
+
+    /** Android no entregó la imagen. Devuelve cuánto esperar para volver a pedirla. */
+    fun captureFailed(): Long {
+        forceNextCycle = true
+        missed = true
+        val wait = retryDelay().coerceAtMost(MAX_CAPTURE_RETRY_MS)
+        if (failures == TELL_AFTER) LiveStats.error("Android no entrega la imagen del juego")
+        if (failures >= TELL_AFTER) problem = "Android no entrega la imagen del juego. Se sigue intentando."
+        return wait
+    }
+
+    private fun retryDelay(): Long {
+        failures++
+        return (Prefs(service).captureIntervalMs shl (failures - 1).coerceAtMost(5)).coerceAtMost(MAX_RETRY_MS)
+    }
+
+    /** Dónde nació el error: el primer paso dentro de Traductor. */
+    private fun origin(e: Throwable) =
+        e.stackTrace.firstOrNull { it.className.startsWith("com.yumikata") }?.let { "${it.fileName}:${it.lineNumber}" } ?: "Android"
+
     /** Cancel the in-flight/parked job without scheduling a successor. */
     fun cancelCurrent() {
+        cancelled = currentJob
         currentJob?.cancel()
     }
 
@@ -203,7 +268,7 @@ internal class LiveCycleEngine(
             // job's gate sees the force and runs at once. Cancelling a
             // mid-flight cycle (even mid-translation) matches the previous
             // input behavior.
-            currentJob?.cancel()
+            cancelCurrent()
             scheduleNext()
         }
     }
@@ -226,11 +291,21 @@ internal class LiveCycleEngine(
                 forceNextCycle = true
                 break
             }
-            if (remainingMs != null) {
-                withTimeoutOrNull(remainingMs) { signal.awaitSeqAfter(signal.lastServedSeq) }
-            } else {
-                signal.awaitSeqAfter(signal.lastServedSeq)
-            }
+            // Aunque nadie avise, de vez en cuando se mira: cuesta una comparación y un aviso perdido no deja
+            // la sesión parada para siempre.
+            withTimeoutOrNull(remainingMs ?: MAX_PARK_MS) { signal.awaitSeqAfter(signal.lastServedSeq) }
+                ?: if (remainingMs == null) return else Unit
         }
+    }
+
+    private companion object {
+        const val MAX_WAIT_PREVIOUS_MS = 5_000L
+        const val MAX_RETRY_MS = 15_000L
+        const val MAX_CAPTURE_RETRY_MS = 4_000L
+        const val MAX_PARK_MS = 60_000L
+        const val BLOCKED_MS = 1_000L
+
+        /** Fallos seguidos a partir de los que se le dice a la persona. */
+        const val TELL_AFTER = 3
     }
 }

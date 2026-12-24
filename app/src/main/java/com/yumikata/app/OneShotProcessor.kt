@@ -4,9 +4,9 @@ import android.graphics.Bitmap
 import com.yumikata.app.translation.GroupTranslation
 import com.yumikata.app.ui.TextBox
 
-/** Builds color-matched translation overlay boxes. The first paint is the
- *  shimmer placeholders with the cache's entries ([atOnce], by group)
- *  already filled in; [translateFn] translates the groups' texts. */
+/** Builds color-matched translation overlay boxes. The first paint has the
+ *  cache's entries ([atOnce], by group) already filled in, the only ones the
+ *  view draws; [translateFn] translates the groups' texts. */
 internal class TranslationOneShotProcessor(
     private val atOnce: List<GroupTranslation?>,
     private val translateFn: suspend (List<String>) -> List<GroupTranslation>,
@@ -18,8 +18,6 @@ internal class TranslationOneShotProcessor(
         screenshotW: Int, screenshotH: Int,
         showOverlay: (List<TextBox>) -> Unit
     ): List<TextBox> {
-        // Show shimmer placeholders while translating, what can be shown at
-        // once already in place
         val groups = ocrResult.groups
         val placeholders = OverlayToolkit.buildPlaceholderBoxes(
             groups.map { it.text }, groups.map { it.bounds }, groups.map { it.lines.size }, raw, cropLeft, cropTop,

@@ -171,4 +171,20 @@ class SyntheticGameTest {
         val v = show("igual", group("Ryza", write("Ryza", 300, 300)) to "Ryza")
         assertEquals(listOf("Ryza"), v.undrawn.map(TextBox::sourceText))
     }
+
+    @Test fun `en un menu de ajustes todo empieza donde el original, mide lo mismo y no lo encoge una nota mas pequena`() {
+        val rows = listOf("Difficulty" to "Dificultad", "Battle speed" to "Velocidad de batalla", "Camera" to "Restablecer la cámara")
+        val groups = rows.mapIndexed { i, (t, _) -> group(t, write(t, 200, 300 + i * 90)) }
+        val note = group("Changes how quickly things happen.", write("Changes how quickly things happen.", 200, 800, size = 34f))
+        val v = show("ajustes", *(groups.zip(rows.map { it.second }) + (note to "Cambia lo rápido que pasa todo.")).toTypedArray())
+        val texts = (0 until 4).map { v.child(it) }
+        for (t in texts) near(200f, (t.left + t.paddingLeft).toFloat(), 6f)
+        texts.take(3).map { it.textSize }.let { assertTrue("$it", it.max() <= 1.08f * it.min()) }
+        assertTrue("${texts.map { it.textSize }}", texts[0].textSize > texts[3].textSize)
+    }
+
+    @Test fun `el contorno de un texto gris sobre fondo oscuro es oscuro`() {
+        val v = show("gris", group("Network", write("Network", 300, 300, color = Color.rgb(170, 170, 190))) to "Red")
+        assertEquals(Color.BLACK, (v.child(0) as com.yumikata.app.ui.OutlinedTextView).outlineColor)
+    }
 }

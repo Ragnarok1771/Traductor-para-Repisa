@@ -1,5 +1,6 @@
 package com.yumikata.app.language
 
+import com.yumikata.app.diagnostics.LiveStats
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -9,9 +10,8 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.yumikata.app.Prefs
 import com.yumikata.app.filter.TextFilter
-import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
 /**
@@ -47,8 +47,10 @@ class AutoLanguage(private val context: Context) {
         val now = SystemClock.elapsedRealtime()
         if (lastProbeAt != 0L && now - lastProbeAt < PROBE_INTERVAL_MS) return
         lastProbeAt = now
-        val lines = withContext(Dispatchers.Default) { read(frame) }
-        val vote = vote(lines) { LanguageDetector.detect(it).takeUnless { r -> r.indeterminate }?.code } ?: return
+        val vote = LiveStats.timed(LiveStats.Stage.LANGUAGE) {
+            val lines = withContext(Dispatchers.Default) { read(frame) }
+            vote(lines) { LanguageDetector.detect(it).takeUnless { r -> r.indeterminate }?.code }
+        } ?: return
         val current = prefs.sourceLangId
         if (vote.language == current) {
             pending = null
@@ -64,12 +66,14 @@ class AutoLanguage(private val context: Context) {
         }
     }
 
-    private suspend fun read(frame: Bitmap): List<String> = suspendCancellableCoroutine { cont ->
-        recognizer.process(InputImage.fromBitmap(frame, 0))
-            .addOnSuccessListener { text ->
-                if (cont.isActive) cont.resume(text.textBlocks.flatMap { b -> b.lines.map { it.text } })
-            }
-            .addOnFailureListener { if (cont.isActive) cont.resume(emptyList()) }
+    private suspend fun read(frame: Bitmap): List<String> = try {
+        recognizer.process(InputImage.fromBitmap(frame, 0)).awaitUninterrupted()
+            .textBlocks.flatMap { b -> b.lines.map { it.text } }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "auto language read failed: ${e.javaClass.simpleName}")
+        emptyList()
     }
 
     data class Vote(val language: SourceLangId, val strong: Boolean)

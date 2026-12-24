@@ -5,14 +5,12 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizerOptionsInterface
 import com.google.mlkit.vision.text.TextRecognizer as MlKitClient
 import com.yumikata.app.language.SourceLanguageProfiles
+import com.yumikata.app.language.awaitUninterrupted
 import com.yumikata.app.ocr.core.OcrCapabilities
 import com.yumikata.app.ocr.core.OcrEngine
 import com.yumikata.app.ocr.core.OcrImage
 import com.yumikata.app.ocr.core.OcrOrientationSupport
 import com.yumikata.app.ocr.core.RecognizedRegion
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * End-to-end ML Kit OCR engine — the Composite pattern's "leaf": a single ML Kit
@@ -41,11 +39,7 @@ class MlKitOcr(options: TextRecognizerOptionsInterface) : OcrEngine {
     )
 
     override suspend fun recognize(image: OcrImage): List<RecognizedRegion> {
-        val visionText = suspendCancellableCoroutine { cont ->
-            client.process(InputImage.fromBitmap(image.bitmap, 0))
-                .addOnSuccessListener { cont.resume(it) }
-                .addOnFailureListener { cont.resumeWithException(it) }
-        }
+        val visionText = client.process(InputImage.fromBitmap(image.bitmap, 0)).awaitUninterrupted()
         val addWordSpaces =
             SourceLanguageProfiles.scriptFor(image.sourceLang)?.wordsSeparatedByWhitespace ?: false
         return MlKitTextMapper.map(visionText, image.sourceLang, addWordSpaces, image.angleNoiseGateDeg)

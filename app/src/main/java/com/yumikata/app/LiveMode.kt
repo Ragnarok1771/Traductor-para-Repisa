@@ -83,5 +83,8 @@ interface LiveMode {
          *  dragged out by a long interval, and a short interval mustn't
          *  re-OCR mid-animation. */
         const val ROTATION_SETTLE_MS = 800L
+
+        /** Lo que tardan nuestras ventanas en dejar de salir en la imagen después de quitarlas. */
+        const val HIDE_SETTLE_MS = 150L
     }
 }

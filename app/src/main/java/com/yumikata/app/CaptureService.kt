@@ -324,7 +324,6 @@ class CaptureService : Service() {
             ACTION_STOP_SESSION -> stopCaptureSession("intent")
             ACTION_TRANSLATE_NOW -> translateNow()
             ACTION_START_LIVE -> if (!isLive && !isLiveStartPending) toggleLive()
-            ACTION_PREVIEW -> takePreview()
             ACTION_COMPARE -> compare()
         }
         updateForegroundState()
@@ -360,7 +359,7 @@ class CaptureService : Service() {
      *  if it was running (so the new region takes effect on the next
      *  cycle). [changedDisplayIds] identifies the displays whose regions
      *  changed — only those displays get their overlay hidden, their
-     *  live mode refreshed, and their region indicator flashed. Other
+     *  live mode refreshed. Other
      *  displays' caches are still valid and shouldn't be invalidated
      *  (avoids a wasteful re-OCR cycle and a brief stale-box flash, and
      *  prevents PinholeOverlayMode from grabbing its own still-visible
@@ -379,7 +378,6 @@ class CaptureService : Service() {
             // reads the new region instead of replaying stale dedup/cache
             // values.
             for (id in changedDisplayIds) liveModes[id]?.refresh()
-            for (id in changedDisplayIds) flashRegionIndicator(id)
         }
     }
 
@@ -740,6 +738,7 @@ class CaptureService : Service() {
             reconcileLiveModes("displayChanged($displayId state=$st)")
         }
         override fun onDisplayRemoved(displayId: Int) {
+            if (_regionEdit.value?.displayId == displayId) finishRegionEdit(save = false)
             if (!isLive) return
             if (displayId !in gameDisplayIds) return
             // Drop the disconnected display from the active set first so the
@@ -1494,6 +1493,7 @@ class CaptureService : Service() {
             LiveStats.stopped(reason)
             holdActive = false
             hotkeyActive = false
+            closeRegionEditor()
             oneShotJob?.cancel()
             oneShotJob = null
             oneShotManager.cancel()
@@ -1520,10 +1520,109 @@ class CaptureService : Service() {
         }
     }
 
-    /** La región o las exclusiones de [displayId] cambiaron en las preferencias. */
-    internal fun regionsChanged(displayId: Int) = afterRegionChange(setOf(displayId))
+    // ── Regiones ──────────────────────────────────────────────────────────
 
-    fun livePausedOn(@Suppress("UNUSED_PARAMETER") displayId: Int): Boolean = livePaused
+    /**
+     * Las regiones de [displayId] cambiaron en las preferencias. Es el único aviso: cancela lo que se estuviera
+     * leyendo o traduciendo con las de antes, borra lo que se veía y pide una sola lectura nueva.
+     */
+    internal fun regionsChanged(displayId: Int) {
+        LiveStats.regionChanges++
+        closeRegionEditor()
+        afterRegionChange(setOf(displayId))
+    }
+
+    /** Por qué no hay nada que leer en [displayId] tal como están sus regiones; nulo si algo queda. */
+    internal fun nothingToRead(displayId: Int): String? {
+        val prefs = Prefs(this)
+        val excluded = prefs.activeExclusions(displayId).map { it.toRect(GRID, GRID) }
+        if (excluded.isEmpty()) return null
+        val read = prefs.activeZones(displayId).map { it.toRect(GRID, GRID) }.ifEmpty { listOf(Rect(0, 0, GRID, GRID)) }
+        return if (read.any { Zones.outside(excluded, it).isNotEmpty() }) null
+        else "Las regiones excluidas tapan todo lo que habría que traducir. Desactiva o elimina alguna en Regiones."
+    }
+
+    /** Lo que se está ajustando sobre el juego. Es una copia: nada se guarda hasta confirmar. */
+    data class RegionEdit(val displayId: Int, val zone: RegionEntry, val excluded: Boolean)
+
+    private val _regionEdit = MutableStateFlow<RegionEdit?>(null)
+    val regionEdit: StateFlow<RegionEdit?> = _regionEdit.asStateFlow()
+    private var editorUi: OverlayUiController? = null
+
+    /**
+     * Abre el editor sobre el juego. La sesión sigue abierta, con su permiso, su proyección y sus motores:
+     * solo deja de leer esa pantalla, para no tomar el recuadro por texto del juego. Si algo falla, todo
+     * queda como estaba. Falso si no se pudo abrir.
+     */
+    fun editRegion(displayId: Int, zone: RegionEntry, excluded: Boolean): Boolean {
+        closeRegionEditor()
+        val ui = CaptureBackendResolver.activeOverlayUi
+        val display = getSystemService(DisplayManager::class.java).getDisplay(displayId)
+        if (ui == null || display == null) {
+            LiveStats.error("No se pudo abrir el editor de regiones (${if (ui == null) "sin permiso" else "pantalla desconectada"})")
+            return false
+        }
+        // Primero la pausa: lo que estuviera a medias se cancela y no vuelve a dibujar encima.
+        _regionEdit.value = RegionEdit(displayId, zone, excluded)
+        editorUi = ui
+        afterRegionChange(setOf(displayId))
+        val prefs = Prefs(this)
+        val others = (prefs.activeZones(displayId).map { it to false } + prefs.activeExclusions(displayId).map { it to true })
+            .filter { it.first.id != zone.id }
+        val opened = try {
+            ui.regionController.showRegionEditor(
+                display, zone, excluded, others,
+                onMoved = { moved -> _regionEdit.value = _regionEdit.value?.copy(zone = moved) },
+                onClose = ::finishRegionEdit,
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "region editor failed", e)
+            LiveStats.error("El editor de regiones falló al abrirse (${e.javaClass.simpleName}: ${e.message})")
+            false
+        }
+        if (!opened) finishRegionEdit(save = false)
+        return opened
+    }
+
+    /** Ajuste fino desde la pantalla inferior, para el mando. */
+    fun moveRegionEdit(zone: RegionEntry) {
+        _regionEdit.value = _regionEdit.value?.copy(zone = zone) ?: return
+        editorUi?.regionController?.moveRegionEditor(zone)
+    }
+
+    /** Cierra el editor y reanuda la lectura, con la región guardada o con todo como estaba. */
+    fun finishRegionEdit(save: Boolean) {
+        val edit = _regionEdit.value ?: return
+        if (save) {
+            val prefs = Prefs(this)
+            val list = if (edit.excluded) prefs.exclusionZones(edit.displayId) else prefs.translationZones(edit.displayId)
+            val changed = if (list.any { it.id == edit.zone.id }) list.map { if (it.id == edit.zone.id) edit.zone else it }
+                else list + edit.zone
+            if (edit.excluded) prefs.setExclusionZones(edit.displayId, changed) else prefs.setTranslationZones(edit.displayId, changed)
+            regionsChanged(edit.displayId)
+        } else {
+            closeRegionEditor()
+            afterRegionChange(setOf(edit.displayId))
+        }
+    }
+
+    /** Quita el editor sin guardar ni reanudar nada: quien llama va a leer de nuevo o a detener la sesión. */
+    private fun closeRegionEditor() {
+        if (_regionEdit.value == null) return
+        try {
+            editorUi?.regionController?.hideRegionEditor()
+        } catch (e: Exception) {
+            Log.e(TAG, "closing the region editor failed", e)
+            LiveStats.error("El editor de regiones falló al cerrarse (${e.javaClass.simpleName}: ${e.message})")
+        }
+        editorUi = null
+        _regionEdit.value = null
+    }
+
+    /** Por qué la sesión, aun activa, no puede traducir; nulo si todo va bien. */
+    internal val liveProblem = MutableStateFlow<String?>(null)
+
+    fun livePausedOn(displayId: Int): Boolean = livePaused || _regionEdit.value?.displayId == displayId
 
     private val autoLanguage by lazy { AutoLanguage(this) }
 
@@ -1539,6 +1638,7 @@ class CaptureService : Service() {
         liveFeedback = null
         dismissSlowOcrPrompt()
         tearDownAllLiveModes()
+        liveProblem.value = null
         CaptureBackendResolver.active().liveCaptureSource?.stopAllLoops()
         CaptureBackendResolver.active().stopAllInputMonitoring()
         CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlay()
@@ -1583,6 +1683,7 @@ class CaptureService : Service() {
      *  se detienen antes: un agujero sobre los recuadros de la vista previa
      *  leería nuestro propio texto. */
     private fun beginHoldPreview(displayIds: Set<Int>, panelDisplayId: Int) {
+        finishRegionEdit(save = false)
         holdActive = true
         if (isLive) {
             CaptureBackendResolver.active().liveCaptureSource?.stopAllLoops()
@@ -1597,6 +1698,7 @@ class CaptureService : Service() {
      * [Prefs.oneShotSeconds] (0 = hasta la siguiente captura o Detener).
      */
     fun translateNow() {
+        finishRegionEdit(save = false)
         if (isLive) {
             refreshLiveOverlay()
             return
@@ -1628,13 +1730,6 @@ class CaptureService : Service() {
     }
 
     private var oneShotJob: Job? = null
-
-    /** Imagen del juego para el editor de regiones: solo en memoria, hasta que la pantalla se cierra. */
-    val preview = MutableStateFlow<Bitmap?>(null)
-
-    private fun takePreview() = withOneCapture {
-        preview.value = CaptureBackendResolver.active().captureSource?.requestClean(primaryGameDisplayId())?.bitmap
-    }
 
     /** Guarda la [com.yumikata.app.diagnostics.Comparison] de lo que haya ahora en el juego. */
     private fun compare() = withOneCapture {
@@ -1683,6 +1778,7 @@ class CaptureService : Service() {
     /** Lo que se hace con una sola captura, pedida a mano. */
     private fun withOneCapture(work: suspend () -> Unit) {
         if (!notificationShows()) return
+        finishRegionEdit(save = false)
         val job = serviceScope.launch {
             if (!CaptureBackendResolver.active().ensureCaptureReady()) {
                 emitError(getString(R.string.error_screen_capture_denied))
@@ -1883,19 +1979,22 @@ class CaptureService : Service() {
         // inference cancels lazily) finalizes into ITS session — disposed
         // and inert — never the next one's ([LiveSessionFeedback]).
         val feedback = if (isLive) liveFeedback else null
+        // The startup card may be inside this frame (whole-display
+        // mirrors, a11y screenshots) — never OCR our own chrome.
+        val card = feedback?.ocrExclusionRect(displayId)
         var passToken: LiveSessionFeedback.OcrPassToken? = null
         val request = ReadRequest(srcId, screenshotWidth = raw.width, targetLang = prefs.targetLang, frameId = frameId)
             .copy(beforeDeviceOcr = { passToken = feedback?.beginOcrPass(displayId) }, onUnfiltered = onUnfiltered)
         try {
+            LiveStats.reads++
+            LiveStats.doing = LiveStats.Doing.READING
             val read = LiveStats.timed(LiveStats.Stage.READ) { OverlayToolkit.runOcrPipeline(
                 raw,
                 activeRegionForDisplay(displayId),
                 statusBarHeight,
                 reader,
                 request,
-                // The startup card may be inside this frame (whole-display
-                // mirrors, a11y screenshots) — never OCR our own chrome.
-                excludeRect = feedback?.ocrExclusionRect(displayId),
+                excludeRect = card,
                 // The rects are where that chrome is NOW — right for frames OCR'd in-cycle; for a
                 // cached frame re-entering OCR later they are today's positions, which only drift
                 // if the user moved the icon since or a pill came or went (accepted).
@@ -1915,7 +2014,7 @@ class CaptureService : Service() {
                 displayId,
                 cardDisplayLive = liveModes.containsKey(Display.DEFAULT_DISPLAY),
             )
-            return read
+            return read.copy(underCard = card != null)
         } finally {
             passToken?.let { feedback?.endOcrPass(it) }
         }
@@ -2098,7 +2197,7 @@ class CaptureService : Service() {
         // the rescue alert either — the backstop that keeps ANY live mode,
         // present or future, from painting beneath the modal. force remains
         // the deliberate escape hatch (hold-preview's own render).
-        if (!force && livePaused) { Log.w(TAG, "showLiveOverlay BLOCKED: livePaused=true"); return }
+        if (!force && livePausedOn(displayId)) { Log.w(TAG, "showLiveOverlay BLOCKED: livePaused=true"); return }
         val ui = CaptureBackendResolver.activeOverlayUi
         if (ui == null) { Log.w(TAG, "showLiveOverlay BLOCKED: overlayUi=null"); return }
         val dm = getSystemService(DisplayManager::class.java)
@@ -2173,6 +2272,8 @@ class CaptureService : Service() {
     }
 
     companion object {
+        /** Cuadrícula con la que se comprueba si las exclusiones lo tapan todo. */
+        private const val GRID = 1000
 
         /**
          * What a live session keeps capturing after a display unplugged:
@@ -2210,7 +2311,6 @@ class CaptureService : Service() {
         const val ACTION_STOP_SESSION = "com.yumikata.app.action.STOP_SESSION"
         const val ACTION_START_LIVE = "com.yumikata.app.action.START_LIVE"
         const val ACTION_COMPARE = "com.yumikata.app.action.COMPARE"
-        const val ACTION_PREVIEW = "com.yumikata.app.action.PREVIEW"
         const val ACTION_TRANSLATE_NOW = "com.yumikata.app.action.TRANSLATE_NOW"
 
         /** Empty-id, full-screen region used as the initial saved/active value

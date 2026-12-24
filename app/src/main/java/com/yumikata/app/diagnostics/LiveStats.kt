@@ -5,13 +5,41 @@ import android.os.SystemClock
 /** Medidas de la sesión actual. Solo números en memoria: ni textos ni imágenes, y se pierden al cerrar la app. */
 object LiveStats {
 
+    /** Las etapas de una lectura, en el orden en que ocurren; las sangradas son parte de la de encima. */
     enum class Stage(val title: String) {
-        CAPTURE("Captura"), WAIT("Espera a que el texto se complete"), READ("Lectura (OCR)"),
-        TRANSLATE("Traducción"), SHOW("Dibujo"), TOTAL("Total, de la captura a la pantalla"),
+        CHANGE_WAIT("Espera a que cambie la pantalla"),
+        CAPTURE("Obtener la imagen"),
+        CHANGES("Buscar cambios"),
+        READ("Lectura completa"),
+        PREPARE("  Preparar la imagen y las regiones"),
+        OCR("  Reconocer el texto (OCR)"),
+        LANGUAGE("  Idioma automático"),
+        CLASSIFY("  Agrupar y clasificar"),
+        FILTER("  Filtros"),
+        WAIT("Espera a que el texto se complete"),
+        COLORS("Colores y medidas del original"),
+        TRANSLATE("Traducción"),
+        GLOSSARY("  Glosario y nombres"),
+        LAYOUT("Posiciones y tamaños"),
+        SHOW("Dibujo"),
+        FIRST("Total hasta el primer texto"),
+        TOTAL("Total hasta el último texto"),
     }
+
+    /** Qué hace el ciclo en este momento. */
+    enum class Doing(val title: String) {
+        WAITING("esperando cambios en la pantalla"), READING("leyendo"), TRANSLATING("traduciendo"), FAILING("recuperándose de un fallo"),
+    }
+
+    @Volatile var doing = Doing.WAITING
+    @Volatile var reads = 0
+    @Volatile var translated = 0
+    @Volatile var restarts = 0
+    @Volatile var regionChanges = 0
 
     private const val KEEP = 100
     private val times = HashMap<Stage, ArrayDeque<Long>>()
+    private val first = HashMap<Stage, Long>()
     private val recentErrors = ArrayDeque<Pair<Long, String>>()
     private var waitingSince = 0L
 
@@ -46,15 +74,22 @@ object LiveStats {
     @Synchronized fun reset() {
         lastHidden = null
         times.clear()
+        first.clear()
         recentErrors.clear()
         waitingSince = 0
         captures = 0
         unchanged = 0
         reused = 0
         cancelled = 0
+        reads = 0
+        translated = 0
+        restarts = 0
+        regionChanges = 0
     }
 
+    /** La primera medida va aparte: paga la carga de los modelos y falsearía las demás. */
     @Synchronized fun add(stage: Stage, ms: Long) {
+        if (first.putIfAbsent(stage, ms) == null) return
         val list = times.getOrPut(stage) { ArrayDeque() }
         if (list.size == KEEP) list.removeFirst()
         list += ms
@@ -81,15 +116,18 @@ object LiveStats {
         recentErrors += System.currentTimeMillis() to message
     }
 
-    @Synchronized fun of(stage: Stage): Summary? = Summary.of(times[stage].orEmpty())
+    /** «primera» es la lectura en frío; lo demás resume las siguientes. */
+    @Synchronized fun of(stage: Stage): String? = first[stage]?.let { cold ->
+        "primera $cold ms" + (Summary.of(times[stage].orEmpty())?.let { " · $it (${it.count})" } ?: "")
+    }
 
-    /** Última, media y percentil 95, en milisegundos. */
-    data class Summary(val last: Long, val mean: Long, val p95: Long, val count: Int) {
-        override fun toString() = "última $last ms · media $mean ms · p95 $p95 ms"
+    /** Última, mediana y percentil 95, en milisegundos. */
+    data class Summary(val last: Long, val median: Long, val p95: Long, val count: Int) {
+        override fun toString() = "última $last ms · mediana $median ms · p95 $p95 ms"
 
         companion object {
             fun of(ms: List<Long>): Summary? = if (ms.isEmpty()) null else Summary(
-                ms.last(), ms.average().toLong(), ms.sorted()[(ms.size * 95 + 99) / 100 - 1], ms.size,
+                ms.last(), ms.sorted()[(ms.size - 1) / 2], ms.sorted()[(ms.size * 95 + 99) / 100 - 1], ms.size,
             )
         }
     }

@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import com.yumikata.app.capture.CaptureCache
 import com.yumikata.app.capture.CapturedFrame
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.capture.LiveCaptureSource
 import com.yumikata.app.capture.OwnWindowMask
 import java.util.concurrent.Executor
@@ -461,11 +462,19 @@ internal class ScreenshotCall(
         // run with them back.
         captured.getAndSet(null)?.invoke()
         copyOn.execute {
-            val hwBitmap = Bitmap
-                .wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
-            val bmp = hwBitmap?.copy(Bitmap.Config.ARGB_8888, true)
-            hwBitmap?.recycle()
-            screenshot.hardwareBuffer.close()
+            // Este hilo no es de ninguna corrutina: lo que se escape de aquí cierra la aplicación.
+            val bmp = try {
+                val hwBitmap = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
+                hwBitmap?.copy(Bitmap.Config.ARGB_8888, true).also { hwBitmap?.recycle() }
+            } catch (e: Exception) {
+                LiveStats.error("No se pudo copiar la captura (${e.javaClass.simpleName})")
+                null
+            } catch (e: OutOfMemoryError) {
+                LiveStats.error("No había memoria para copiar la captura")
+                null
+            } finally {
+                screenshot.hardwareBuffer.close()
+            }
             // Taken only now, not when the answer came: a wait that ends
             // while this copy is queued or running empties the slot, so the
             // queue holds nothing of a caller that has gone.

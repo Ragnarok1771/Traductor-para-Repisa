@@ -1,9 +1,8 @@
 package com.yumikata.app.language
 
+import kotlinx.coroutines.CancellationException
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.languageid.LanguageIdentificationOptions
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 
 /**
  * Traductor 0.3.0: on-device language identification over ALREADY recognized
@@ -50,11 +49,9 @@ object LanguageDetector {
         val trimmed = text.trim()
         if (!isInformative(trimmed)) return Result(null, 0f, true)
         val languages = try {
-            suspendCancellableCoroutine<List<com.google.mlkit.nl.languageid.IdentifiedLanguage>> { cont ->
-                client.identifyPossibleLanguages(trimmed)
-                    .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
-                    .addOnFailureListener { if (cont.isActive) cont.resume(emptyList()) }
-            }
+            client.identifyPossibleLanguages(trimmed).await()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emptyList()
         }

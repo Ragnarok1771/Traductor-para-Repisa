@@ -2,9 +2,6 @@ package com.yumikata.app
 
 import android.graphics.Bitmap
 import android.graphics.Rect
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Decide si una captura merece otra lectura (OCR), que es lo caro. La compara por muestreo con la última
@@ -27,7 +24,7 @@ internal class LookGate {
     var deadlineMs: Long? = null
         private set
 
-    fun look(raw: Bitmap, crop: Rect, exclude: List<Rect>, animatedReadMs: Long, nowMs: Long): Look {
+    fun look(raw: Bitmap, crop: Rect, exclude: List<Rect>, pace: Performance, nowMs: Long): Look {
         deadlineMs = null
         val ref = seen
         if (ref == null || ref.width != raw.width || ref.height != raw.height || crop != seenCrop ||
@@ -38,7 +35,7 @@ internal class LookGate {
         val changed = seenNow.fired || !compared && seenNow.changedSamples >= PinholeCalibration.OUTSIDE_MIN_CHANGED_SAMPLES
         compared = true
         val look = when {
-            changed || seenNow.volatileBlocks > 0 -> if (tooSoon(changed, animatedReadMs, nowMs)) Look.SKIP else Look.READ
+            changed || seenNow.volatileBlocks > 0 -> if (tooSoon(changed, pace, nowMs)) Look.SKIP else Look.READ
             seenNow.pendingSettle -> Look.SETTLING
             else -> Look.SKIP
         }
@@ -47,8 +44,8 @@ internal class LookGate {
     }
 
     /** Si conviene esperar antes de leer: la escena no para, o los últimos cambios no trajeron texto nuevo. */
-    fun tooSoon(changed: Boolean, animatedReadMs: Long, nowMs: Long): Boolean {
-        val due = readAtMs + animatedReadMs
+    fun tooSoon(changed: Boolean, pace: Performance, nowMs: Long): Boolean {
+        val due = readAtMs + if (idleReads >= RESTING_READS) pace.restingReadMs else pace.animatedReadMs
         val wait = nowMs < due && (!changed || idleReads >= IDLE_READS)
         deadlineMs = if (wait) due else null
         return wait
@@ -75,26 +72,16 @@ internal class LookGate {
     private companion object {
         /** Lecturas seguidas sin nada nuevo a partir de las que los cambios se dan por animación. */
         const val IDLE_READS = 3
+        /** Y a partir de las que se está jugando sin leer: la escena se mira más de tarde en tarde hasta que salga
+         *  texto nuevo o se pulse algo ([forget]). */
+        const val RESTING_READS = 8
     }
 }
-
-/** Ejecuta [work] y mira cada [everyMs] si el texto sigue ahí; si [gone], lo cancela y devuelve nulo. */
-internal suspend fun <T : Any> unlessGone(everyMs: Long, gone: suspend () -> Boolean, work: suspend () -> T): T? =
-    coroutineScope {
-        val job = async { work() }
-        while (withTimeoutOrNull(everyMs) { job.join() } == null) {
-            if (gone()) {
-                job.cancel()
-                return@coroutineScope null
-            }
-        }
-        job.await()
-    }
 
 /** Si en todas las zonas de [rects] hay ahora otra cosa que en [then]. */
 internal fun allChanged(now: Bitmap, then: Bitmap, rects: List<Rect>): Boolean {
     if (now.width != then.width || now.height != then.height) return true
-    return rects.all { zone ->
+    return rects.isNotEmpty() && rects.all { zone ->
         val r = Rect(zone)
         if (!r.intersect(0, 0, now.width, now.height)) return@all false
         val a = IntArray(r.width())
