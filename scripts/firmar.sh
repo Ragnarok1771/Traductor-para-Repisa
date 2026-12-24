@@ -21,6 +21,12 @@ codigo=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$paquete")
 [ "$huella" = "$(tr -d ' \r\n' < "$firma/certificado.sha256")" ] || { echo "El certificado no es el permanente: $huella" >&2; exit 1; }
 [[ "$paquete" == *"name='com.yumikata.app'"* ]] || { echo "No es Traductor: $paquete" >&2; exit 1; }
 [ "$codigo" -gt "$(cat "$firma/ultima-entrega")" ] || { echo "versionCode $codigo no es mayor que el último entregado" >&2; exit 1; }
+# Sin el traspaso dentro, Android rechazaría el APK sobre una instalación con la clave anterior.
+traspaso() { "$herramientas/apksigner" lineage --in "$1" --print-certs | grep -E 'SHA-256|installed data'; }
+dentro=$(traspaso "$borrador")
+[ "$dentro" = "$(traspaso "$firma/traductor.lineage")" ] || { echo "El APK no lleva el traspaso de firma" >&2; exit 1; }
 mv "$borrador" "$2"
-echo "Correcto: versionCode $codigo, certificado $huella"
+echo "$paquete"
+echo "Traspaso dentro del APK:"; echo "$dentro"
+echo "Correcto: versionCode $codigo (último entregado: $(cat "$firma/ultima-entrega")), certificado $huella"
 sha256sum "$2"
