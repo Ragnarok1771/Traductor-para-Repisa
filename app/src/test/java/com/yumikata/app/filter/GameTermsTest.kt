@@ -27,6 +27,29 @@ class GameTermsTest {
         assertEquals(cases.map { it.second }, cases.map { es(it.first) ?: "(motor) ${it.first}" })
     }
 
+    @Test fun `los objetos corrientes de cualquier juego`() {
+        val cases = """
+            Fresh Berry=Baya fresca;Rainbow Grape=Uva arcoíris;Nameless Grass=Hierba sin nombre;Animal Hide=Piel de animal;Pretty Shell=Concha bonita;Shell Pearl=Perla de concha
+            Handmade Staff=Bastón hecho a mano;Iron Axe=Hacha de hierro;Fishing Rod=Caña de pescar;Beast Fang=Colmillo de bestia;Sandstone=Arenisca;Weathered Sword=Espada desgastada
+            Amatite Ore=Mineral de amatita;Eroded Stone=Piedra erosionada;Firestone Fragment=Fragmento de piedra de fuego;Honey Ant=Hormiga de miel;Bird Feather=Pluma de pájaro
+            Fresh Berries=Bayas frescas;Rainbow Grapes=Uvas arcoíris;Nameless Dirt=Tierra sin nombre;Broken Lantern=Farol roto;Burnt Bread=Pan quemado;Spider Web=Telaraña;Common Socks=Calcetines comunes
+            Dragon Scale=Escama de dragón;Turtle Shell=Caparazón de tortuga;Clear Water=Agua transparente;Frozen Tear=Lágrima congelada;Night Orchid=Orquídea nocturna;Ring of Fire=Anillo de fuego
+            新鮮なベリー=Baya fresca;虹色のぶどう=Uva arcoíris;名もなき草=Hierba sin nombre;動物の皮=Piel de animal;きれいな貝殻=Concha bonita;獣の牙=Colmillo de bestia;砂岩=Arenisca;亀の甲羅=Caparazón de tortuga
+        """.trimIndent().lines().flatMap { it.split(';') }.map { it.substringBefore('=') to it.substringAfter('=') }
+        assertEquals(cases.map { it.second }, cases.map { es(it.first) ?: "(motor) ${it.first}" })
+    }
+
+    @Test fun `los sentidos de piel, concha, escama y sello`() {
+        screen("Iron Ore x3", "Potion"); assertEquals(listOf("Piel", "Concha", "Escama", "Sello"), listOf("Hide", "Shell", "Scale", "Seal").map { es(it) })
+        screen("Confirm", "Cancel", "Graphics"); assertEquals(listOf("Ocultar", "Escala", "Sellar"), listOf("Hide", "Scale", "Seal").map { es(it) })
+        assertEquals("Escala de la interfaz", es("UI Scale"))
+    }
+
+    @Test fun `un nombre de persona que tambien es un objeto solo se traduce entre objetos`() {
+        screen("Hello there"); GameTerms.look("otro", listOf("Hello")); assertNull(es("Ruby"))
+        screen("Iron Ore x3"); assertEquals("Rubí", es("Ruby"))
+    }
+
     @Test fun `lo que no se entiende entero lo traduce el motor`() {
         for (t in listOf("Sword Coast", "The iron sword broke", "Iron Maiden", "Take the healing potion", "鉄の剣を手に入れた", "Potion Seller"))
             assertNull(t, es(t))

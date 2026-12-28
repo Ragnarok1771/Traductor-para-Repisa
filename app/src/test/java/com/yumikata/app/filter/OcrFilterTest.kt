@@ -57,6 +57,21 @@ class OcrFilterTest {
         assertEquals(listOf(row(0), row(1)), out.groups.map { it.bounds })
     }
 
+    /** Un icono leído como «We» no saca un «Nosotros» de la nada; un botón de verdad y una frase cortada, sí se traducen. */
+    @Test fun `las palabras fantasma de los iconos no se traducen`() {
+        fun one(text: String, confidence: Float = 0.95f, bounds: Rect = Rect(0, 0, 40, 30)) =
+            result(OcrGroup(text = text, bounds = bounds, lines = listOf(LineBox(text, bounds, 0, confidence = confidence))))
+        fun stays(r: OcrResult) = OcrFilter.apply(r, ghosts = true, decide = decide) == null
+        for (t in listOf("We", "Us", "In", "It", "US")) assertEquals(t, true, stays(one(t)))
+        for (t in listOf("OK", "No", "Go", "On", "Up", "Off", "Axe", "We...", "In?", "毒", "火")) assertEquals(t, false, stays(one(t)))
+        assertEquals("dudoso", true, stays(one("Go", confidence = 0.65f)))
+        assertEquals("sin dato", false, stays(one("Go", confidence = -1f)))
+        assertEquals("demasiado alto", true, stays(one("On", bounds = Rect(0, 0, 20, 60))))
+        assertEquals("en un párrafo", false, stays(result(group(0, "Where are you going to be", "in"))))
+        // En otro idioma pueden ser otra palabra.
+        assertEquals("fr", false, OcrFilter.apply(one("In"), decide = decide) == null)
+    }
+
     @Test fun `si todo se conserva no queda nada que traducir`() {
         assertNull(OcrFilter.apply(result(group(0, "100"), group(3, "7")), decide = decide))
     }

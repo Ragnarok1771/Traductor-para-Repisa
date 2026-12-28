@@ -43,15 +43,18 @@ object OcrFilter {
         )
         val target = prefs.targetLang
         GameTerms.look("${prefs.gameProfile}/${prefs.sourceLangId}", (around + result.groups.flatMap { g -> g.lines.map { it.text } + g.text }).distinct())
-        return apply(result, { text -> glossary.any { it.isName && it.source.equals(text.trim(), ignoreCase = true) } }) {
+        // En los demás idiomas esas mismas letras pueden ser palabras de otro sentido.
+        val ghosts = prefs.sourceLangId == SourceLangId.EN || prefs.sourceLangId == SourceLangId.JA
+        return apply(result, { text -> glossary.any { it.isName && it.source.equals(text.trim(), ignoreCase = true) } }, ghosts) {
             val action = TextFilter.decide(it, glossary, rules, target).action
             if (action == Action.TRANSLATE && TextFilter.direct(it, glossary, target) != null) Action.REPLACE else action
         }
     }
 
-    internal fun apply(result: OcrResult, isName: (String) -> Boolean = { false }, decide: (String) -> Action): OcrResult? {
+    internal fun apply(result: OcrResult, isName: (String) -> Boolean = { false }, ghosts: Boolean = false, decide: (String) -> Action): OcrResult? {
         val kept = ArrayList<Rect>()
-        val groups = result.groups.flatMap { split(it, kept, isName, decide) }
+        val groups = result.groups.filterNot { g -> (ghosts && isGhost(g, decide)).also { if (it) kept += g.bounds } }
+            .flatMap { split(it, kept, isName, decide) }
         if (kept.isEmpty() && groups == result.groups) return result
         if (groups.isEmpty()) return null
         val indexed = groups.mapIndexed { i, g -> g.copy(lines = g.lines.map { it.copy(groupIndex = i) }) }
@@ -112,6 +115,13 @@ object OcrFilter {
         }
         flush()
         return out
+    }
+
+    /** Una o dos letras solas en su sitio; el glosario de la persona manda. */
+    private fun isGhost(group: OcrGroup, decide: (String) -> Action): Boolean {
+        val line = group.lines.singleOrNull() ?: return false
+        return TextFilter.isGhost(group.text, line.confidence, line.bounds.height().toFloat() / line.bounds.width().coerceAtLeast(1)) &&
+            (decide(group.text) != Action.REPLACE || GameTerms.find(group.text) != null)
     }
 
     /** Si [group] se queda como está en el juego. */

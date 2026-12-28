@@ -19,7 +19,8 @@ object GameTerms {
         TERMS[text]?.let { return it.substringBefore('|') }
         SENSES[text]?.let { return sense(it) }
         val (name, count) = COUNT.matchEntire(text)?.destructured ?: return null
-        val out = TERMS[name]?.substringBefore('|') ?: SENSES[name]?.let(::sense) ?: compose(name) ?: return null
+        val out = TERMS[name]?.substringBefore('|') ?: SENSES[name]?.let(::sense)
+            ?: compose(name).takeIf { name !in GIVEN_NAMES || Topic.ITEMS in topics } ?: return null
         return if (count.isEmpty()) out else "$out ${label.trim().takeLast(count.length)}"
     }
 
@@ -59,18 +60,36 @@ object GameTerms {
 
     /** «weathered iron sword» → «Espada de hierro desgastada»: lo que en inglés va más cerca del nombre va antes. */
     private fun compose(name: String): String? {
+        // «ring of fire»: lo que sigue a «of» es un complemento más.
+        val of = name.split(" of ")
+        if (of.size == 2) return complement(of[1])?.let { c -> compose(of[0])?.let { "$it $c" } }
         val words = if (name.any { it.code >= 0x3040 }) japanese(name) else name.split(' ')
         if (words == null || words.size > 5) return null
         // El nombre puede tener dos palabras: «fishing rod».
         val size = (minOf(2, words.size) downTo 1).firstOrNull { noun(words.takeLast(it).joinToString(" ")) != null } ?: return null
         val (noun, plural) = noun(words.takeLast(size).joinToString(" "))!!
         val first = noun.substringBefore(' ')
-        val feminine = first in FEMININE || first !in MASCULINE && Regex("(a|ión|dad)$").containsMatchIn(first.removeSuffix("s"))
+        val feminine = first in FEMININE || first !in MASCULINE && Regex("(a|ión|dad|ud|umbre)$").containsMatchIn(first.removeSuffix("s"))
         val many = plural || first.endsWith("s") && first !in setOf("arnés")
-        val rest = words.dropLast(size).asReversed().map { MODIFIERS[it] ?: return null }
+        val before = words.dropLast(size)
+        val rest = when {
+            before.size == 2 -> pair(before.joinToString(" "))
+            else -> null
+        } ?: before.asReversed().map { MODIFIERS[it] ?: complement(it) ?: mineral(it).takeIf { first in MINERAL } ?: return null }
         val out = (listOf(if (plural) plural(noun) else noun) + rest.map { agree(it, feminine, many) }).joinToString(" ")
         return out.replaceFirstChar { it.uppercase() }
     }
+
+    /** «fishing rod case»: dos palabras que juntas son un solo objeto. */
+    private fun pair(words: String): List<String>? = NOUNS[words]?.let { listOf("de $it") }
+
+    /** Un objeto que acompaña a otro: «shell pearl» → «de concha». Los adjetivos no valen. */
+    private fun complement(word: String): String? =
+        MODIFIERS[word]?.takeIf { it.startsWith("de ") } ?: noun(word)?.let { (n, many) -> "de " + if (many) plural(n) else n }
+
+    /** Los minerales inventados acaban igual en los dos idiomas: «amatite» → «amatita». */
+    private fun mineral(word: String): String? =
+        if (word.length > 6 && word.endsWith("ite") && word !in NOT_MINERAL) "de " + word.dropLast(1) + "a" else null
 
     private fun noun(word: String): Pair<String, Boolean>? {
         NOUNS[word]?.let { return it to false }
@@ -87,8 +106,8 @@ object GameTerms {
     private fun many(word: String) = when {
         word.endsWith("s") -> word
         word.last() in "aeiouáéó" -> word + "s"
-        word.endsWith("ón") -> word.dropLast(2) + "ones"
-        word.endsWith("án") -> word.dropLast(2) + "anes"
+        word.length > 2 && word.endsWith('n') && word[word.length - 2] in ACCENTED ->
+            word.dropLast(2) + "aeiou"[ACCENTED.indexOf(word[word.length - 2])] + "nes"
         word.endsWith("z") -> word.dropLast(1) + "ces"
         else -> word + "es"
     }
@@ -97,7 +116,7 @@ object GameTerms {
         // El punto marca lo que tampoco cambia: «Modo foto».
         if (modifier.startsWith("de ") || modifier.endsWith(".")) return modifier.removeSuffix(".")
         val first = modifier.substringBefore(' ')
-        val gendered = if (feminine && first.endsWith("o")) first.dropLast(1) + "a" else if (feminine && first.endsWith("or")) first + "a" else first
+        val gendered = if (feminine && first.endsWith("o")) first.dropLast(1) + "a" else if (feminine && first.endsWith("or") && first !in setOf("mayor", "menor", "superior", "inferior")) first + "a" else first
         return (if (many) many(gendered) else gendered) + modifier.drop(first.length)
     }
 
@@ -131,7 +150,7 @@ object GameTerms {
         mail=ITEMS:Cota de malla,COMMANDS:Correo;head=BODY:Cabeza;hands=BODY:Manos;arms=BODY:Brazos;legs=BODY:Piernas;feet=BODY:Pies;body=BODY:Cuerpo
         point=STATS:Punto;points=STATS:Puntos;power=STATS:Poder;will=STATS:Voluntad;spirit=STATS:Espíritu;mind=STATS:Mente;fire=ITEMS:Fuego,STATS:Fuego,COMMANDS:Disparar
         order=COMMANDS:Orden;rank=STATS:Rango;type=COMMANDS:Tipo,ITEMS:Tipo;case=ITEMS:Estuche;draw=COMMANDS:Desenfundar;aim=COMMANDS:Apuntar;run on=COMMANDS:Correr
-        cast=PEOPLE:Reparto,COMMANDS:Lanzar;spring=ITEMS:Muelle;bat=ITEMS:Bate;pickaxe=ITEMS:Pico;pick=ITEMS:Pico;bar=ITEMS:Barra;kit=ITEMS:Kit
+        cast=PEOPLE:Reparto,COMMANDS:Lanzar;spring=ITEMS:Muelle;hide=ITEMS:Piel,COMMANDS:Ocultar;shell=ITEMS:Concha,BODY:Caparazón;scale=ITEMS:Escama,COMMANDS:Escala;seal=ITEMS:Sello,COMMANDS:Sellar;bat=ITEMS:Bate;pickaxe=ITEMS:Pico;pick=ITEMS:Pico;bar=ITEMS:Barra;kit=ITEMS:Kit
     """).mapValues { (_, v) -> v.split(',').associate { s -> Topic.entries.firstOrNull { it.name == s.substringBefore(':') } to s.substringAfter(':') } }
 
     /** Etiquetas que dicen de qué trata la pantalla. */
@@ -146,8 +165,20 @@ object GameTerms {
     ).flatMap { (topic, words) -> words.split(',').map { it to topic } }.toMap()
 
     /** Los que no se delatan por la terminación. */
-    private val FEMININE = setOf("llave", "piel", "carne", "flor", "leche", "red", "sal", "miel", "nave", "torre")
-    private val MASCULINE = setOf("mapa")
+    private val FEMININE = setOf(
+        "llave", "piel", "carne", "flor", "leche", "red", "sal", "miel", "nave", "torre", "sangre", "nuez", "raíz", "luz", "cruz", "hoz",
+        "mano", "serpiente", "liebre", "nube", "nieve", "coliflor", "base", "fuente", "sartén", "col",
+    )
+    private val MASCULINE = setOf("mapa", "emblema", "aroma", "cometa", "planeta", "día", "guardia")
+    private const val ACCENTED = "áéíóú"
+    /** Solos pueden ser un personaje: valen como objeto si la pantalla es de objetos. */
+    private val GIVEN_NAMES = setOf(
+        "rose", "lily", "pearl", "ruby", "amber", "jade", "opal", "ivy", "fern", "clover", "olive", "ginger", "raven", "hawk", "fox", "wolf",
+        "bear", "star", "ash", "coral", "sapphire", "emerald", "topaz", "garnet", "diamond", "crystal", "violet", "fig", "pepper",
+    )
+    /** Objetos que se nombran por su mineral. */
+    private val MINERAL = setOf("mineral", "lingote", "cristal", "piedra", "fragmento", "polvo", "gema", "trozo", "núcleo")
+    private val NOT_MINERAL = setOf("infinite", "favorite", "opposite", "definite", "satellite", "exquisite", "composite", "parasite", "dynamite", "graphite", "meteorite", "finite", "website")
 
     private val NOUNS: Map<String, String> = table("""
         sword=espada;longsword=espada larga;shortsword=espada corta;short sword=espada corta;long sword=espada larga;greatsword=espadón;great sword=espadón;blade=hoja;dagger=daga;knife=cuchillo
@@ -159,9 +190,19 @@ object GameTerms {
         potion=poción;elixir=elixir;ether=éter;antidote=antídoto;medicine=medicina;herb=hierba;bandage=venda;food=comida;bread=pan;meat=carne;fish=pescado;apple=manzana;mushroom=champiñón;water=agua;milk=leche;honey=miel;egg=huevo;salt=sal
         ore=mineral;ingot=lingote;gem=gema;crystal=cristal;stone=piedra;wood=madera;leather=cuero;cloth=tela;bone=hueso;feather=pluma;fang=colmillo;claw=garra;scale=escama;hide=piel;pelt=piel;fur=piel;dust=polvo;shard=fragmento;fragment=fragmento;essence=esencia;soul=alma
         key=llave;map=mapa;book=libro;scroll=pergamino;letter=carta;note=nota;coin=moneda;torch=antorcha;lantern=farol;rope=cuerda;pickaxe=pico;shovel=pala;bucket=cubo;lockpick=ganzúa;chest=cofre;box=caja;bag=bolsa;pouch=bolsa;tools=herramientas;tool=herramienta;ticket=billete;medal=medalla;statue=estatua
+        berry=baya;grape=uva;fruit=fruta;orange=naranja;lemon=limón;peach=durazno;pear=pera;banana=plátano;cherry=cereza;strawberry=fresa;blueberry=arándano;melon=melón;watermelon=sandía;coconut=coco;nut=nuez;walnut=nuez;chestnut=castaña;acorn=bellota;olive=aceituna;fig=higo
+        vegetable=verdura;potato=papa;tomato=tomate;onion=cebolla;garlic=ajo;carrot=zanahoria;cabbage=col;lettuce=lechuga;pumpkin=calabaza;corn=maíz;wheat=trigo;rice=arroz;bean=frijol;pepper=pimienta;ginger=jengibre;flour=harina;sugar=azúcar;butter=mantequilla;cheese=queso;oil=aceite;wine=vino;beer=cerveza;juice=jugo;tea=té;coffee=café;soup=sopa;stew=estofado;cake=pastel;pie=tarta;cookie=galleta;candy=caramelo;sweet=dulce;chocolate=chocolate;jam=mermelada;salad=ensalada;sandwich=sándwich;snack=aperitivo;meal=comida;steak=filete;sausage=salchicha;bacon=tocino;ham=jamón;shrimp=camarón;crab=cangrejo;squid=calamar;salmon=salmón;trout=trucha;tuna=atún
+        grass=hierba;flower=flor;rose=rosa;lily=lirio;orchid=orquídea;lotus=loto;sunflower=girasol;tulip=tulipán;petal=pétalo;leaf=hoja;leaves=hojas;branch=rama;twig=ramita;stick=palo;root=raíz;bark=corteza;seed=semilla;sprout=brote;sapling=retoño;thorn=espina;vine=enredadera;moss=musgo;fern=helecho;clover=trébol;ivy=hiedra;bamboo=bambú;cactus=cactus;pollen=polen;nectar=néctar;sap=savia;resin=resina;pine cone=piña de pino;plank=tablón;lumber=madera;firewood=leña;bush=arbusto;seaweed=alga
+        dirt=tierra;soil=tierra;sand=arena;clay=arcilla;mud=barro;gravel=grava;rock=roca;boulder=roca;pebble=guijarro;sandstone=arenisca;limestone=caliza;marble=mármol;granite=granito;firestone=piedra de fuego;fairystone=piedra de hada;moonstone=piedra lunar;sunstone=piedra solar;gemstone=gema;whetstone=piedra de afilar;coal=carbón;charcoal=carbón;ash=ceniza;ember=ascua;amber=ámbar;ruby=rubí;sapphire=zafiro;emerald=esmeralda;topaz=topacio;amethyst=amatista;pearl=perla;opal=ópalo;garnet=granate;quartz=cuarzo;diamond=diamante;jewel=joya;jade=jade;coral=coral;meteorite=meteorito;nugget=pepita;metal=metal;scrap=chatarra;powder=polvo;gunpowder=pólvora
+        shell=concha;turtle shell=caparazón de tortuga;tortoise shell=caparazón de tortuga;crab shell=caparazón de cangrejo;beetle shell=caparazón de escarabajo;insect shell=caparazón de insecto;beast shell=caparazón de bestia;monster shell=caparazón de monstruo;dragon shell=caparazón de dragón;egg shell=cáscara de huevo;eggshell=cáscara de huevo;nutshell=cáscara de nuez
+        horn=cuerno;tusk=colmillo;tooth=diente;beak=pico;wing=ala;tail=cola;eye=ojo;ear=oreja;heart=corazón;skull=calavera;skin=piel;wool=lana;silk=seda;web=telaraña;spider web=telaraña;cobweb=telaraña;venom=veneno;blood=sangre;tear=lágrima;slime=baba;jelly=gelatina;antler=asta;mane=crin;paw=pata;tongue=lengua;brain=cerebro;carapace=caparazón
+        beast=bestia;monster=monstruo;animal=animal;wolf=lobo;bear=oso;boar=jabalí;deer=ciervo;rabbit=conejo;fox=zorro;lion=león;tiger=tigre;horse=caballo;cow=vaca;pig=cerdo;sheep=oveja;goat=cabra;chicken=pollo;bird=pájaro;eagle=águila;hawk=halcón;raven=cuervo;crow=cuervo;owl=búho;snake=serpiente;lizard=lagarto;turtle=tortuga;frog=rana;toad=sapo;rat=rata;spider=araña;scorpion=escorpión;insect=insecto;bug=bicho;ant=hormiga;bee=abeja;butterfly=mariposa;moth=polilla;beetle=escarabajo;dragonfly=libélula;firefly=luciérnaga;worm=gusano;snail=caracol;shark=tiburón;whale=ballena;octopus=pulpo;goblin=duende;ghost=fantasma;demon=demonio;troll=trol;giant=gigante;fairy=hada;phoenix=fénix;golem=gólem;griffin=grifo;unicorn=unicornio;wyvern=guiverno
+        cotton=algodón;linen=lino;thread=hilo;string=cuerda;yarn=hilo;fabric=tela;ribbon=cinta;button=botón;needle=aguja;nail=clavo;screw=tornillo;gear=engranaje;wire=alambre;pipe=tubo;chain=cadena;hook=gancho;spring=muelle;plate=placa;part=pieza;parts=piezas;machine=máquina;engine=motor;battery=batería;core=núcleo;lens=lente;glass=cristal;bottle=botella;vial=vial;flask=frasco;jar=tarro;cup=taza;bowl=cuenco;pot=olla;pan=sartén;kettle=tetera;spoon=cuchara;fork=tenedor;barrel=barril;crate=cajón;basket=cesta;sack=saco;backpack=mochila;candle=vela;lamp=lámpara;bell=campana;clock=reloj;mirror=espejo;comb=peine;umbrella=paraguas;flag=bandera;doll=muñeca;toy=juguete;ball=bola;royal jelly=jalea real;vampire=vampiro;witch=bruja;spirit=espíritu;smoke=humo;sweat=sudor;hardwood=madera dura;healing=curación;protection=protección;darkness=oscuridad;luck=suerte;death=muerte;courage=valor;wisdom=sabiduría;dream=sueño;drum=tambor;flute=flauta;harp=arpa;guitar=guitarra;painting=cuadro;vase=jarrón;chair=silla;table=mesa;bed=cama;door=puerta;window=ventana;ladder=escalera;tent=tienda;sail=vela;anchor=ancla;oar=remo;saddle=silla de montar;net=red;bait=cebo;trap=trampa;hoe=azada;saw=sierra;chisel=cincel;tongs=tenazas;anvil=yunque;fertilizer=fertilizante;soap=jabón;perfume=perfume;ink=tinta;paint=pintura;paper=papel;photo=foto;diary=diario;page=página;document=documento;blueprint=plano;recipe=receta;manual=manual;tome=tomo;rune=runa;seal=sello;emblem=emblema;badge=insignia;crest=blasón;totem=tótem;idol=ídolo;relic=reliquia;artifact=artefacto;trophy=trofeo;orb=orbe;sphere=esfera;cube=cubo;prism=prisma;star=estrella;flame=llama;snow=nieve;dew=rocío;cloud=nube;shadow=sombra;chunk=trozo;piece=trozo;lump=trozo;bundle=fardo;bone meal=harina de hueso;ointment=ungüento;salve=ungüento;pill=píldora;tonic=tónico;remedy=remedio;syrup=jarabe;incense=incienso
+        katar=katar;trident=tridente;claymore=mandoble;broadsword=espada ancha;cutlass=alfanje;scimitar=cimitarra;club=garrote;flail=mangual;javelin=jabalina;sling=honda;slingshot=resortera;boomerang=bumerán;quiver=carcaj;scabbard=vaina;sheath=vaina;hilt=empuñadura;musket=mosquete;grimoire=grimorio;scepter=cetro;sceptre=cetro;breastplate=coraza;chestplate=peto;cuirass=coraza;gorget=gorjal;bracers=brazales;bracer=brazal;pauldrons=hombreras;leggings=calzas;vest=chaleco;sash=faja;scarf=bufanda;socks=calcetines;sock=calcetín;dress=vestido;skirt=falda;tiara=tiara;circlet=diadema;brooch=broche;pendant=colgante;goggles=gafas;glasses=gafas;garment=prenda;clothes=ropa
         volume=volumen;mode=modo;log=registro;level=nivel;speed=velocidad;settings=ajustes;options=opciones;list=lista;menu=menú;size=tamaño;brightness=brillo;damage=daño;resistance=resistencia;defense=defensa;chance=probabilidad;bonus=bonificación;slot=ranura;type=tipo;effect=efecto;effects=efectos;points=puntos;rate=índice;duration=duración;tree=árbol;shop=tienda;quest=misión
         剣=espada;つるぎ=espada;刀=katana;大剣=espadón;短剣=daga;ナイフ=cuchillo;斧=hacha;オノ=hacha;槍=lanza;弓=arco;矢=flecha;杖=bastón;つえ=bastón;ハンマー=martillo;銃=pistola;盾=escudo;たて=escudo;鎧=armadura;よろい=armadura;兜=yelmo;かぶと=yelmo;帽子=sombrero;ぼうし=sombrero;服=ropa;ふく=ropa;ローブ=túnica
         手袋=guantes;靴=zapatos;くつ=zapatos;ブーツ=botas;指輪=anillo;ゆびわ=anillo;腕輪=brazalete;うでわ=brazalete;首飾り=collar;お守り=amuleto;薬=medicina;くすり=medicina;薬草=hierba curativa;やくそう=hierba curativa;ポーション=poción;鍵=llave;カギ=llave;かぎ=llave;釣り竿=caña de pescar;釣竿=caña de pescar
+        果実=fruta;実=fruto;ぶどう=uva;ブドウ=uva;りんご=manzana;リンゴ=manzana;ベリー=baya;花=flor;草=hierba;葉=hoja;枝=rama;根=raíz;種=semilla;きのこ=champiñón;キノコ=champiñón;木材=madera;丸太=tronco;砂=arena;土=tierra;粘土=arcilla;砂岩=arenisca;岩=roca;水晶=cristal;結晶=cristal;クリスタル=cristal;かけら=fragmento;欠片=fragmento;破片=fragmento;粉=polvo;灰=ceniza;石炭=carbón;真珠=perla;貝殻=concha;貝=concha;甲羅=caparazón;甲殻=caparazón;鱗=escama;ウロコ=escama;うろこ=escama;牙=colmillo;キバ=colmillo;爪=garra;ツメ=garra;角=cuerno;ツノ=cuerno;骨=hueso;羽=pluma;羽根=pluma;翼=ala;毛皮=piel;皮=piel;革=cuero;肉=carne;魚=pescado;卵=huevo;たまご=huevo;水=agua;塩=sal;はちみつ=miel;ハチミツ=miel;パン=pan;布=tela;糸=hilo;絹=seda;羊毛=lana;縄=cuerda;ロープ=cuerda;本=libro;手紙=carta;巻物=pergamino;箱=caja;瓶=botella;ランタン=farol;たいまつ=antorcha;鏡=espejo;鈴=campana;人形=muñeca;涙=lágrima;血=sangre;心臓=corazón;目玉=ojo;蟻=hormiga;アリ=hormiga;蛾=polilla;蝶=mariposa;石像=estatua;像=estatua;印=sello;紋章=emblema;インゴット=lingote;釘=clavo;歯車=engranaje;機械=máquina
         音量=volumen;モード=modo;ログ=registro;記録=registro;画面=pantalla;レベル=nivel;鉱石=mineral;宝石=gema;石=piedra
     """)
 
@@ -171,17 +212,22 @@ object GameTerms {
         handmade=hecho a mano;handcrafted=hecho a mano;weathered=desgastado;worn=desgastado;rusty=oxidado;rusted=oxidado;broken=roto;old=viejo;ancient=antiguo;new=nuevo;cursed=maldito;blessed=bendito;holy=sagrado;sacred=sagrado;dark=oscuro;enchanted=encantado;magic=mágico;magical=mágico;legendary=legendario;rare=raro;common=común;epic=épico;simple=sencillo;basic=básico;fine=refinado;reinforced=reforzado
         sharp=afilado;heavy=pesado;light=ligero;small=pequeño;large=grande;big=grande;empty=vacío;poisoned=envenenado;poison=de veneno;healing=curativo;flaming=llameante;frozen=congelado;burning=ardiente;ornate=ornamentado;cracked=agrietado;tattered=raído;torn=rasgado;training=de entrenamiento;practice=de práctica;hunting=de caza;fishing=de pesca;gathering=de recolección;mining=de minería;throwing=arrojadizo;ceremonial=ceremonial;royal=real;ritual=ritual
         fire=de fuego;ice=de hielo;frost=de escarcha;water=de agua;wind=de viento;earth=de tierra;lightning=de rayo;thunder=de trueno;shadow=de sombra;blood=de sangre;moon=de la luna;sun=del sol.;health=de salud;mana=de maná;stamina=de resistencia;strength=de fuerza;speed=de velocidad;power=de poder;war=de guerra;battle=de batalla;combat=de combate;hunter's=de cazador;knight's=de caballero;mage's=de mago;wizard's=de mago;king's=del rey.;soldier's=de soldado
-        voice=de voz;music=de música;sound=de sonido;effects=de efectos;event=de eventos;item=de objetos;weapon=de arma;armor=de armadura;equipment=de equipamiento;skill=de habilidad;skills=de habilidades;quest=de misiones;enemy=de enemigo;character=de personaje;party=de grupo;camera=de cámara;screen=de pantalla;text=de texto;window=de ventana;button=de botones;control=de control;game=de juego;inventory=de inventario;crafting=de fabricación;recipe=de recetas;difficulty=de dificultad;display=de pantalla;save=de guardado;message=de mensajes;attack=de ataque;defense=de defensa;critical=crítico;experience=de experiencia;elemental=elemental;physical=físico;magical=mágico;movement=de movimiento;vibration=de vibración
-        master=general;photo=foto.;story=historia.;auto=automático;screenshot=de captura;battle=de combate
+        fresh=fresco;rotten=podrido;ripe=maduro;raw=crudo;cooked=cocinado;grilled=a la parrilla.;roasted=asado;boiled=cocido;fried=frito;baked=horneado;smoked=ahumado;dried=seco;dry=seco;burnt=quemado;burned=quemado;spicy=picante;sweet=dulce;sour=ácido;bitter=amargo;salted=salado;hot=caliente;cold=frío;warm=cálido;wet=mojado;delicious=delicioso
+        pretty=bonito;beautiful=hermoso;ugly=feo;strange=extraño;mysterious=misterioso;nameless=sin nombre.;unknown=desconocido;ordinary=corriente;odd=raro;lost=perdido;hidden=oculto;forgotten=olvidado;ruined=en ruinas.;damaged=dañado;eroded=erosionado;corroded=corroído;crushed=machacado;chipped=mellado;shattered=hecho añicos;polished=pulido;refined=refinado;pure=puro;clear=transparente;cloudy=turbio;shiny=brillante;shining=brillante;glowing=resplandeciente;glittering=reluciente;sparkling=centelleante;radiant=radiante;dull=apagado;soft=blando;hard=duro;thick=grueso;thin=fino;long=largo;short=corto;tiny=diminuto;huge=enorme;giant=gigante;massive=enorme;round=redondo;flat=plano;hollow=hueco;sturdy=resistente;fragile=frágil;flexible=flexible;smooth=liso;rough=áspero;sticky=pegajoso;slimy=viscoso;fluffy=esponjoso;wild=silvestre;tasty=sabroso
+        red=rojo;blue=azul;green=verde;yellow=amarillo;black=negro;white=blanco;gray=gris;grey=gris;purple=morado;pink=rosa.;brown=marrón;crimson=carmesí;scarlet=escarlata;azure=celeste;rainbow=arcoíris.;colorful=colorido;striped=a rayas.;toxic=tóxico;venomous=venenoso;demonic=demoníaco;divine=divino;spectral=espectral;celestial=celestial;lunar=lunar;solar=solar;arcane=arcano;haunted=embrujado;evil=malvado;heroic=heroico;noble=noble;precious=precioso;valuable=valioso;cheap=barato;expensive=caro;improved=mejorado;advanced=avanzado;superior=superior;greater=mayor;lesser=menor;special=especial;secret=secreto;mechanical=mecánico;electric=eléctrico;homemade=casero
+        animal=de animal;bat=de murciélago;poisonous=venenoso;volcanic=volcánico;blacksmith=de herrero;herbal=de hierbas;sleeping=somnífero;lucky=de la suerte;sweat=de sudor;giant's=de gigante;night=nocturno;morning=de la mañana;sea=de mar;ocean=del océano.;river=de río;forest=de bosque;mountain=de montaña;desert=de desierto;swamp=de pantano;cave=de cueva;spring=de manantial;winter=de invierno;summer=de verano;life=de vida;energy=de energía;restraint=de sujeción;cooking=de cocina;repair=de reparación;sewing=de coser;travel=de viaje;traveler's=de viajero;pirate=de pirata;witch's=de bruja;warrior's=de guerrero;thief's=de ladrón;sage's=de sabio;hero's=del héroe.;queen's=de la reina;merchant's=de mercader;platinum=de platino;tin=de estaño;brass=de latón;lead=de plomo;orichalcum=de oricalco;adamantite=de adamantita;adamantium=de adamantio;titanium=de titanio;ivory=de marfil;ebony=de ébano;oak=de roble;pine=de pino;birch=de abedul;maple=de arce;cedar=de cedro;willow=de sauce;straw=de paja;velvet=de terciopelo;porcelain=de porcelana;clay=de arcilla;paper=de papel;core=de núcleo
+        voice=de voz;music=de música;sound=de sonido;effects=de efectos;event=de eventos;item=de objetos;weapon=de arma;armor=de armadura;equipment=de equipamiento;skill=de habilidad;skills=de habilidades;quest=de misiones;enemy=de enemigo;character=de personaje;party=de grupo;camera=de cámara;screen=de pantalla;text=de texto;window=de ventana;button=de botones;control=de control;game=de juego;inventory=de inventario;crafting=de fabricación;recipe=de recetas;difficulty=de dificultad;display=de pantalla;save=de guardado;message=de mensajes;attack=de ataque;defense=de defensa;critical=crítico;experience=de experiencia;elemental=elemental;physical=físico;movement=de movimiento;vibration=de vibración
+        master=general;photo=foto.;story=historia.;auto=automático;screenshot=de captura
         鉄の=de hierro;鉄=de hierro;てつ=de hierro;鋼=de acero;はがね=de acero;鋼鉄=de acero;木=de madera;木製=de madera;革=de cuero;皮=de cuero;かわ=de cuero;銀=de plata;ぎん=de plata;金=de oro;黄金=de oro;青銅=de bronce;銅=de cobre;どう=de cobre;石=de piedra;骨=de hueso;水晶=de cristal;竜=de dragón;ドラゴン=de dragón
         古い=viejo;古びた=desgastado;錆びた=oxidado;さびた=oxidado;壊れた=roto;手作り=hecho a mano;呪われた=maldito;聖なる=sagrado;伝説=legendario;魔法=mágico;炎=de fuego;火=de fuego;氷=de hielo;雷=de rayo;風=de viento;水=de agua;光=de luz;闇=de oscuridad;毒=de veneno;勇者=del héroe.;騎士=de caballero;王=del rey.
+        新鮮な=fresco;名もなき=sin nombre.;名もない=sin nombre.;きれいな=bonito;美しい=hermoso;不思議な=misterioso;謎の=misterioso;普通の=corriente;大型=grande;巨大な=gigante;風化した=erosionado;凍った=congelado;乾いた=seco;腐った=podrido;赤い=rojo;青い=azul;緑=verde;黒い=negro;白い=blanco;黄色い=amarillo;虹色=arcoíris.;虹=arcoíris.;柔らかい=blando;硬い=duro;太い=grueso;細い=fino;重い=pesado;鋭い=afilado;新しい=nuevo;動物=de animal;獣=de bestia;ケモノ=de bestia;鳥=de pájaro;海=de mar;森=de bosque;月=de la luna;太陽=del sol.;妖精=de hada;狼=de lobo;オオカミ=de lobo;熊=de oso;クモ=de araña;亀=de tortuga;カメ=de tortuga
         ボイス=de voz;音声=de voz;音楽=de música;効果音=de efectos;写真=foto.;イベント=de eventos;採集=de recolección;回復=curativo;力=de fuerza;小さな=pequeño;大きな=grande
     """)
 
     /** Etiquetas hechas, y tras la barra una forma breve si se entiende sola. */
     private val TERMS: Map<String, String> = table("""
         accept=Aceptar;cancel=Cancelar;confirm=Confirmar;return=Volver;close=Cerrar;exit=Salir;quit=Salir
-        yes=Sí;no=No;ok=Aceptar;next=Siguiente;previous=Anterior;select=Seleccionar;details=Detalles;help=Ayuda;sort=Ordenar
+        yes=Sí;no=No;ok=Aceptar;on=Activado|Sí;off=Desactivado|No;go=Ir;next=Siguiente;previous=Anterior;select=Seleccionar;details=Detalles;help=Ayuda;sort=Ordenar
         start=Empezar;continue=Continuar;resume=Reanudar;retry=Reintentar;pause=Pausa;new game=Nueva partida;load game=Cargar partida
         save game=Guardar partida;save data=Datos guardados;load=Cargar;delete=Borrar;overwrite=Sobrescribir
         quick save=Guardado rápido;quick load=Carga rápida;auto save=Autoguardado;autosave=Autoguardado;main menu=Menú principal
@@ -221,8 +267,8 @@ object GameTerms {
         critical rate=Probabilidad de crítico;critical damage=Daño crítico;critical chance=Probabilidad de crítico;attack power=Poder de ataque;attack speed=Velocidad de ataque;magic attack=Ataque mágico;magic defense=Defensa mágica;physical attack=Ataque físico;physical defense=Defensa física;magic power=Poder mágico;dexterity=Destreza;wisdom=Sabiduría;charisma=Carisma;endurance=Aguante
         poison=Veneno;poisoned=Envenenado;stun=Aturdimiento;stunned=Aturdido;sleep=Sueño;paralysis=Parálisis;burn=Quemadura;bleed=Sangrado;silence=Silencio;blind=Ceguera;buff=Mejora;debuff=Penalización;cooldown=Enfriamiento;combo=Combo;parry=Desviar;heal=Curar;revive=Revivir;summon=Invocar
         chain mail=Cota de malla;plate armor=Armadura de placas;light armor=Armadura ligera;heavy armor=Armadura pesada;health potion=Poción de salud;mana potion=Poción de maná;first aid kit=Botiquín;map fragment=Fragmento de mapa
-        photo=Foto;current level=Nivel actual;next level=Siguiente nivel;current weapon=Arma actual;current quest=Misión actual;switch weapon=Cambiar de arma;switch weapons=Cambiar de arma;switch character=Cambiar de personaje;change weapon=Cambiar de arma;open map=Abrir mapa;save point=Punto de guardado;party members=Miembros del grupo
+        ui scale=Escala de la interfaz|Escala;text scale=Escala del texto|Escala;render scale=Escala de resolución|Escala;resolution scale=Escala de resolución|Escala;hide ui=Ocultar interfaz|Ocultar;hide hud=Ocultar interfaz|Ocultar;hide helmet=Ocultar casco;stone of fire=Piedra de fuego;crew=Equipo;photo=Foto;current level=Nivel actual;next level=Siguiente nivel;current weapon=Arma actual;current quest=Misión actual;switch weapon=Cambiar de arma;switch weapons=Cambiar de arma;switch character=Cambiar de personaje;change weapon=Cambiar de arma;open map=Abrir mapa;save point=Punto de guardado;party members=Miembros del grupo
         メニュー=Menú;写真モード=Modo foto|Foto;フォトモード=Modo foto|Foto;イベントログ=Registro de eventos|Registro;採集道具=Herramientas de recolección|Herramientas;メモ=Nota;並べ替え=Ordenar;詳細=Detalles;選択=Seleccionar;会心の一撃=Golpe crítico;クリティカル=Crítico;ダメージ=Daño;レベルアップ=Subida de nivel;走る=Correr;ジャンプ=Saltar;調合=Alquimia;合成=Fabricación;記録=Registro
-        毒=Veneno;どく=Veneno;麻痺=Parálisis;眠り=Sueño;混乱=Confusión;素材=Materiales;消耗品=Consumibles;回復薬=Poción curativa;宝箱=Cofre;音量=Volumen;ボイス音量=Volumen de voz|Voz
+        毒=Veneno;どく=Veneno;麻痺=Parálisis;眠り=Sueño;混乱=Confusión;消耗品=Consumibles;回復薬=Poción curativa;宝箱=Cofre;音量=Volumen;ボイス音量=Volumen de voz|Voz
     """)
 }

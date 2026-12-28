@@ -78,6 +78,20 @@ object TextFilter {
         "am", "an", "as", "at", "be", "by", "do", "go", "he", "hi", "if", "in", "is", "it", "me", "my", "no", "of", "oh", "ok",
         "on", "or", "so", "to", "up", "us", "we",
     )
+    /** De ellas, las que un menú sí pone solas. Las demás («We», «Us», «In») solas son un icono mal leído. */
+    private val SHORT_LABELS = setOf("ok", "no", "go", "on", "up", "hi", "do", "oh")
+
+    /**
+     * Si [text], que está solo en su sitio de la pantalla, es un icono que se leyó como palabra. [confidence]: la del lector, o negativa si
+     * no la da. [ratio]: el alto entre el ancho; dos letras no son nunca mucho más altas que anchas. Con un signo es una frase cortada.
+     */
+    fun isGhost(text: String, confidence: Float, ratio: Float): Boolean {
+        val word = text.trim().lowercase()
+        if (word.length > 2 || word !in SHORT_WORDS) return false
+        return word !in SHORT_LABELS || confidence in 0f..GHOST_CONFIDENCE || ratio > 1.6f
+    }
+
+    private const val GHOST_CONFIDENCE = 0.75f
     private val TIME_WORDS = setOf(
         "am", "pm", "a", "h", "s", "min", "sec", "hrs", "utc", "at",
         "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june", "jul", "july",
