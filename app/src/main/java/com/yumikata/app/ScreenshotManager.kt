@@ -83,7 +83,7 @@ class ScreenshotManager(private val a11y: PlayTranslateAccessibilityService) : L
         if (pacing.floorActive(displayId, System.currentTimeMillis())) {
             return MIN_SCREENSHOT_INTERVAL_MS
         }
-        val userMs = Prefs(a11y).captureIntervalMs
+        val userMs = Prefs(a11y).lookMs
         return maxOf(userMs, MIN_SCREENSHOT_INTERVAL_MS)
     }
 

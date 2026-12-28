@@ -99,7 +99,8 @@ class SettingsActivity : PageActivity() {
         section("Cuándo se captura")
         slider(
             "Pausa entre lecturas",
-            "Más corta: responde antes. Más larga: gasta menos batería y deja más potencia al juego.",
+            "Lo que espera entre dos lecturas de una escena que no para. Un menú o un diálogo nuevos no la esperan. " +
+                "Cambiarla pasa a «Personalizado».",
             1..20, (prefs.captureIntervalSec * 2).toInt(), { "%.1f s".format(it / 2f) },
         ) { prefs.captureIntervalSec = it / 2f }
         switch(
@@ -382,10 +383,23 @@ class SettingsActivity : PageActivity() {
     private fun Page.performance() {
         section("Cuánto trabaja Traductor")
         for (mode in Performance.entries) {
-            row(mode.title, mode.summary, if (mode == prefs.performance) "Activo" else null) { prefs.performance = mode; redraw() }
+            row(mode.title, mode.summary, if (mode == prefs.performance && !prefs.customPace) "Activo" else null) {
+                prefs.performance = mode
+                redraw()
+            }
         }
-        note("Se puede cambiar con la traducción en marcha y cada juego recuerda el suyo. La pausa actual es de %.1f s; se afina en Captura."
-            .format(prefs.captureIntervalSec))
+        if (prefs.customPace) {
+            row(
+                "Personalizado", "%s, con una pausa de %.1f s en lugar de %.1f s."
+                    .format(prefs.performance.title, prefs.captureIntervalSec, prefs.performance.intervalSec), "Activo",
+            )
+            button("Restaurar los valores recomendados", primary = false) { prefs.performance = prefs.performance; redraw() }
+        }
+        prefs.intervalBeforeFix?.let { old ->
+            note("Tu pausa entre lecturas estaba en %.1f s, que no es la de ningún modo, y se corrigió al actualizar.".format(old))
+            button("Recuperar la pausa de %.1f s".format(old), primary = false) { prefs.closeIntervalFix(restore = true); redraw() }
+        }
+        note("Se puede cambiar con la traducción en marcha y cada juego recuerda el suyo. La pausa se afina en Captura.")
         section("Medir")
         row("Diagnóstico", "Tiempos de cada paso, capturas ahorradas, memoria y comparación de motores.") { open<DiagnosticsActivity>() }
         section("Memoria")

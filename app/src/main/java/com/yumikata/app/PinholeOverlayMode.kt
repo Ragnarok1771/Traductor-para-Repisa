@@ -222,7 +222,7 @@ class PinholeOverlayMode(
     override fun dismiss() {
         CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
         resetState()
-        engine.scheduleNext(Prefs(service).captureIntervalMs)
+        engine.scheduleNext(Prefs(service).lookMs)
     }
 
     /** Rotation: [dismiss]'s hide-and-forget, paced by
@@ -346,7 +346,7 @@ class PinholeOverlayMode(
             // Backend unavailable (service unbinding / mid-swap). Retry
             // unconditionally — recovery must not wait for a delivery.
             engine.forceNext()
-            return prefs.captureIntervalMs
+            return prefs.lookMs
         }
         if (CaptureBackendResolver.activeOverlayUi == null) {
             // Overlay host gone (accessibility service died; reresolve may lag
@@ -356,7 +356,7 @@ class PinholeOverlayMode(
             // will drop. Poll-retry until the host returns or reresolve stops
             // this mode.
             engine.forceNext()
-            return prefs.captureIntervalMs
+            return prefs.lookMs
         }
         cycleNum++
 
@@ -426,7 +426,7 @@ class PinholeOverlayMode(
                 // State cleared + overlay hidden: the rebuild cycle must run
                 // even if the post-rotation screen goes immediately static.
                 engine.forceNext()
-                return prefs.captureIntervalMs
+                return prefs.lookMs
             }
 
             // Build FrameCoordinates for this cycle. At identity scale
@@ -491,7 +491,7 @@ class PinholeOverlayMode(
                 // Preserve the retry-every-interval*3 semantics under the
                 // gate — parking here would hide the failure.
                 engine.forceNext()
-                return prefs.captureIntervalMs * 3
+                return prefs.lookMs * 3
             }
 
             val bitmapRects = coords.viewListToBitmap(rects)
@@ -532,7 +532,7 @@ class PinholeOverlayMode(
             val mustRead = forcedLook || typewriterDeadlineMs != null || gateBoxes != null && !comparable ||
                 gateBoxes?.any { it.translatedText.isEmpty() } == true
             val look = LiveStats.timed(LiveStats.Stage.CHANGES) {
-                lookGate.look(raw, crop, ignored, prefs.pace, nowMs, mustRead, engine.inInputBurst())
+                lookGate.look(raw, crop, ignored, prefs.pace, nowMs, mustRead, engine.inInputBurst(), prefs.readGapMs)
             }
             LiveStats.looked(frame.capturedAtMs, lookGate.changed > 0)
             if (look != LookGate.Look.READ) {
@@ -656,7 +656,7 @@ class PinholeOverlayMode(
                     tombstones.clear()
                     CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
                     engine.forceNext()
-                    return prefs.captureIntervalMs
+                    return prefs.lookMs
                 }
             }
             if (pipeline != null) {
@@ -865,7 +865,7 @@ class PinholeOverlayMode(
                 LiveStats.doing = LiveStats.Doing.TRANSLATING
                 val translated = OverlayToolkit.translatePlaceholders(
                     service, placeholders,
-                    everyMs = maxOf(prefs.captureIntervalMs, WATCH_MIN_MS),
+                    everyMs = maxOf(prefs.lookMs, WATCH_MIN_MS),
                     moved = { pending ->
                         // Esta captura no cuenta como mirada: el ciclo siguiente mira por su cuenta.
                         engine.recheckNext()

@@ -11,6 +11,7 @@ import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -72,6 +73,18 @@ abstract class PageActivity : AppCompatActivity() {
 
     /** Vuelve a dibujar conservando el desplazamiento y el elemento enfocado. */
     protected fun redraw() {
+        // Quitar una fila le cancela el toque, y eso puede pedir otro dibujo: uno dentro de otro deja huecos y cierra la app.
+        if (drawing) {
+            scroll.post(::redraw)
+            return
+        }
+        drawing = true
+        try { draw() } finally { drawing = false }
+    }
+
+    private var drawing = false
+
+    private fun draw() {
         val y = scroll.scrollY
         val focused = page.focusedIndex()
         page.clear()
@@ -176,7 +189,7 @@ class Page(private val ctx: Context, val root: LinearLayout) {
         }
     }
 
-    /** Barra de valores: táctil o con izquierda/derecha del mando. */
+    /** Barra de valores: táctil, o con el mando pulsando A y luego izquierda o derecha. */
     fun slider(
         title: String, subtitle: String? = null, range: IntRange, current: Int,
         format: (Int) -> String, onChange: (Int) -> Unit,
@@ -189,9 +202,26 @@ class Page(private val ctx: Context, val root: LinearLayout) {
             contentDescription = title
             minimumHeight = ctx.dp(44)
             background = focusBackground(ctx)
+            // Recorrer la lista con el mando no debe cambiar valores: la barra solo se mueve tras pulsar A sobre ella.
+            var editing = false
+            fun edit(on: Boolean) {
+                editing = on
+                value.text = format(range.first + progress).let { if (on) "◀ $it ▶" else it }
+            }
+            setOnFocusChangeListener { _, focused -> if (!focused && editing) edit(false) }
+            setOnKeyListener { _, key, event ->
+                when (key) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                        if (event.action == KeyEvent.ACTION_UP) edit(!editing)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> !editing
+                    else -> false
+                }
+            }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    value.text = format(range.first + progress)
+                    value.text = format(range.first + progress).let { if (editing) "◀ $it ▶" else it }
                     // Con el mando no hay "soltar": cada paso es definitivo.
                     if (fromUser && !dragging) onChange(range.first + progress)
                 }

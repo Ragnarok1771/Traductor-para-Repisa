@@ -132,6 +132,44 @@ class Prefs(context: Context) {
     val captureIntervalMs: Long
         get() = (maxOf(captureIntervalSec, if (Heat.slowsDown) Performance.BATTERY.intervalSec else 0f) * 1000).toLong()
 
+    /**
+     * Cada cuánto se mira si la pantalla cambió, que cuesta unos milisegundos. Una pausa larga espacia las lecturas de
+     * una escena que no para, pero nunca las miradas: con 9 s de sueño fijo, un menú nuevo esperaba hasta 9 s.
+     */
+    val lookMs: Long get() = minOf(captureIntervalMs, (pace.intervalSec * 1000).toLong()) / 2
+
+    /** Lo mínimo entre dos lecturas de una escena que no para, si la persona alargó la pausa de su modo. */
+    val readGapMs: Long get() = if (captureIntervalMs > pace.intervalSec * 1000) captureIntervalMs else 0
+
+    /** La pausa no es la del modo elegido: lo que se usa ya no es ese modo. */
+    val customPace: Boolean get() = captureIntervalSec != performance.intervalSec
+    val paceTitle: String get() = if (customPace) "Personalizado" else performance.title
+
+    /** La pausa que había antes de que la 0.4.7 la corrigiera, o nulo si no la corrigió o ya se decidió. */
+    val intervalBeforeFix: Float? get() = sp.getFloat("capture_interval_before_047", 0f).takeIf { it > 0 }
+
+    /**
+     * Hasta la 0.4.6 la barra de la pausa se movía sin querer con el mando y el modo seguía llamándose igual. Se
+     * corrige una vez, solo lo que ningún modo usa y solo en el juego activo; en los demás se ve como «Personalizado».
+     */
+    fun fixOldPace() {
+        if (sp.getBoolean("pace_fixed_047", false)) return
+        val old = captureIntervalSec
+        val fix = old > Performance.entries.maxOf { it.intervalSec }
+        sp.edit {
+            putBoolean("pace_fixed_047", true)
+            if (fix) putFloat("capture_interval_before_047", old)
+        }
+        if (fix) performance = performance
+    }
+
+    /** [restore]: la pausa larga era a propósito. */
+    fun closeIntervalFix(restore: Boolean) {
+        val old = intervalBeforeFix ?: return
+        if (restore) captureIntervalSec = old
+        sp.edit { remove("capture_interval_before_047") }
+    }
+
     /** El modo con el que se trabaja ahora: el elegido, salvo que el aparato esté frenando por calor ([Heat]). */
     val pace: Performance get() = if (Heat.slowsDown) Performance.BATTERY else performance
 

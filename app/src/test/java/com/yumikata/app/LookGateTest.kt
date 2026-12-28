@@ -207,7 +207,7 @@ class LookGateTest {
 
     @Test fun `una pantalla quieta sin texto se lee una vez, y de nuevo cada mucho por seguridad`() = eachTier {
         val grabs = source.grabs
-        repeat(PinholeCalibration.GATE_RECONCILE_EVERY_SKIPS) { cycle() }
+        repeat(PinholeCalibration.GATE_RECONCILE_EVERY_SKIPS / 2 - 2) { cycle() } // en cada pausa se mira dos veces
         assertEquals(1, reader.reads)
         assertTrue("se sigue mirando", source.grabs >= grabs + 20)
         repeat(5) { cycle() }

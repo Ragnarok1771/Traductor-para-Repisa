@@ -61,4 +61,46 @@ class DiagnosticsTest {
         prefs.switchGame("Atelier")
         assertEquals(Performance.DIALOGUE, prefs.performance)
     }
+
+    @Test fun `cambiar la pausa es Personalizado y elegir el modo la repone`() {
+        val prefs = Prefs(RuntimeEnvironment.getApplication())
+        prefs.captureIntervalSec = 3f
+        assertEquals("Personalizado", prefs.paceTitle)
+        assertEquals("Mirar no espera la pausa larga", 500L, prefs.lookMs)
+        assertEquals(3000L, prefs.readGapMs)
+        prefs.performance = prefs.performance
+        assertEquals("Equilibrado", prefs.paceTitle)
+        assertEquals(0L, prefs.readGapMs)
+    }
+
+    /** La aplicación ya lo corrigió al arrancar esta prueba. */
+    private fun forgetFix() = RuntimeEnvironment.getApplication().getSharedPreferences(Prefs.FILE, 0).edit().remove("pace_fixed_047").commit()
+
+    @Test fun `la pausa de nueve segundos heredada se corrige una vez, se avisa y se puede recuperar`() {
+        val prefs = Prefs(RuntimeEnvironment.getApplication())
+        prefs.setGameGlossary("Otro", "")
+        prefs.switchGame("Otro")
+        prefs.captureIntervalSec = 4f
+        prefs.switchGame("")
+        prefs.captureIntervalSec = 9f
+        prefs.overlayMarginDp = 7
+        forgetFix()
+        prefs.fixOldPace()
+        assertEquals(1f to 9f, prefs.captureIntervalSec to prefs.intervalBeforeFix)
+        assertEquals(7, prefs.overlayMarginDp)
+        prefs.closeIntervalFix(restore = true)
+        assertEquals(9f to null, prefs.captureIntervalSec to prefs.intervalBeforeFix)
+        prefs.fixOldPace()
+        assertEquals("Lo recuperado a propósito se respeta", 9f, prefs.captureIntervalSec)
+        prefs.switchGame("Otro")
+        assertEquals("Los otros juegos no se tocan", 4f, prefs.captureIntervalSec)
+    }
+
+    @Test fun `una pausa que es la de otro modo no se corrige`() {
+        val prefs = Prefs(RuntimeEnvironment.getApplication())
+        prefs.captureIntervalSec = 1.5f
+        forgetFix()
+        prefs.fixOldPace()
+        assertEquals(1.5f to null, prefs.captureIntervalSec to prefs.intervalBeforeFix)
+    }
 }

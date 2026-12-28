@@ -55,6 +55,7 @@ internal class LookGate {
      */
     fun look(
         raw: Bitmap, crop: Rect, exclude: List<Rect>, pace: Performance, nowMs: Long, forced: Boolean = false, input: Boolean = false,
+        readGapMs: Long = 0,
     ): Look {
         deadlineMs = null
         val previous = last
@@ -98,10 +99,10 @@ internal class LookGate {
         }
         if (!forced && !net) {
             val due = readAtMs + when {
-                fresh == 0 -> pace.restingReadMs
-                fresh < FRESH_BLOCKS -> pace.animatedReadMs
+                fresh == 0 -> maxOf(readGapMs, pace.restingReadMs)
+                fresh < FRESH_BLOCKS -> maxOf(readGapMs, pace.animatedReadMs)
                 idleReads < IDLE_READS || input && fresh >= SCREEN_BLOCKS -> 0
-                else -> pace.animatedReadMs
+                else -> maxOf(readGapMs, pace.animatedReadMs)
             }
             if (nowMs < due) return skip().also { deadlineMs = due }
         }

@@ -215,7 +215,7 @@ internal class LiveCycleEngine(
 
     private fun retryDelay(): Long {
         failures++
-        return (Prefs(service).captureIntervalMs shl (failures - 1).coerceAtMost(5)).coerceAtMost(MAX_RETRY_MS)
+        return (Prefs(service).lookMs * 2 shl (failures - 1).coerceAtMost(5)).coerceAtMost(MAX_RETRY_MS)
     }
 
     /** Dónde nació el error. En el APK los nombres van acortados: se descifran con su mapa (`scripts/retrace.sh`). */
@@ -248,10 +248,10 @@ internal class LiveCycleEngine(
 
     /** Cuánto esperar antes de la siguiente mirada: menos si se acaba de pulsar algo. */
     fun pace(): Long {
-        val interval = Prefs(service).captureIntervalMs
+        val interval = Prefs(service).lookMs
         return when {
             SystemClock.uptimeMillis() < closeWatchUntilMs -> LookGate.STEP_MS
-            inInputBurst() -> maxOf(source()?.minCaptureIntervalMs ?: 500L, interval / 4)
+            inInputBurst() -> maxOf(source()?.minCaptureIntervalMs ?: 500L, interval / 2)
             else -> interval
         }
     }

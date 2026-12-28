@@ -237,7 +237,7 @@ class ReconcilerLiveMode(
     override fun dismiss() {
         CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
         resetState()
-        engine.scheduleNext(Prefs(service).captureIntervalMs)
+        engine.scheduleNext(Prefs(service).lookMs)
     }
 
     /** Rotation: same shape as [dismiss] — hide, forget, look again — but
@@ -319,16 +319,16 @@ class ReconcilerLiveMode(
             // stream that is no longer provably clean. Rebuild through the
             // mutator; our scope is cancelled inside this call.
             service.onStreamKindChanged()
-            return prefs.captureIntervalMs
+            return prefs.lookMs
         }
         val mgr = liveSource()
         if (mgr == null) {
             engine.forceNext()
-            return prefs.captureIntervalMs
+            return prefs.lookMs
         }
         if (CaptureBackendResolver.activeOverlayUi == null) {
             engine.forceNext()
-            return prefs.captureIntervalMs
+            return prefs.lookMs
         }
 
         // Visibility guard — see the class doc. Keyed to THIS instance's
@@ -427,7 +427,7 @@ class ReconcilerLiveMode(
             if (screenshotW != 0 && (raw.width != screenshotW || raw.height != screenshotH)) {
                 Log.w(TAG, "Capture dims changed (${screenshotW}x$screenshotH → ${raw.width}x${raw.height}), clearing state")
                 clearDisplayed()
-                return prefs.captureIntervalMs
+                return prefs.lookMs
             }
 
             // (Identity itself is enforced upstream: the capture source
@@ -465,7 +465,7 @@ class ReconcilerLiveMode(
                 if (frame.includesOwnOverlays) CaptureBackendResolver.activeOverlayUi?.ownChromeRects(displayId).orEmpty()
                 else emptyList()
             val look = LiveStats.timed(LiveStats.Stage.CHANGES) {
-                lookGate.look(raw, crop, ignored, prefs.pace, lookMs, mustRead, engine.inInputBurst())
+                lookGate.look(raw, crop, ignored, prefs.pace, lookMs, mustRead, engine.inInputBurst(), prefs.readGapMs)
             }
             LiveStats.looked(captureAtMs, lookGate.changed > 0)
             val lifted = presenter.rendersOverlays && holdDeadlineMs == null && lift(lookMs)
@@ -519,7 +519,7 @@ class ReconcilerLiveMode(
                 } else if (pipeLeft != cropLeft || pipeTop != cropTop) {
                     Log.w(TAG, "Crop offsets changed ($cropLeft,$cropTop → $pipeLeft,$pipeTop), clearing state")
                     clearDisplayed()
-                    return prefs.captureIntervalMs
+                    return prefs.lookMs
                 }
                 cropWidth = pipeline.cropWidth; cropHeight = pipeline.cropHeight
             }
@@ -647,7 +647,7 @@ class ReconcilerLiveMode(
             }
             val finalAnchors = presenter.present(
                 toTranslate, frame, cropLeft, cropTop,
-                everyMs = if (contaminated) Long.MAX_VALUE else maxOf(prefs.captureIntervalMs, WATCH_MIN_MS),
+                everyMs = if (contaminated) Long.MAX_VALUE else maxOf(prefs.lookMs, WATCH_MIN_MS),
                 moved = { pending ->
                     if (contaminated) pending.map { false } else {
                         // Esta captura no cuenta como mirada: el ciclo siguiente mira por su cuenta.

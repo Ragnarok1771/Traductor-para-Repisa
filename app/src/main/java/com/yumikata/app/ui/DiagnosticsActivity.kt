@@ -116,7 +116,7 @@ class DiagnosticsActivity : PageActivity() {
         val used = TranslationBackendRegistry.orderedBackends().firstOrNull {
             it.isUsable(com.yumikata.app.language.SourceLanguageProfiles[prefs.sourceLangId].translationCode, prefs.targetLang)
         }
-        appendLine("Traductor ${BuildConfig.VERSION_NAME} · ${prefs.performance.title} · mira cada ${prefs.captureIntervalMs} ms")
+        appendLine("Traductor ${BuildConfig.VERSION_NAME} · ${prefs.paceTitle} · pausa elegida ${prefs.captureIntervalMs} ms · mira cada ${prefs.lookMs} ms")
         appendLine("Lectura: $ocr")
         appendLine("Traducción: ${used?.displayName ?: "sin motor"}" + if (used?.id == LingvaBackend.ID) " (en línea)" else "")
         appendLine("Modelo avanzado: " + if (MnnTranslator.getInstance(applicationContext).isLoaded) "cargado" else "sin cargar")

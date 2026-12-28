@@ -301,6 +301,16 @@ class MainActivity : AppCompatActivity() {
                 "Descargando ${busy.name}" + (if (d.total > 0) " (${d.received * 100 / d.total} %)" else "…") to "Ver"
             }
             pending.isNotEmpty() -> "Falta por descargar: ${pending.joinToString(", ") { it.name }}" to "Descargar"
+            prefs.intervalBeforeFix != null -> {
+                alert.visibility = View.VISIBLE
+                alert.addView(
+                    label("Se corrigió la pausa entre lecturas: de %.1f s a %.1f s. Puedes recuperarla en Rendimiento."
+                        .format(prefs.intervalBeforeFix, prefs.captureIntervalSec), 13f, R.attr.ptText),
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+                )
+                alert.addView(pillButton("Entendido", primary = false) { prefs.closeIntervalFix(restore = false); showAlert() })
+                return
+            }
             else -> {
                 alert.visibility = View.GONE
                 return
