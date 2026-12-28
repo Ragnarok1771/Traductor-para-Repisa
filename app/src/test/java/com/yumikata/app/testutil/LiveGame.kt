@@ -201,6 +201,8 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
                     hangReads--
                     withContext(NonCancellable) { awaitCancellation() }
                 }
+                // Lo que hay en la imagen es lo que había al hacerla, no al acabar de leerla.
+                val words = words.toList()
                 delay(ocrMs)
                 check(!bitmap.isRecycled) { "la imagen se liberó mientras se leía" }
                 val groups = words.mapNotNull { w ->

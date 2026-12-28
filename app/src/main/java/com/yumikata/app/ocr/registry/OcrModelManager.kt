@@ -78,7 +78,7 @@ object OcrModelManager {
      *  kinds, which the registry builds. */
     private fun buildEngine(ctx: Context, backend: OcrBackend): OcrEngine? = when (backend) {
         is OcrBackend.Meiki -> MeikiBridge.engine(ctx, backend.packKey)
-        is OcrBackend.Paddle -> PaddleOcrBridge.engine(ctx, backend.recPackKey, backend.fast)
+        is OcrBackend.Paddle -> PaddleOcrBridge.engine(ctx, backend.recPackKey, backend.fast, backend.adaptive)
         else -> null
     }
 
@@ -220,7 +220,7 @@ object OcrModelManager {
 val OcrBackend.selectionToken: String
     get() = when (this) {
         is OcrBackend.Meiki -> "meiki"
-        is OcrBackend.Paddle -> if (fast) "paddle-fast" else "paddle"
+        is OcrBackend.Paddle -> if (fast) "paddle-fast" else if (adaptive) "paddle-adaptive" else "paddle"
         else -> "mlkit"
     }
 
@@ -230,7 +230,9 @@ val OcrBackend.selectionToken: String
 fun OcrBackend.ocrLabel(ctx: Context): String = when (this) {
     is OcrBackend.Meiki -> "Meiki"
     is OcrBackend.Paddle -> ctx.getString(
-        if (fast) R.string.ocr_label_paddle_fast else R.string.ocr_label_paddle_accurate,
+        if (fast) R.string.ocr_label_paddle_fast
+        else if (adaptive) R.string.ocr_label_paddle_adaptive
+        else R.string.ocr_label_paddle_accurate,
     )
     is OcrBackend.Tesseract -> "Tesseract"
     else -> "ML Kit"

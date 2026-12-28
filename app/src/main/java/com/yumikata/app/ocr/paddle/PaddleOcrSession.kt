@@ -50,6 +50,7 @@ class PaddleOcrSession private constructor(
     private val rec: MnnInterpreter,
     private val keys: List<String>,
     private val detLimitSide: Int,
+    private val adaptive: Boolean,
 ) : Closeable {
 
     /** One recognized region: box in ORIGINAL-bitmap coords, text, confidence. */
@@ -92,14 +93,28 @@ class PaddleOcrSession private constructor(
      *  [detectAndRecognize]; exposed so the engine layer can compose detection
      *  with a separate recognizer. */
     internal fun detect(bitmap: Bitmap): List<DbNet.Box> {
-        val dp = detPreprocess(bitmap)
+        if (!adaptive || max(bitmap.width, bitmap.height) <= QUICK_SIDE) return detect(bitmap, detLimitSide, null)
+        // Buscar en pequeño cuesta la cuarta parte, pero pierde la letra diminuta sin avisar. Si aparece letra pequeña o
+        // algo que podría serlo, se busca a tamaño completo, y se sigue así hasta que deje de haberla.
+        if (!smallText) {
+            val rejected = ArrayList<Point>()
+            val boxes = detect(bitmap, QUICK_SIDE, rejected)
+            if (!doubtful(boxes, rejected)) return boxes
+        }
+        return detect(bitmap, detLimitSide, null).also { smallText = doubtful(it, emptyList()) }
+    }
+
+    private var smallText = false
+
+    private fun detect(bitmap: Bitmap, side: Int, rejected: MutableList<Point>?): List<DbNet.Box> {
+        val dp = detPreprocess(bitmap, side)
         val detOut = det.run(dp.data, intArrayOf(1, 3, dp.resizedH, dp.resizedW))
         val (probH, probW) = probMapHW(detOut.shape, dp.resizedH, dp.resizedW)
         return DbNet.boxesFromProbMap(
             prob = detOut.data, h = probH, w = probW,
             scaleX = dp.resizedW.toFloat() / bitmap.width,
             scaleY = dp.resizedH.toFloat() / bitmap.height,
-            origW = bitmap.width, origH = bitmap.height,
+            origW = bitmap.width, origH = bitmap.height, rejected,
         )
     }
 
@@ -163,7 +178,7 @@ class PaddleOcrSession private constructor(
     /** Resize so the longest side stays within [detLimitSide], both dims
      *  rounded to a multiple of 32, then normalize (RGB, ImageNet mean/std,
      *  NCHW). */
-    private fun detPreprocess(bitmap: Bitmap): DetInput {
+    private fun detPreprocess(bitmap: Bitmap, detLimitSide: Int): DetInput {
         val ow = bitmap.width; val oh = bitmap.height
         var ratio = 1f
         val longest = max(ow, oh)
@@ -290,6 +305,13 @@ class PaddleOcrSession private constructor(
 
         private const val TAG = "PaddleOcrSession"
         const val THREADS = 4
+        private const val QUICK_SIDE = 960
+        /** Letra de unos 20 px en la captura: por debajo, buscar en pequeño empieza a fallar. */
+        private const val SMALL_PX = 24
+
+        internal fun doubtful(boxes: List<DbNet.Box>, rejected: List<Point>) = boxes.any { it.thickness < SMALL_PX } ||
+            rejected.any { p -> boxes.none { it.aabb.contains(p.x.toInt(), p.y.toInt()) } }
+
         /** Solo la comparación de motores lo cambia, y vale para las sesiones que se abran después. */
         @Volatile var threads = THREADS
 
@@ -359,13 +381,14 @@ class PaddleOcrSession private constructor(
             precision: Int = 0,
             recPrecision: Int = precision,
             detLimitSide: Int = Cfg.DET_LIMIT_SIDE,
+            adaptive: Boolean = false,
         ): PaddleOcrSession {
             ensureOpenCv()
             val keys = File(keysPath).readLines()
             val det = MnnInterpreter.fromFile(detModelPath, numThread, precision)
             val rec = MnnInterpreter.fromFile(recModelPath, numThread, recPrecision)
             Log.i(TAG, "PaddleOcrSession: det=$detModelPath rec=$recModelPath keys=${keys.size}")
-            return PaddleOcrSession(det, rec, keys, detLimitSide)
+            return PaddleOcrSession(det, rec, keys, detLimitSide, adaptive)
         }
     }
 }

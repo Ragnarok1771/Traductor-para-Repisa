@@ -27,8 +27,8 @@ object PaddleOcrBridge {
     private const val BUNDLED_DET_ASSET = "ocr/paddle_det.mnn"
     private const val BUNDLED_DET_SHA = "paddle_det.sha"
 
-    /** Cache key: the same recognizer pack can be open at BOTH speed tiers. */
-    private data class Key(val recPackKey: String, val fast: Boolean)
+    /** Cache key: the same recognizer pack can be open at several speed tiers. */
+    private data class Key(val recPackKey: String, val fast: Boolean, val adaptive: Boolean)
 
     private val sessions = HashMap<Key, PaddleOcrSession>()
     private val engines = HashMap<Key, OcrEngine>()
@@ -37,8 +37,8 @@ object PaddleOcrBridge {
     /** Cached engine for recognizer [recPackKey] at the [fast] or accurate tier,
      *  or null if det/rec files absent. */
     @Synchronized
-    fun engine(ctx: Context, recPackKey: String, fast: Boolean = false): OcrEngine? {
-        val key = Key(recPackKey, fast)
+    fun engine(ctx: Context, recPackKey: String, fast: Boolean = false, adaptive: Boolean = false): OcrEngine? {
+        val key = Key(recPackKey, fast, adaptive)
         engines[key]?.let { return it }
         val s = sessionFor(ctx, key) ?: return null
         return DetectThenRecognize(PaddleDetector(s), PaddleRecognizer(s)).also { engines[key] = it }
@@ -49,14 +49,13 @@ object PaddleOcrBridge {
     @Synchronized
     fun isLoaded(recPackKey: String): Boolean = sessions.keys.any { it.recPackKey == recPackKey }
 
-    /** Close + drop the cached engines/sessions (both tiers) for a SINGLE
+    /** Close + drop the cached engines/sessions (every tier) for a SINGLE
      *  [recPackKey], for the interactive pack delete (OcrModelManager.deleteOcrPack).
      *  No-op if none is held; unlike [close] it leaves every other pack's live
      *  sessions intact. */
     @Synchronized
     fun close(recPackKey: String) {
-        for (fast in booleanArrayOf(false, true)) {
-            val key = Key(recPackKey, fast)
+        for (key in sessions.keys.filter { it.recPackKey == recPackKey }) {
             engines.remove(key)?.let { runCatching { it.close() } }
             sessions.remove(key)?.let { runCatching { it.close() } }
         }
@@ -88,7 +87,7 @@ object PaddleOcrBridge {
                     det.absolutePath, rec.absolutePath, keys.absolutePath,
                     precision = 2, detLimitSide = 960,
                 )
-                else PaddleOcrSession.create(det.absolutePath, rec.absolutePath, keys.absolutePath)
+                else PaddleOcrSession.create(det.absolutePath, rec.absolutePath, keys.absolutePath, adaptive = key.adaptive)
             session.also { sessions[key] = it; Log.i(TAG, "Paddle session ready ($key)") }
         } catch (e: Throwable) {
             Log.e(TAG, "PaddleOcrSession.create failed ($key) — using ML Kit", e); null

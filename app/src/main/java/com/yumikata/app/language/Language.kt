@@ -234,7 +234,7 @@ sealed interface OcrBackend {
      *  may miss very small text) vs the default accurate fp32/full-res config.
      *  Both tiers share the same pack files: the tier is runtime configuration
      *  only, so it costs no extra download and the pack planner sees one pack. */
-    data class Paddle(val recPackKey: String, val fast: Boolean = false) : OcrBackend {
+    data class Paddle(val recPackKey: String, val fast: Boolean = false, /** Ver [com.yumikata.app.ocr.paddle.PaddleOcrSession.detect]. */ val adaptive: Boolean = false) : OcrBackend {
         override val packKeys = setOf(recPackKey)
         override val requiresMnn = true
     }
@@ -304,6 +304,7 @@ data class SourceLanguageProfile(
             fun addPaddleTiers(recPackKey: String) {
                 add(OcrBackend.Paddle(recPackKey))
                 add(OcrBackend.Paddle(recPackKey, fast = true))
+                add(OcrBackend.Paddle(recPackKey, adaptive = true))
             }
             when (scriptFamily) {
                 // PP-OCRv6 unified recognizer: one pack for Simp/Trad Chinese +

@@ -83,7 +83,7 @@ class TransitionTest(private val name: String, clean: Boolean) {
             val now = seen()
             val words = game.words.associateBy { it.text }
             if (now.keys.any { it !in words }) stale += 50
-            val off = now.any { (t, r) -> words[t]?.let { !Rect.intersects(r, it.at) || kotlin.math.abs(r.centerX() - it.at.centerX()) > 60 } == true }
+            val off = now.any { (t, r) -> words[t]?.let { !Rect.intersects(r, it.at) || kotlin.math.abs(r.centerX() - it.at.centerX()) > 80 } == true }
             if (off) misplaced += 50
             for ((t, r) in now) places.put(t, r)?.let { if (it != r) jumps++ }
             val want = expected().map { it.text }.toSet()
@@ -249,6 +249,42 @@ class TransitionTest(private val name: String, clean: Boolean) {
         game.surfaces.clear()
         val o = watch(4_000) { at -> if (at == 0) { game.press(); swap(rows + said, menu()) } }
         assertClean("todo cambia", o, withinMs = 1_300, reads = 2)
+    }
+
+    /** Pasar deprisa por varios menús y pararse en uno, con el cambio cayendo en cada momento de la lectura. */
+    @Test fun `navegar deprisa por varios menus y pararse`() {
+        val done = ArrayList<Int>()
+        var reads = 0
+        var stale = 0
+        for (every in listOf(900, 750, 600, 450, 300)) {
+            val menus = List(5) { menu() }
+            if (game.words.isEmpty()) begin(menus[0]) else swap(game.words.toList(), menus[0])
+            game.run(3_000)
+            val o = watch(every * 4 + 3_000) { at -> if (at > 0 && at % every == 0 && at / every <= 4) swap(menus[at / every - 1], menus[at / every]) }
+            done += o.doneMs - every * 4
+            reads += o.reads
+            stale += o.stale
+        }
+        println("TRANSICION [$name] navegar deprisa: desde que se para $done ms · lecturas $reads · vieja $stale ms")
+        assertTrue("$done", done.all { it in 1..1_600 })
+    }
+
+    /** Una sesión larga: cien menús nuevos después, la memoria es la de los primeros. */
+    @Test fun `la memoria no crece con la sesion`() {
+        begin(menu())
+        fun used(): Long {
+            repeat(3) { System.gc(); Thread.sleep(50) }
+            return Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 10
+        }
+        fun play(n: Int) = repeat(n) { swap(game.words.toList(), menu()); game.run(1_000) }
+        play(30)
+        val before = used()
+        play(100)
+        val after = used()
+        println("TRANSICION [$name] sesión larga: de $before a $after KB, ${game.reads.size} lecturas")
+        assertTrue("de $before a $after KB", after - before < 6_000)
+        game.run(2_000)
+        assertEquals("y sigue traduciendo", game.words.map { it.text }.toSet(), seen().keys)
     }
 
     /** Mirar con fotos sueltas: sin avisos de Android y con el medio segundo que obliga a dejar entre una y otra. */

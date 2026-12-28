@@ -59,17 +59,22 @@ internal object DbNet {
      *  coordinates; [aabb] is their axis-aligned bounding box; [score] is the
      *  detector's mean probability inside the contour (the value [BOX_THRESH]
      *  gated on), carried so the region's confidence reports it instead of -1. */
-    class Box(val points: Array<Point>, val aabb: Rect, val score: Float)
+    class Box(val points: Array<Point>, val aabb: Rect, val score: Float) {
+        /** El lado corto: la altura de un renglón o el ancho de una columna. */
+        val thickness get() = min(dist(points[0], points[1]), dist(points[1], points[2]))
+    }
 
     /**
      * @param prob   detector output, row-major [h*w], values 0..1
      * @param h,w    probability-map dims (== det-resized dims)
+     * @param rejected  recibe el centro de lo que parecía texto y se descartó, en la captura original
      * @param scaleX,scaleY  det-resized / original ratio (prob_coord / scale = original_coord)
      */
     fun boxesFromProbMap(
         prob: FloatArray, h: Int, w: Int,
         scaleX: Float, scaleY: Float,
         origW: Int, origH: Int,
+        rejected: MutableList<Point>? = null,
     ): List<Box> {
         if (h * w > prob.size) return emptyList()
         val probMat = Mat(h, w, CvType.CV_32F)
@@ -89,12 +94,13 @@ internal object DbNet {
             if (count++ >= MAX_CANDIDATES) break
             val c2f = MatOfPoint2f(*contour.toArray())
             val rect = Imgproc.minAreaRect(c2f)
+            fun reject() { rejected?.add(Point(rect.center.x / scaleX, rect.center.y / scaleY)); c2f.release() }
             val shortSide = min(rect.size.width, rect.size.height)
-            if (shortSide < MIN_SIZE) { c2f.release(); continue }
+            if (shortSide < MIN_SIZE) { reject(); continue }
 
             // score: mean probability inside the contour (PaddleOCR box_score_fast)
             val score = boxScoreFast(probMat, contour, w, h)
-            if (score < BOX_THRESH) { c2f.release(); continue }
+            if (score < BOX_THRESH) { reject(); continue }
 
             // unclip (grow the rect), reject if it collapses
             val grown = unclip(rect) ?: run { c2f.release(); null } ?: continue
