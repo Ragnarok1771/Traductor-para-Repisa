@@ -1,5 +1,14 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.7 — 2026-12-28 (entrega para revisión)
+- Prueba física de la 0.4.6: textos flotantes, lentitud, calor, palabras fantasma y nombres de objetos. Informes en `docs/0.4.7/`.
+- **Verificado con pruebas unitarias y simulación (JVM):** 1.538 pruebas, 0 fallos, 1 omitida.
+- **Verificado con pantallas sintéticas:** 41 de 41 sin fallos contados.
+- **Medido en servidor con los modelos reales:** PaddleOCR Preciso, Rápido y Adaptativo, con dos y cuatro hilos, y lectura parcial.
+- **Verificado en emulador (compilación de prueba):** actualización sobre la 0.4.6 con todo conservado, pausa de 9 s corregida, arranques y paradas, y lectura sin conexión. Sin juego ni traducción en pantalla.
+- **Abierto:** origen del calor y «Kurken».
+- **No verificado en ningún aparato real:** `docs/0.4.7/PRUEBAS_AYN_THOR.md`.
+
 ## 0.4.6 — 2026-12-24 (entrega para revisión)
 - Segunda prueba física de la 0.4.5: doble traducción, espera tras cada botón, barras de botones, vocabulario, consumo y tamaño. Informes en `docs/0.4.6/`.
 - APK: `Traductor-0.4.6-arm64.apk` (versionCode 109, 69.992.181 bytes), SHA-256 `672e90d672dcbcd77846a8a36362d2b7a7d699b916d1181af62cb59983df79b5`, en la [Pre-release v0.4.6](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.6). [Compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/51649198417) (confirmación `41b3cc8`). Mapa guardado.

@@ -1,5 +1,34 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.7 — 2026-12-28
+Correcciones de la prueba física de la 0.4.6. versionCode 110. Comparación con la 0.4.6 y límites en
+`docs/0.4.7/INFORME_TECNICO.md`.
+
+**Más rápido y sin esperas largas**
+- Si tenías una pausa heredada, como 9 segundos, vuelve al valor recomendado con un aviso. Puedes recuperarla.
+- Los cambios de pantalla se notan sin tocar ningún botón.
+- Solo se lee la parte de la pantalla que cambió. Un menú ya visto no se lee otra vez.
+- Si ajustas la pausa a mano, el perfil pasa a «Personalizado» y se puede restaurar.
+
+**Sin traducciones flotando**
+- Cada traducción se comprueba según el contraste de su texto y se quita si el texto ya no está.
+- Si no se puede comprobar, no se queda más de unos 3 segundos.
+
+**Mejores nombres de objetos**
+- Vocabulario general de videojuegos en inglés y japonés, mucho más amplio. Tus correcciones mandan siempre.
+- Una palabra suelta leída por error en un icono, como «nosotros», ya no se traduce.
+
+**Memoria entre sesiones**
+- Las traducciones ya hechas se recuerdan al volver a abrir. Solo textos, solo en la consola. Se ven, se vacían y se desactivan en Rendimiento.
+
+**Estabilidad**
+- La app ya no se cierra si Android desconecta el servicio de accesibilidad mientras se hace una captura.
+
+**Para medir**
+- Diagnóstico explica mucho más: duración, capturas, lecturas parciales, motores usados y motivos.
+- «Comparar motores» prueba Preciso, Rápido y un nuevo Adaptativo, con cuatro y dos hilos.
+- «Con fotos sueltas» (experimental): otra forma de mirar la pantalla, para averiguar de dónde viene el calor.
+
 ## 0.4.6 — 2026-12-24
 Correcciones de la segunda prueba física de la 0.4.5. versionCode 109. Comparación con la 0.4.5 y límites en
 `docs/0.4.6/INFORME_TECNICO.md`.

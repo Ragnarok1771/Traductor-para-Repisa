@@ -1,5 +1,32 @@
 # DECISIONS — Traductor (antes Yumikata)
 
+## D-075. El ritmo se elige por perfil y un valor viejo no manda (0.4.7)
+Los perfiles fijan el intervalo (2.000 / 1.000 / 500 ms) y cambiarlo a mano pasa a «Personalizado». Una configuración heredada con otro valor, como los 9 s encontrados en la consola, vuelve al recomendado con un aviso y se puede recuperar. La pantalla se mira a la mitad del intervalo, y un cambio adelanta la lectura sin depender de un botón. Con el mando, un deslizador solo cambia después de pulsar A.
+
+## D-076. Una traducción se queda solo si se puede comprobar (0.4.7)
+La sensibilidad se adapta al contraste de cada texto. Si las letras ya no están se quita al momento; si no se puede saber, a los 3 s. Se quita solo la caja dudosa, y si se quitó de más, la espera crece para no parpadear.
+
+## D-077. Se lee solo lo que cambió (0.4.7)
+Sustituye la parte de D-074 que descartaba leer por zonas. Se recuerdan 12 pantallas ya leídas, solo en memoria; la nueva se compara con la más parecida y se leen las zonas distintas, con margen y con los renglones que toquen enteros. Si es más del 55 % de la pantalla, o un texto queda cortado por el borde, se lee entera. Además hay un repaso completo de vez en cuando.
+
+## D-078. Palabras sueltas de una o dos letras en iconos (0.4.7)
+Una palabra gramatical inglesa aislada de una o dos letras («us», «we») no se traduce: casi siempre es un dibujo mal leído. Se conservan OK, No, Go, On, Up, Hi, Do y Oh. Las etiquetas aisladas dudosas o imposibles por su forma tampoco. Solo con inglés o japonés como origen, y nunca dentro de una frase.
+
+## D-079. Vocabulario propio, sin Apertium (0.4.7)
+Unos 730 nombres, 425 modificadores y 390 términos en inglés y japonés, con sus reglas. Es una lista general de videojuegos: ningún juego, coordenada ni nombre fijo. Apertium inglés-español no se incorpora: su licencia dice GPL versión 2 sin «o posterior», así que no está claro que se pueda unir a esta aplicación (GPL-3.0); pesa unos 1,9 MB más su intérprete, y en la prueba daba errores propios («Escondrijo animal»).
+
+## D-080. Las traducciones se guardan entre sesiones (0.4.7)
+Hasta 3.000, en el almacenamiento privado que Android no copia a la nube, separadas por idioma y motor. Se guarda lo que dijo el motor y el glosario se aplica después: un glosario nuevo corrige lo guardado sin repetir nada. Una versión nueva de la app o del modelo empieza de cero. Se ve cuánto ocupa, se vacía y se desactiva en Rendimiento → Memoria. Son textos, nunca imágenes, y no es el historial.
+
+## D-081. La captura no se suspende: se ofrece otra forma de mirar (0.4.7)
+Con el permiso de captura, Android copia cada fotograma del juego aunque no se mire. Es el gasto fijo sospechoso del calor, sin demostrar. Apagar y encender esa copia cambia la pantalla virtual, y en el firmware AYN hay un bloqueo conocido en ese servicio (`docs/ayn-thor-displaymanager-deadlock-report.md`): se descarta. «Con fotos sueltas» usa la captura del servicio de accesibilidad, que ya existía como respaldo: ninguna copia permanente, a cambio de hasta medio segundo más. Desactivado, y marcado como experimental, hasta medirlo en la consola.
+
+## D-083. Se ajusta con datos del servidor lo que se puede, y se dice qué falta (0.4.7)
+Hilos, tamaño de búsqueda y lectura parcial se midieron con los modelos reales en un procesador de servidor. Sirven para comparar entre sí. Temperatura, FPS y tiempos absolutos solo salen de la consola, y no se dan por mejorados hasta tenerlos.
+
+## D-082. PaddleOCR adaptativo, a elegir (0.4.7)
+Busca texto a 960 px y repite a 1.920 solo si aparece letra pequeña o algo que descartó y podría serlo. En el servidor acierta casi lo mismo que Preciso, pero perdió 2 de 36 textos diminutos aislados. Por eso no sustituye a Preciso, que sigue de serie. Se quedan los cuatro hilos: con dos se gasta un 13–20 % menos de procesador, pero cada lectura tarda un 40–50 % más. El comparador de Diagnóstico mide las dos cosas en la consola.
+
 ## D-068. Se espera a que lo nuevo se quede quieto, no un tiempo fijo (0.4.6)
 Tras un botón ya no hay espera de 1 s. Cada captura se compara con la anterior por zonas, sin OCR: se lee cuando la zona nueva deja de moverse, y como mucho a los 1,5 / 1 / 0,6 s según el modo. Lo que lleva rato moviéndose es fondo y no se espera. Una pulsación solo adelanta la mirada: ni borra lo que se ve, ni cancela lo que se está traduciendo, ni obliga a leer. Se retiran `OutsideChangeGate`, `OutsideBlockGrid` y `PhotometricFit`: hacían lo mismo solo en uno de los dos modos de captura.
 
