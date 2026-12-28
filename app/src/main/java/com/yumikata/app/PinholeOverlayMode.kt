@@ -137,26 +137,6 @@ class PinholeOverlayMode(
         return prefs.sourceLangId to prefs.targetLang
     }
 
-    private enum class PinholeResult { KEEP, REMOVE }
-
-    /** Result of [checkPinholes] plus the metrics that drove the
-     *  classification decision. The metrics are only consumed by the
-     *  [Prefs.debugLiveMode] log path, but [checkPinholes] computes them
-     *  unconditionally on the way to its result, so threading them out is
-     *  effectively free. */
-    private data class PinholeOutcome(
-        val result: PinholeResult,
-        val pct: Float,
-        val changed: Int,
-        val total: Int,
-        /** Max per-channel |raw − predicted| — the headroom a real change
-         *  has over [PinholeCalibration.SPLATTER_THRESHOLD]. */
-        val maxDelta: Int,
-        /** Distinct glyph anchors with changed samples — telemetry only
-         *  (audit A7; disarmed 2026-07-08 pending ink-aware placement). */
-        val glyphAnchorsHit: Int = 0,
-    )
-
     /** The shared pacing/gate/input scheduler — see [LiveCycleEngine] for
      *  the delivery-gate and input-burst semantics. Our own repaints
      *  composite into the whole-display mirror and count as deliveries, so
@@ -167,6 +147,7 @@ class PinholeOverlayMode(
         source = ::liveSource,
         parkDeadlineMs = { listOfNotNull(typewriterDeadlineMs, lookGate.deadlineMs, service.languageCheckAtMs).minOrNull() },
         firstCycleGate = { service.awaitFirstCycleClear() },
+        onStuck = ::clearDisplayed,
     ) { runCycle() }
 
     override fun start() {
@@ -414,15 +395,7 @@ class PinholeOverlayMode(
                     "Capture dims changed (${existingRef.width}x${existingRef.height} → " +
                         "${raw.width}x${raw.height}), clearing cached state"
                 )
-                cachedBoxes = null
-                cleanRefBitmap?.recycle()
-                cleanRefBitmap = null
-                overlayBitmap?.recycle()
-                overlayBitmap = null
-                typewriterGate.clear()
-                typewriterDeadlineMs = null
-                tombstones.clear()
-                CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
+                clearDisplayed()
                 // State cleared + overlay hidden: the rebuild cycle must run
                 // even if the post-rotation screen goes immediately static.
                 engine.forceNext()
@@ -452,11 +425,11 @@ class PinholeOverlayMode(
             )
 
             // Non-identity scale is not supported. The pinhole detection math
-            // in [checkPinholes] assumes the sparse view-resolution pinhole
+            // in [PinholeCheck.judge] assumes the sparse view-resolution pinhole
             // mask translates 1:1 into bitmap pixels — which holds only when
             // screenshot dims == view dims. At non-identity scale:
             //   1. The pinhole mask's 3-pixel spacing is defined in view
-            //      coordinates, but checkPinholes samples every 3 BITMAP
+            //      coordinates, but PinholeCheck.judge samples every 3 BITMAP
             //      pixels. At any scale != 1 the sampling grid no longer
             //      aligns with actual pinhole positions.
             //   2. More fundamentally, the `predicted = (ref + overlay) / 2`
@@ -511,13 +484,15 @@ class PinholeOverlayMode(
             val nowMs = SystemClock.uptimeMillis()
             val gateBoxes = cachedBoxes
             val gateRef = cleanRefBitmap
-            val comparable = gateBoxes != null && gateRef != null && overlayBitmap != null &&
+            val gateDrawn = overlayBitmap
+            val comparable = gateBoxes != null && gateRef != null && gateDrawn != null &&
                 bitmapRects.size == gateBoxes.size
             if (comparable) {
                 val changed = LiveStats.timed(LiveStats.Stage.CHANGES) {
                     gateBoxes.filterIndexed { i, box ->
-                        checkPinholes(raw, gateRef, bitmapRects[i], box, chromeRects).result == PinholeResult.REMOVE &&
-                            presence.mayLift(box, nowMs, engine.inInputBurst())
+                        presence.mayLift(
+                            box, PinholeCheck.judge(raw, gateRef, gateDrawn, bitmapRects[i], chromeRects), nowMs, engine.inInputBurst(),
+                        )
                     }
                 }
                 if (changed.isNotEmpty()) {
@@ -646,15 +621,7 @@ class PinholeOverlayMode(
                         "Crop offsets changed ($cropLeft,$cropTop → " +
                             "$pipeLeft,$pipeTop), clearing cached state"
                     )
-                    cachedBoxes = null
-                    cleanRefBitmap?.recycle()
-                    cleanRefBitmap = null
-                    overlayBitmap?.recycle()
-                    overlayBitmap = null
-                    typewriterGate.clear()
-                    typewriterDeadlineMs = null
-                    tombstones.clear()
-                    CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
+                    clearDisplayed()
                     engine.forceNext()
                     return prefs.lookMs
                 }
@@ -933,6 +900,19 @@ class PinholeOverlayMode(
         }
     }
 
+    /** Olvida lo que hay puesto y lo quita, sin tocar el ciclo en marcha. */
+    private fun clearDisplayed() {
+        cachedBoxes = null
+        cleanRefBitmap?.recycle()
+        cleanRefBitmap = null
+        overlayBitmap?.recycle()
+        overlayBitmap = null
+        typewriterGate.clear()
+        typewriterDeadlineMs = null
+        tombstones.clear()
+        CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
+    }
+
     private fun growthLimitsFor(committed: List<TextBox>) = GrowthLimits(
         bounds = if (cropWidth > 0 && cropHeight > 0) Rect(0, 0, cropWidth, cropHeight) else null,
         avoid = GrowthLimits.unboxedText(lastText, committed) + lastKept,
@@ -961,7 +941,7 @@ class PinholeOverlayMode(
 
     /** Show overlay in pinhole mode, wait for layout, capture screen rects and
      *  overlay render. The `overlayBitmap` produced here is at view dimensions;
-     *  [checkPinholes] assumes view dims == screenshot dims (identity scale)
+     *  [PinholeCheck.judge] assumes view dims == screenshot dims (identity scale)
      *  and [runCycle] fails closed before reaching here if that assumption
      *  doesn't hold. Pinhole mode is set at view construction via
      *  [PlayTranslateAccessibilityService.showTranslationOverlay]'s
@@ -1052,215 +1032,6 @@ class PinholeOverlayMode(
     }
 
     /**
-     * Check pinhole pixels in the given rect: KEEP (no change) or REMOVE
-     * (sample fraction above threshold).
-     *
-     * [bitmapRect] indexes into raw, cleanRef, and overlayBitmap — all three
-     * are expected to be at the same resolution. Callers should pre-convert
-     * view-space rects via [FrameCoordinates.viewToBitmap] before passing in.
-     *
-     * ## Scale assumption (important)
-     *
-     * This function is only valid at identity scale (screenshot dims == view
-     * dims). [runCycle] fails closed at non-identity scale before reaching
-     * here; do not call this at non-identity scale without re-reading the
-     * following and reworking the math.
-     *
-     * The core detection math is:
-     *
-     *     predicted[i] = (cleanRef[i] + overlayBitmap[i]) / 2
-     *     delta[i]     = |raw[i] - predicted[i]|
-     *
-     * with a pinhole counted as changed when any channel's delta exceeds
-     * [PinholeCalibration.SPLATTER_THRESHOLD]. Deliberately RAW deltas, no
-     * photometric normalization (2026-07-08 decision): normalizing here
-     * trades missed removals (stale overlays — the cardinal failure) for
-     * dim-ramp smoothness; a dim now flaps boxes once and self-heals, and
-     * the fit lives only on the outside gate where false fires are cheap.
-     *
-     * This assumes that AT PINHOLE POSITIONS, the raw on-screen pixel is a
-     * 50/50 blend of the clean game background (cleanRef) and the solid
-     * overlay rendering (overlayBitmap). That's true because:
-     *
-     *   1. [com.yumikata.app.ui.TranslationOverlayView.createPinholeMask]
-     *      generates a full-view mask with alpha
-     *      [PinholeCalibration.MASK_ALPHA] (50%) at sparse pinhole positions
-     *      spaced [PinholeCalibration.PINHOLE_SPACING] apart, 0 elsewhere.
-     *      On the MediaProjection backend the window α is reduced to the
-     *      system obscuring cap and the mask alpha is compensated so the
-     *      *effective* pinhole α is still 50% — the math below is invariant
-     *      under that compensation.
-     *   2. [com.yumikata.app.ui.TranslationOverlayView.dispatchDraw]
-     *      composites that mask via DST_OUT on the rendered overlay,
-     *      punching 50% holes at the mask positions and leaving non-pinhole
-     *      positions fully opaque.
-     *   3. The final on-screen pixel at a pinhole is therefore
-     *      50% overlay + 50% game.
-     *
-     * The sampling loop iterates every pixel in the box region and skips
-     * non-pinhole positions via [isPinholePosition] using **view-local**
-     * coordinates derived from the box's on-screen rect, so the box-local
-     * sampling grid lines up with the view's actual on-screen holes.
-     *
-     * ## Why this breaks at non-identity scale
-     *
-     * At non-identity scale (e.g. MediaProjection with a scaled virtual
-     * display, producing a bitmap smaller than the view):
-     *
-     *   - The mask's 3-view-pixel spacing no longer corresponds to 3-bitmap-
-     *     pixel spacing. Sampling every 3 bitmap pixels hits positions that
-     *     aren't actually pinholes.
-     *   - More fundamentally: bitmap downsampling averages multiple view
-     *     pixels per bitmap pixel. A 2x2 view block contains ~1 pinhole
-     *     pixel at 50% alpha and ~3 non-pinhole pixels at 100% alpha,
-     *     averaging to ~87% alpha. No bitmap pixel corresponds to a 50%
-     *     blend; every bitmap pixel is at ~87% overlay uniformly. The
-     *     `predicted = (ref + overlay) / 2` math never matches raw; every
-     *     position reports a large delta and the classifier over-flags.
-     *
-     * Supporting non-identity scale would require, at minimum:
-     *   - A pinhole pattern that survives downsampling (e.g. larger mask
-     *     elements, not single pixels), OR
-     *   - Generating the mask at bitmap resolution and compositing it
-     *     directly into `overlayBitmap` so detection has a known-position
-     *     pinhole pattern in bitmap space, AND
-     *   - Re-tuning [PinholeCalibration.SPLATTER_THRESHOLD] and
-     *     [PinholeCalibration.PINHOLE_CHANGE_PCT] for whatever new blend
-     *     ratio results.
-     *
-     * None of this is done today. Identity scale only.
-     *
-     * ## Our own chrome over a box
-     *
-     * Such a box is judged on the pinholes left uncovered. One with every pinhole under our chrome has no
-     * evidence left and is REMOVED rather than kept: a box we can no longer check must not stay up with a
-     * translation that may have gone stale (the text under it re-appears once the chrome moves off, and
-     * OCR can't read it while it's blacked out).
-     */
-    private fun checkPinholes(
-        raw: Bitmap, cleanRef: Bitmap, bitmapRect: Rect, box: TextBox,
-        ownChrome: List<Rect>,
-    ): PinholeOutcome {
-        val keepZero = PinholeOutcome(PinholeResult.KEEP, 0f, 0, 0, 0)
-        val overlay = overlayBitmap ?: return keepZero
-        val spacing = PinholeCalibration.PINHOLE_SPACING
-
-        val left = bitmapRect.left.coerceIn(0, raw.width)
-        val top = bitmapRect.top.coerceIn(0, raw.height)
-        val right = bitmapRect.right.coerceIn(0, raw.width)
-        val bottom = bitmapRect.bottom.coerceIn(0, raw.height)
-        val regionW = right - left
-        val regionH = bottom - top
-        if (regionW <= 0 || regionH <= 0) return keepZero
-
-        val rawPixels = IntArray(regionW * regionH)
-        raw.getPixels(rawPixels, 0, regionW, left, top, regionW, regionH)
-        val refPixels = IntArray(regionW * regionH)
-        cleanRef.getPixels(refPixels, 0, regionW, left, top, regionW, regionH)
-
-        // overlayBitmap is the display-sized composite of every clean box
-        // window's content (no pinholes) — slice it by the same rect as raw.
-        val ovLeft = left.coerceIn(0, overlay.width)
-        val ovTop = top.coerceIn(0, overlay.height)
-        val ovRight = right.coerceIn(0, overlay.width)
-        val ovBottom = bottom.coerceIn(0, overlay.height)
-        val ovW = ovRight - ovLeft
-        val ovH = ovBottom - ovTop
-        if (ovW != regionW || ovH != regionH) return keepZero
-        val ovPixels = IntArray(regionW * regionH)
-        overlay.getPixels(ovPixels, 0, regionW, ovLeft, ovTop, regionW, regionH)
-
-        // RAW per-channel deltas at the shipped calibration. The A3
-        // photometric fit was removed from THIS path (2026-07-08): its
-        // failure mode here is missed removals — stale overlays, the
-        // cardinal regression — and it survives only on the outside gate,
-        // where a false fire costs a single OCR. A screen dim therefore
-        // flaps boxes once (as shipped); the user is about to tap anyway.
-        //
-        // Glyph anchors (audit A7) are TELEMETRY ONLY: they are laid
-        // geometrically along approximated line rows, not on detected ink,
-        // so on translucent boxes they can sit over background animation.
-        // Their hit count is logged to size the idea against real content;
-        // it does NOT influence the REMOVE decision until placement is
-        // ink-aware.
-        //
-        // Mask geometry note (unchanged): the mask is generated at
-        // view-global origin, so the grid is tested at (left+px, top+py) —
-        // at identity scale view-space == bitmap-space. Sampling box-local
-        // would miss the actual on-screen holes for any box whose top-left
-        // isn't grid-aligned.
-        val vertical =
-            box.orientation == com.yumikata.app.language.TextOrientation.VERTICAL
-        val anchors = GlyphAnchors.forBox(bitmapRect, box.lineCount, vertical)
-        var anchorHits = 0L
-
-        var totalPinholes = 0
-        var changedPinholes = 0
-        var chromeHidden = 0
-        var maxDelta = 0
-        for (py in 0 until regionH) {
-            for (px in 0 until regionW) {
-                if (!isPinholePosition(left + px, top + py, spacing)) continue
-                if (ownChrome.isNotEmpty() && ownChrome.any { it.contains(left + px, top + py) }) {
-                    chromeHidden++
-                    continue
-                }
-                val i = py * regionW + px
-                val ovPx = ovPixels[i]
-                // A pixel the overlay never drew — a rotated chip's AABB
-                // corner, or its AA edge — has no 50/50 blend to predict:
-                // raw there is pure game content, and predicted would be
-                // cleanRef/2, flagging static screens as changed every cycle.
-                // Skip it; those samples belong to the outside gate, whose
-                // exclusion is footprint-shaped for rotated boxes. Upright
-                // chips fill their whole rect opaque, so this never skips
-                // for them.
-                if (Color.alpha(ovPx) != 255) continue
-                totalPinholes++
-                val refPx = refPixels[i]
-                val rawPx = rawPixels[i]
-                // predicted = clean_ref * 0.5 + overlay_rendered * 0.5
-                val predR = (Color.red(refPx) + Color.red(ovPx)) / 2
-                val predG = (Color.green(refPx) + Color.green(ovPx)) / 2
-                val predB = (Color.blue(refPx) + Color.blue(ovPx)) / 2
-                val dr = kotlin.math.abs(Color.red(rawPx) - predR)
-                val dg = kotlin.math.abs(Color.green(rawPx) - predG)
-                val db = kotlin.math.abs(Color.blue(rawPx) - predB)
-                val delta = maxOf(dr, dg, db)
-                if (delta > maxDelta) maxDelta = delta
-                if (dr > PinholeCalibration.SPLATTER_THRESHOLD ||
-                    dg > PinholeCalibration.SPLATTER_THRESHOLD ||
-                    db > PinholeCalibration.SPLATTER_THRESHOLD) {
-                    changedPinholes++
-                    if (anchors.isNotEmpty()) {
-                        val a = GlyphAnchors.anchorNear(anchors, left + px, top + py)
-                        if (a in 0 until GlyphAnchors.MAX_ANCHORS) {
-                            anchorHits = anchorHits or (1L shl a)
-                        }
-                    }
-                }
-            }
-        }
-        if (totalPinholes == 0) {
-            // Every pinhole under our own chrome: no evidence, so don't keep
-            // what can't be checked (see "Our own chrome over a box" above).
-            return if (chromeHidden > 0) PinholeOutcome(PinholeResult.REMOVE, 1f, 0, 0, 0)
-            else keepZero
-        }
-
-        val pct = changedPinholes.toFloat() / totalPinholes
-        val result = if (pct >= PinholeCalibration.PINHOLE_CHANGE_PCT) {
-            PinholeResult.REMOVE
-        } else {
-            PinholeResult.KEEP
-        }
-        return PinholeOutcome(
-            result, pct, changedPinholes, totalPinholes, maxDelta,
-            glyphAnchorsHit = java.lang.Long.bitCount(anchorHits),
-        )
-    }
-
-    /**
      * Update clean ref in-place: copy non-overlay pixels from raw into the
      * existing cleanRef. Overlay-COVERED pixels stay frozen at their initial
      * pre-overlay game content (pinhole detection relies on that invariant),
@@ -1302,7 +1073,7 @@ class PinholeOverlayMode(
 
         // Restore overlay regions from saved pixels. A rotated chip freezes
         // only the pixels it actually draws (overlay alpha 255 — the same
-        // criterion checkPinholes samples by): its AABB corners are live game
+        // criterion PinholeCheck.judge samples by): its AABB corners are live game
         // content the outside gate now watches, and a frozen-stale corner
         // would make that gate false-fire forever. Upright boxes keep the
         // whole-rect restore, byte-identical to before.
@@ -1332,13 +1103,6 @@ class PinholeOverlayMode(
                 ref.setPixels(pixels, 0, regionW, left, top, regionW, regionH)
             }
         }
-    }
-
-    private fun isPinholePosition(x: Int, y: Int, spacing: Int): Boolean {
-        if (y % spacing != 0) return false
-        val rowGroup = (y / spacing) % 2
-        val xOffset = if (rowGroup == 0) 0 else spacing / 2
-        return (x - xOffset) % spacing == 0 && x >= xOffset
     }
 
     // ── Panel ────────────────────────────────────────────────────────────

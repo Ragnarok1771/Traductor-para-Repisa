@@ -18,8 +18,11 @@ internal class Presence {
 
     private val lifted = ArrayDeque<Lifted>()
     private var doubted: List<TextBox> = emptyList()
+    /** Cajas que no se pueden comprobar y desde cuándo. */
+    private val unsure = ArrayList<Lifted>()
 
     fun forget() {
+        unsure.clear()
         lifted.clear()
         doubted = emptyList()
     }
@@ -29,10 +32,24 @@ internal class Presence {
     private fun near(a: Rect, b: Rect) = abs(a.left - b.left) <= SLOP && abs(a.top - b.top) <= SLOP &&
         abs(a.right - b.right) <= SLOP && abs(a.bottom - b.bottom) <= SLOP
 
-    /** Si [box] se puede quitar solo porque sus píxeles cambiaron. */
-    fun mayLift(box: TextBox, nowMs: Long, input: Boolean): Boolean {
-        val past = lifted.firstOrNull { same(it.box, box) } ?: return true
-        return past.wrong < 2 || nowMs - past.atMs >= if (input) 1_000 else 3_000
+    /**
+     * Si [box] se quita ya por lo que se ve debajo. Unas letras que se han ido se quitan siempre; un cambio que otras
+     * veces resultó ser el fondo, con calma; y una duda que no se aclara, tras [DOUBT_MS] y cada vez más de tarde en tarde.
+     */
+    fun mayLift(box: TextBox, seen: PinholeResult, nowMs: Long, input: Boolean): Boolean {
+        if (seen != PinholeResult.DOUBT) unsure.removeAll { it.box === box }
+        if (seen == PinholeResult.KEEP) return false
+        val past = lifted.firstOrNull { same(it.box, box) }
+        val wrong = past?.wrong ?: 0
+        val since = nowMs - (past?.atMs ?: 0)
+        return when (seen) {
+            PinholeResult.GONE -> wrong < 2 || since >= 500
+            PinholeResult.REMOVE -> wrong < 2 || since >= if (input) 1_000 else 3_000
+            else -> {
+                val doubt = unsure.firstOrNull { it.box === box } ?: Lifted(box, nowMs).also(unsure::add)
+                nowMs - doubt.atMs >= DOUBT_MS shl minOf(wrong, 5)
+            }
+        }
     }
 
     fun lifted(boxes: List<TextBox>, nowMs: Long) {
@@ -41,12 +58,13 @@ internal class Presence {
             val past = lifted.firstOrNull { same(it.box, box) }
             if (past != null) past.atMs = nowMs else lifted.addLast(Lifted(box, nowMs))
         }
+        unsure.removeAll { u -> boxes.any { it === u.box } }
         while (lifted.size > 48) lifted.removeFirst()
     }
 
     /** Lo que trae una lectura nueva: si es lo mismo que se acaba de quitar, sobraba quitarlo. */
     fun read(boxes: List<TextBox>, nowMs: Long) {
-        lifted.removeAll { nowMs - it.atMs > 15_000 }
+        lifted.removeAll { nowMs - it.atMs > if (it.wrong < 2) 15_000 else 180_000 }
         for (past in lifted) if (boxes.any { same(it, past.box) }) past.wrong++
     }
 
@@ -79,6 +97,8 @@ internal class Presence {
 
     private companion object {
         const val SLOP = 12
+        /** Lo que se deja en pantalla una traducción que no se puede comprobar. */
+        const val DOUBT_MS = 3_000L
         /** Una captura más reciente que esto vale como comprobación. */
         const val JUST_NOW_MS = 120L
     }

@@ -67,7 +67,7 @@ import android.util.Log
  *
  * Supporting non-identity scale would require a pinhole pattern that
  * survives downsampling (larger mask elements, or a bitmap-resolution mask
- * generated independently of the view), a reworked `checkPinholes`
+ * generated independently of the view), a reworked `PinholeCheck.judge`
  * implementation, and fresh threshold tuning. That's a design effort, not
  * a mechanical refactor, and it's explicitly out of scope for the work
  * this class was introduced as part of.

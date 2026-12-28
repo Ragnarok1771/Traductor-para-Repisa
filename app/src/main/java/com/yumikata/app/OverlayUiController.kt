@@ -108,7 +108,7 @@ class OverlayUiController(
 
     /**
      * Render the overlay's content (no pinholes) to a bitmap — the
-     * "overlay_rendered" reference [PinholeOverlayMode.checkPinholes] needs.
+     * "overlay_rendered" reference [PinholeCheck.judge] needs.
      * The caller owns the returned bitmap.
      */
     fun renderTranslationOverlayOffscreen(displayId: Int): Bitmap? =
@@ -149,7 +149,7 @@ class OverlayUiController(
     /**
      * Mask alpha byte that, paired with [windowAlpha] on the overlay window,
      * gives an effective pinhole α of 0.5 — the value
-     * [PinholeOverlayMode.checkPinholes] assumes in its
+     * [PinholeCheck.judge] assumes in its
      * `predicted = (cleanRef + overlay) / 2` math. Throws if windowAlpha is
      * below the floor where the mask grid would degrade pinhole signal
      * past the SPLATTER_THRESHOLD; callers should fall back to a non-pinhole

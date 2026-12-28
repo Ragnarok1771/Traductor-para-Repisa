@@ -56,7 +56,7 @@ import java.time.Duration
  */
 class LiveGame(private val ctx: Context, private val clean: Boolean) {
 
-    class Word(val text: String, var at: Rect, val color: Int)
+    class Word(val text: String, var at: Rect, val color: Int, /** El color entre trazo y trazo. */ val gap: Int = Color.BLACK)
 
     /** Una captura con mínimo entre imágenes, como la de accesibilidad; la de proyección casi no lo tiene. */
     var floorMs = 250L
@@ -104,7 +104,7 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     /** Un bloque de su color con huecos propios de cada texto, como los trazos de las letras. */
     private fun draw(canvas: Canvas, w: Word) {
         val ink = Paint().apply { color = w.color }
-        val gap = Paint().apply { color = Color.BLACK }
+        val gap = Paint().apply { color = w.gap }
         canvas.drawRect(w.at, ink)
         val strokes = java.util.Random(w.text.hashCode().toLong())
         var x = w.at.left + 4

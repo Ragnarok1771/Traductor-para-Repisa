@@ -89,7 +89,7 @@ internal fun lineBreakRuns(text: String): List<String> {
  *   satisfy the QTI BSP visual clamp and AOSP touch-passthrough rule,
  *   `OverlayUiController` passes a compensated value computed from the
  *   window α so the *effective* pinhole α is still 0.5 — preserving the
- *   `checkPinholes` math without changing the detection thresholds.
+ *   `PinholeCheck.judge` math without changing the detection thresholds.
  */
 class TranslationOverlayView(
     context: Context,
@@ -755,7 +755,7 @@ class TranslationOverlayView(
      * children.
      *
      * See [PinholeCalibration] for why the default mask alpha and spacing
-     * are tightly coupled to `PinholeOverlayMode.checkPinholes` — editing
+     * are tightly coupled to `PinholeCheck.judge` — editing
      * them without re-tuning the detection thresholds silently breaks
      * pinhole detection. The compensated-α path used on MediaProjection
      * adjusts the per-pixel mask alpha so the *effective* pinhole α is
@@ -874,7 +874,7 @@ class TranslationOverlayView(
      * **Scale assumption:** the output is at **view dimensions**. Pinhole
      * detection assumes view dims == screenshot dims (identity scale).
      * See [com.yumikata.app.FrameCoordinates] KDoc and
-     * [com.yumikata.app.PinholeOverlayMode.checkPinholes] for why
+     * [com.yumikata.app.PinholeCheck.judge] for why
      * non-identity scale is not a supported configuration; the live modes
      * fail-closed at non-identity before calling this.
      */
@@ -886,7 +886,7 @@ class TranslationOverlayView(
         // [dispatchDraw] override (which would punch pinhole holes when
         // [pinholeMode] is true) so the resulting bitmap is the "what the
         // overlay would look like without holes" reference used by
-        // [PinholeOverlayMode.checkPinholes]. This view only ever holds
+        // [PinholeCheck.judge]. This view only ever holds
         // clean boxes — dirty boxes live on the dedicated dirty companion
         // window owned by the controller — so no clean/dirty filtering is
         // needed here. This view never uses custom z-order, disappearing-

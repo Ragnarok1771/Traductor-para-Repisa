@@ -166,6 +166,7 @@ class ReconcilerLiveMode(
         source = ::liveSource,
         parkDeadlineMs = { listOfNotNull(holdDeadlineMs, lookGate.deadlineMs, service.languageCheckAtMs).minOrNull() },
         firstCycleGate = { service.awaitFirstCycleClear() },
+        onStuck = ::clearDisplayed,
     ) { runCycle() }
 
     /** Uptime when the current run of all-black frames began (0 = screen is
@@ -707,7 +708,7 @@ class ReconcilerLiveMode(
     private fun lift(nowMs: Long): Boolean {
         val boxes = cachedBoxes ?: return false
         val gone = lookGate.goneSinceRead(boxes.map { Rect(it.bounds).apply { offset(cropLeft, cropTop) } })
-        val changed = boxes.filterIndexed { i, box -> gone[i] && presence.mayLift(box, nowMs, engine.inInputBurst()) }
+        val changed = boxes.filterIndexed { i, box -> gone[i] && presence.mayLift(box, PinholeResult.REMOVE, nowMs, engine.inInputBurst()) }
         if (changed.isEmpty()) return false
         presence.lifted(changed, nowMs)
         presenter.onAnchorsDropped(changed)

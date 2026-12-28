@@ -309,6 +309,7 @@ class TransitionTest(private val name: String, clean: Boolean) {
         val lost = menu().also { swap(now, it) }
         game.run(8_000)
         assertEquals("sin imagen no se lee", reads, game.reads.size)
+        assertEquals("lo que no se puede comprobar no se queda", emptySet<String>(), seen().keys)
         game.captureLost = false
         game.run(18_000)
         assertEquals("vuelve sola", lost.map { it.text }.toSet(), seen().keys)
@@ -317,6 +318,38 @@ class TransitionTest(private val name: String, clean: Boolean) {
         val next = menu().also { swap(now, it) }
         game.run(18_000)
         assertEquals("tras tres fallos seguidos", next.map { it.text }.toSet(), seen().keys)
+    }
+
+    /** La configuración con la que se probó la 0.4.6: un menú nuevo esperaba hasta 9 s si no se pulsaba nada. */
+    @Test fun `una pausa larga no retrasa los cambios que no vienen de un boton`() {
+        var now = menu()
+        begin(now)
+        game.prefs.captureIntervalSec = 9f
+        for (i in 0 until 6) {
+            game.run(1_300 + i * 1_700L)
+            val next = menu()
+            val o = watch(4_000) { at -> if (at == 0) swap(now, next) }
+            assertClean("menú $i con pausa de 9 s", o, withinMs = 1_700, reads = 2, staleMs = 600)
+            now = next
+        }
+    }
+
+    /** Gris sobre gris: el cambio al irse el texto no llega ni de lejos al umbral fijo. */
+    @Test fun `un texto con poco contraste que desaparece se lleva su traduccion`() {
+        for (contrast in listOf(24, 40, 70, 100, 130)) for (light in listOf(false, true)) {
+            game.background = if (light) Color.rgb(230, 228, 220) else Color.rgb(30, 32, 40)
+            fun tone(k: Int) = (if (light) -1 else 1).let { s ->
+                Color.rgb(Color.red(game.background) + s * k, Color.green(game.background) + s * k, Color.blue(game.background) + s * k)
+            }
+            val rows = List(3) { i -> LiveGame.Word(name(++made), Rect(120, 90 + i * 70, 380, 120 + i * 70), tone(contrast - i), game.background) }
+            game.words.clear()
+            if (contrast == 24 && !light) begin(rows) else { game.words += rows; game.run(5_000) }
+            assertEquals("contraste $contrast", rows.map { it.text }.toSet(), seen().keys)
+            game.words.remove(rows[1])
+            val o = watch(3_000)
+            assertTrue("contraste $contrast${if (light) " claro" else ""}: sigue ${o.stale} ms", o.stale <= 600)
+            assertEquals(setOf(rows[0].text, rows[2].text), seen().keys)
+        }
     }
 
     @Test fun `alternar el idioma relee la misma pantalla`() {

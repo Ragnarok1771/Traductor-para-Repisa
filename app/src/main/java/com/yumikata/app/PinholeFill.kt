@@ -22,7 +22,7 @@ import com.yumikata.app.ui.TranslationOverlayView
  * chip when padding moved into the deskewed frame (Codex adversarial finding:
  * the padding fringe was left visible to OCR, and a carved chip was
  * over-filled past its carved edge). The two sibling mechanisms
- * (checkPinholes' sample skip, updateCleanRef's masked restore) key on the
+ * (PinholeCheck.judge' sample skip, updateCleanRef's masked restore) key on the
  * overlay bitmap's alpha and follow the drawn truth automatically — this fill
  * runs on the OCR input copy, where no overlay alpha exists, so it must
  * reconstruct the footprint from the channel instead.

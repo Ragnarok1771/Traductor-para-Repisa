@@ -30,7 +30,7 @@ package com.yumikata.app
  * ≈ 0.5 of the overlay's original opacity, letting the game underneath
  * show through at a matching 0.5 fraction.
  *
- * ## Blend math encoded in checkPinholes
+ * ## Blend math encoded in PinholeCheck.judge
  *
  * At a pinhole position the on-screen pixel is a blend of the game
  * underneath (captured in `cleanRef`) and the rendered overlay:
@@ -39,12 +39,12 @@ package com.yumikata.app
  *
  * For [MASK_ALPHA] = 0x80 this simplifies to the 50/50 blend
  * `(game + overlay) / 2`, which is exactly what
- * [PinholeOverlayMode.checkPinholes] encodes as:
+ * [PinholeCheck.judge] encodes as:
  *
  *     predicted = (cleanRef + overlay) / 2
  *     delta     = |raw - predicted|  (per channel)
  *
- * If you change the default [MASK_ALPHA], `checkPinholes` will produce
+ * If you change the default [MASK_ALPHA], `PinholeCheck.judge` will produce
  * wrong predictions and the thresholds below will stop meaning what they
  * currently mean. The fix would be either (a) re-derive the blend
  * prediction with the new alpha (`predicted = lerp(ref, overlay,
@@ -103,14 +103,14 @@ package com.yumikata.app
  * the per-pixel alpha, and the 50/50 blend math collapses. See
  * [FrameCoordinates] KDoc for the full explanation and
  * [PinholeOverlayMode.runCycle] for the fail-closed guard that prevents
- * `checkPinholes` from being called at non-identity scale.
+ * `PinholeCheck.judge` from being called at non-identity scale.
  */
 object PinholeCalibration {
 
     /**
      * Default alpha byte of the mask at pinhole positions (out of 255).
      * 0x80 == 128 → 50% blend at window α=1.0, which is what
-     * [PinholeOverlayMode.checkPinholes] assumes in its
+     * [PinholeCheck.judge] assumes in its
      * `predicted = (ref + overlay) / 2` math.
      *
      * Applied unmodified for accessibility live mode and both one-shot
@@ -134,21 +134,7 @@ object PinholeCalibration {
     const val SPLATTER_THRESHOLD = 60
 
     /** Tras tantas miradas seguidas sin cambios se lee igual, por si algo muy pequeño se escapó. */
-    const val GATE_RECONCILE_EVERY_SKIPS = 25
-
-    // ── A7 glyph-anchored probes (GlyphAnchors + checkPinholes) ──────────
-
-    /** Anchor points per approximated text line (start, 1/3, 2/3, end). */
-    const val GLYPH_ANCHORS_PER_LINE = 4
-
-    /** Chebyshev radius (px) around an anchor within which a changed sample
-     *  counts as a hit on that anchor. At PINHOLE_SPACING=3 this covers the
-     *  1–2 nearest actual holes. */
-    const val GLYPH_PROBE_RADIUS_PX = 4
-
-    /** Inset from the rendered rect (which includes ~14px of box padding)
-     *  before laying anchor rows, biasing anchors toward actual ink. */
-    const val GLYPH_ANCHOR_INSET_PX = 8
+    const val GATE_RECONCILE_EVERY_SKIPS = 50
 
     /** Dying-box fragment deferral (see [com.yumikata.app.abutsAnyInflated]):
      *  a fresh OCR group within this many px of a box being PINHOLE-removed

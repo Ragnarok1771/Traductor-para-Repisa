@@ -78,6 +78,8 @@ internal class LiveCycleEngine(
     private val source: () -> LiveCaptureSource?,
     private val parkDeadlineMs: () -> Long? = { null },
     private val firstCycleGate: suspend () -> Unit = {},
+    /** Lleva varios fallos seguidos: lo que hay en pantalla ya no se puede comprobar. */
+    private val onStuck: () -> Unit = {},
     private val cycle: suspend () -> Long,
 ) {
 
@@ -196,6 +198,7 @@ internal class LiveCycleEngine(
         if (e is MissingOfflineModelException) service.emitError(e.message.orEmpty())
         forceNextCycle = true
         val wait = retryDelay()
+        if (failures == TELL_AFTER) onStuck()
         if (e is MissingOfflineModelException) service.liveProblem.value = e.message
         else if (failures >= TELL_AFTER) service.liveProblem.value =
             "La lectura falla una y otra vez (${e.javaClass.simpleName}). Se sigue intentando; el detalle está en Ajustes → Diagnóstico."
@@ -208,7 +211,10 @@ internal class LiveCycleEngine(
         forceNextCycle = true
         missed = true
         val wait = retryDelay().coerceAtMost(MAX_CAPTURE_RETRY_MS)
-        if (failures == TELL_AFTER) LiveStats.error("Android no entrega la imagen del juego")
+        if (failures == TELL_AFTER) {
+            onStuck()
+            LiveStats.error("Android no entrega la imagen del juego")
+        }
         if (failures >= TELL_AFTER) problem = "Android no entrega la imagen del juego. Se sigue intentando."
         return wait
     }
