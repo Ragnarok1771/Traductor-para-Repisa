@@ -415,7 +415,7 @@ class ReconcilerLiveMode(
         // The hold's cap anchor: stamped by the source at serve time
         // (CapturedFrame) — not a caller-side clock read.
         val captureAtMs = frame.capturedAtMs
-        LiveStats.captures++
+        LiveStats.captured(raw.width, raw.height)
         val crop = OverlayToolkit.computeOcrCrop(
             raw.width, raw.height, service.activeRegionForDisplay(displayId),
             service.statusBarHeightForFrame(displayId, frame.includesSystemUi),

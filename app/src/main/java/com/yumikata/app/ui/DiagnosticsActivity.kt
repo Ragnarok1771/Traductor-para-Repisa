@@ -118,23 +118,30 @@ class DiagnosticsActivity : PageActivity() {
         }
         appendLine("Traductor ${BuildConfig.VERSION_NAME} · ${prefs.paceTitle} · pausa elegida ${prefs.captureIntervalMs} ms · mira cada ${prefs.lookMs} ms")
         appendLine("Lectura: $ocr")
-        appendLine("Traducción: ${used?.displayName ?: "sin motor"}" + if (used?.id == LingvaBackend.ID) " (en línea)" else "")
+        appendLine("Traducción elegida: ${used?.displayName ?: "sin motor"}" + if (used?.id == LingvaBackend.ID) " (en línea)" else "")
         appendLine("Modelo avanzado: " + if (MnnTranslator.getInstance(applicationContext).isLoaded) "cargado" else "sin cargar")
-        appendLine("Temperatura según Android: ${Heat.title}")
+        appendLine("Han traducido de verdad: ${LiveStats.engines}")
+        appendLine("Temperatura según Android: ${Heat.title}${headroom()}")
         appendLine("Memoria de Traductor: ${memoryMb?.let { "$it MB" } ?: "…"}")
         appendLine()
         appendLine("Estado real: ${state()}")
         appendLine()
-        appendLine("Capturas miradas: ${LiveStats.captures}")
+        val seconds = LiveStats.durationMs / 1000
+        appendLine("Duración: ${seconds / 60} min ${seconds % 60} s")
+        appendLine("Captura: ${captureMethod()} · ${LiveStats.frameSize.ifEmpty { "sin imágenes todavía" }}")
+        appendLine("Imágenes que entregó Android: ${if (prefs.singleShots) "solo las miradas" else LiveStats.frames}")
+        appendLine("Capturas miradas: ${LiveStats.captures}" + if (LiveStats.captures > 0) " · una cada ${LiveStats.durationMs / LiveStats.captures} ms de media" else "")
         appendLine("Descartadas sin leer, por no traer cambios: ${LiveStats.unchanged}")
-        appendLine("Lecturas con OCR: ${LiveStats.reads}")
+        appendLine("Lecturas con OCR: ${LiveStats.reads} · ${LiveStats.partialReads} de solo una parte de la pantalla")
+        appendLine("Superficie leída de media: ${LiveStats.surfacePercent?.let { "$it % de la pantalla" } ?: "sin medidas todavía"}")
         appendLine("Lecturas ahorradas, por ser una pantalla ya leída: ${LiveStats.reusedReads}")
         appendLine("Líneas que no se volvieron a reconocer, por ser las mismas: ${LiveStats.linesReused}")
         appendLine("Botones y toques notados: ${LiveStats.inputs}")
         appendLine("Traducciones hechas: ${LiveStats.translated}")
-        appendLine("Traducciones reutilizadas: ${LiveStats.reused}")
+        appendLine("Traducciones reutilizadas: ${LiveStats.reused} · ${LiveStats.fromGlossary} del glosario o el vocabulario")
         appendLine("Traducciones abandonadas porque el texto ya no estaba: ${LiveStats.cancelled}")
-        appendLine("Traducciones no enseñadas porque su texto se movió o cambió antes: ${LiveStats.withheld}")
+        appendLine("Traducciones no enseñadas porque su texto se movió o cambió antes: ${LiveStats.withheld}" +
+            " · ${LiveStats.withheldGone} ya sin texto debajo · ${LiveStats.withheldWrong} seguían ahí al volver a leer")
         appendLine("Traducciones quitadas porque su texto cambió: ${LiveStats.lifted}")
         appendLine("Lecturas repetidas por un fallo: ${LiveStats.restarts}")
         appendLine("Cambios de regiones: ${LiveStats.regionChanges}")
@@ -148,6 +155,19 @@ class DiagnosticsActivity : PageActivity() {
         appendLine()
         append("Errores recientes: ")
         append(LiveStats.errors.joinToString("") { (at, what) -> "\n${clock.format(Date(at))} $what" }.ifEmpty { "ninguno" })
+    }
+
+    private fun captureMethod() = when {
+        prefs.singleShots -> "fotos sueltas (accesibilidad)"
+        CaptureService.instance?.mediaProjectionActivated == true -> "continua (permiso de captura)"
+        else -> "accesibilidad"
+    }
+
+    /** Cuánto le queda a la consola para empezar a frenar: 0 % está fría y 100 % frena. No todas lo dicen. */
+    private fun headroom(): String {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return ""
+        val used = getSystemService(android.os.PowerManager::class.java).getThermalHeadroom(0)
+        return if (used.isNaN()) "" else " · ${(used * 100).toInt()} % del límite"
     }
 
     private fun missing(stage: LiveStats.Stage) =

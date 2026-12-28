@@ -289,6 +289,9 @@ class PaddleOcrSession private constructor(
             pixels.fold(-0x340d631b7bdddcdbL xor width.toLong()) { h, b -> (h xor (b.toLong() and 0xff)) * 0x100000001b3L }
 
         private const val TAG = "PaddleOcrSession"
+        const val THREADS = 4
+        /** Solo la comparación de motores lo cambia, y vale para las sesiones que se abran después. */
+        @Volatile var threads = THREADS
 
         /** Pure CTC greedy decode (no session state; [labels] is the resolved table,
          *  index 0 = blank). [logits] is shape 1,T,C (softmax already applied for
@@ -352,7 +355,7 @@ class PaddleOcrSession private constructor(
             detModelPath: String,
             recModelPath: String,
             keysPath: String,
-            numThread: Int = 4,
+            numThread: Int = threads,
             precision: Int = 0,
             recPrecision: Int = precision,
             detLimitSide: Int = Cfg.DET_LIMIT_SIDE,

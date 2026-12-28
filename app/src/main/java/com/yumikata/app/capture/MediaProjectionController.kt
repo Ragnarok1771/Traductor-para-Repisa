@@ -20,6 +20,7 @@ import android.util.Log
 import android.view.Display
 import androidx.annotation.VisibleForTesting
 import com.yumikata.app.CaptureService
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.DetectionLog
 import com.yumikata.app.PlayTranslateTileService
 import com.yumikata.app.displaySizePx
@@ -281,6 +282,7 @@ class MediaProjectionController(private val service: CaptureService) {
             null
         } ?: return@OnImageAvailableListener
         val seq = deliverySeq.updateAndGet { it + 1 }
+        LiveStats.frames++
         currentReaderDeliveries.update { s ->
             if (s.reader === reader) ReaderDeliveries(s.reader, s.count + 1) else s
         }

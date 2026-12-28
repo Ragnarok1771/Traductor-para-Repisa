@@ -28,6 +28,7 @@ object LiveStats {
         INPUT_READ("Botón o toque → imagen que se leyó"),
         INPUT_FIRST("Botón o toque → primer texto a la vista"),
         INPUT_TOTAL("Botón o toque → traducción completa"),
+        BLIND("Margen: el cambio pudo empezar hasta tanto antes de verse"),
         FIRST("Cambio detectado → primer texto a la vista"),
         TOTAL("Cambio detectado → traducción completa"),
         AUTO_FIRST("  Sin tocar nada: hasta el primer texto"),
@@ -53,6 +54,9 @@ object LiveStats {
     private val recentErrors = ArrayDeque<Pair<Long, String>>()
     private var waitingSince = 0L
 
+    /** Imágenes que Android entregó, las haya mirado alguien o no: es lo que cuesta tener la captura abierta. */
+    @Volatile var frames = 0
+    @Volatile var frameSize = ""
     @Volatile var captures = 0
     @Volatile var unchanged = 0
     @Volatile var reused = 0
@@ -61,11 +65,35 @@ object LiveStats {
     /** Traducciones quitadas porque el texto cambió, no enseñadas porque ya no estaba, y pantallas conocidas sin releer. */
     @Volatile var lifted = 0
     @Volatile var withheld = 0
+    /** De las no enseñadas, las que ya no tenían texto debajo y las que la lectura siguiente encontró en el mismo sitio. */
+    @Volatile var withheldGone = 0
+    @Volatile var withheldWrong = 0
     @Volatile var reusedReads = 0
     /** Lecturas de solo una parte, y lo que sumaron todas en superficie: 1 es la pantalla entera. */
     @Volatile var partialReads = 0
     @Volatile var linesReused = 0
     @Volatile var inputs = 0
+
+    /** De las reutilizadas, las que resolvió el glosario o el vocabulario sin motor. */
+    @Volatile var fromGlossary = 0
+    /** Qué motores contestaron de verdad y cuántas veces. */
+    private val answered = LinkedHashMap<String, Int>()
+
+    @Synchronized fun answeredBy(engine: String?) {
+        answered.merge(engine ?: "glosario", 1, Int::plus)
+    }
+
+    val engines: String @Synchronized get() = answered.entries.joinToString { "${it.key} (${it.value})" }.ifEmpty { "ninguno todavía" }
+
+    private var startedAt = 0L
+    private var endedAt = 0L
+    /** Lo que lleva la sesión, o lo que duró. */
+    val durationMs: Long get() = if (startedAt == 0L) 0 else (if (endedAt != 0L) endedAt else SystemClock.elapsedRealtime()) - startedAt
+
+    fun captured(width: Int, height: Int) {
+        captures++
+        frameSize = "$width×$height"
+    }
 
     private var screens = 0
     private var surface = 0.0
@@ -84,6 +112,7 @@ object LiveStats {
     private var inputLooked = false
     private var changeAt = 0L
     private var byInput = false
+    private var lookedAt = 0L
 
     /** Una ráfaga de botones cuenta desde el primero. */
     fun input(now: Long) {
@@ -100,9 +129,11 @@ object LiveStats {
             add(Stage.INPUT_LOOK, takenAt - inputAt)
         }
         if (changed && changeAt == 0L) {
+            if (lookedAt != 0L) add(Stage.BLIND, takenAt - lookedAt)
             changeAt = takenAt
             byInput = inputAt != 0L && takenAt - inputAt in 0..INPUT_REACH_MS
         }
+        lookedAt = takenAt
     }
 
     fun readFrom(takenAt: Long) {
@@ -135,6 +166,7 @@ object LiveStats {
     fun hidden(why: String) { lastHidden = System.currentTimeMillis() to why }
 
     fun stopped(reason: String) {
+        if (endedAt == 0L) endedAt = SystemClock.elapsedRealtime()
         lastStop = System.currentTimeMillis() to when (reason) {
             "projection_lost" -> "Android cerró el permiso de captura"
             "screen_off" -> "se apagó o bloqueó la pantalla"
@@ -148,6 +180,14 @@ object LiveStats {
     }
 
     @Synchronized fun reset() {
+        startedAt = SystemClock.elapsedRealtime()
+        endedAt = 0
+        lookedAt = 0
+        frames = 0
+        withheldGone = 0
+        withheldWrong = 0
+        fromGlossary = 0
+        answered.clear()
         lastHidden = null
         times.clear()
         first.clear()

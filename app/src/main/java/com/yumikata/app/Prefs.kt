@@ -389,6 +389,9 @@ class Prefs(context: Context) {
 
     // ── Historial, controles y apariencia ────────────────────────────────
 
+    /** Mirar la pantalla con fotos sueltas del servicio de accesibilidad en lugar de recibir cada fotograma. */
+    var singleShots by bool("single_shots", false)
+
     /** Guardar en la consola lo ya traducido para no repetirlo en otra sesión. No es el historial: no se puede leer ni lleva fechas. */
     var keepTranslations by bool("keep_translations", true)
     var translationHistoryEnabled by bool("translation_history_enabled", false)

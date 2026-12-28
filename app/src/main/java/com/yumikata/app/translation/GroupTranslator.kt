@@ -142,11 +142,6 @@ class GroupTranslator(
     private fun cacheKey(text: String, target: TranslationTarget): TranslationCache.Key =
         TranslationCache.Key(text, target.source, target.target)
 
-    private inline fun withGlossary(
-        text: String, glossary: List<TextFilter.Term>, translated: () -> GroupTranslation?,
-    ): GroupTranslation? = glossaryTranslation(text, glossary)
-        ?: translated()?.let { it.copy(text = TextFilter.applyGlossary(text, it.text, glossary)) }
-
     /** The cache's entry, with the producing backend's display name; used by [cachedTranslations]. */
     private fun cachedTranslation(sourceText: String, target: TranslationTarget): GroupTranslation? =
         cache[cacheKey(sourceText, target)]?.let { (text, backend) ->
@@ -200,10 +195,10 @@ class GroupTranslator(
         if (target.source == target.target) return List(groupTexts.size) { null }
         val glossary = glossary()
         return groupTexts.map { text ->
-            withGlossary(text, glossary) {
-                // Con un nombre mal traducido se espera a la traducción completa, que lo corrige.
-                cachedTranslation(text, target)?.takeIf { TextFilter.lostNames(text, it.text, glossary).isEmpty() }
-            }
+            glossaryTranslation(text, glossary)?.let { LiveStats.fromGlossary++; return@map it }
+            // Con un nombre mal traducido se espera a la traducción completa, que lo corrige.
+            cachedTranslation(text, target)?.takeIf { TextFilter.lostNames(text, it.text, glossary).isEmpty() }
+                ?.let { it.copy(text = TextFilter.applyGlossary(text, it.text, glossary)) }
         }
     }
 

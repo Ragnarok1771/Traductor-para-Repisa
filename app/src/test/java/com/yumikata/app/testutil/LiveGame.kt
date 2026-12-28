@@ -61,6 +61,9 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     /** Una captura con mínimo entre imágenes, como la de accesibilidad; la de proyección casi no lo tiene. */
     var floorMs = 250L
 
+    /** Falso: fotos sueltas, sin nadie que avise de que la pantalla cambió. */
+    var signals = true
+
     /** Lo que se dibuja en cada imagen además de las palabras: un fondo animado. */
     var scenery: (Canvas) -> Unit = {}
 
@@ -148,14 +151,15 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     val source = object : LiveCaptureSource {
         override val framesIncludeSystemUi get() = !clean
         override val minCaptureIntervalMs get() = floorMs
-        override val deliverySignal = object : DeliverySignal {
+        override val deliverySignal get() = feed.takeIf { signals }
+        private val feed = object : DeliverySignal {
             override fun seqNow() = seq.value
             override var lastServedSeq = 0L
             override suspend fun awaitSeqAfter(seq: Long) { this@LiveGame.seq.first { it > seq } }
         }
         override suspend fun requestRaw(displayId: Int, onCaptured: (() -> Unit)?, maskOwnWindows: Boolean): CapturedFrame? {
             val frame = latched?.takeUnless { captureLost } ?: return null
-            deliverySignal.lastServedSeq = seq.value
+            feed.lastServedSeq = seq.value
             onCaptured?.invoke()
             return CapturedFrame(frame.copy(Bitmap.Config.ARGB_8888, true), !clean, !clean)
         }

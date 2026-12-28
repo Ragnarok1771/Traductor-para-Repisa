@@ -7,6 +7,7 @@ import android.view.Display
 import androidx.annotation.VisibleForTesting
 import com.yumikata.app.CaptureService
 import com.yumikata.app.OverlayUiController
+import com.yumikata.app.Prefs
 import com.yumikata.app.PlayTranslateAccessibilityService
 
 /**
@@ -58,8 +59,10 @@ object CaptureBackendResolver {
      * and gamepad keys follow the overlay host, not the capture source).
      */
     fun liveCaptureSourceFor(displayId: Int): LiveCaptureSource? {
-        if (displayId == Display.DEFAULT_DISPLAY &&
-            CaptureService.instance?.mediaProjectionController?.hasConsent == true
+        val service = CaptureService.instance
+        val single = active().requiresAccessibilityService && service != null && Prefs(service).singleShots
+        if (displayId == Display.DEFAULT_DISPLAY && !single &&
+            service?.mediaProjectionController?.hasConsent == true
         ) {
             MediaProjectionCaptureBackend.liveCaptureSource?.let { return it }
         }

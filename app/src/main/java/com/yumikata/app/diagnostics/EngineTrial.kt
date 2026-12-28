@@ -4,12 +4,19 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.Debug
+import android.os.Process
 import android.os.SystemClock
 import com.yumikata.app.OcrManager
+import com.yumikata.app.language.OcrBackend
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.translationCode
+import com.yumikata.app.ocr.paddle.PaddleOcrSession
 import com.yumikata.app.ocr.registry.OcrModelManager
 import com.yumikata.app.ocr.registry.ocrLabel
 import com.yumikata.app.ocr.registry.selectionToken
@@ -32,7 +39,10 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
     /** [loadMs] es lo que la primera frase tardó de más respecto a repetirla. */
     data class Translator(val name: String, val loadMs: Long, val memoryMb: Long, val lines: List<Line>, val error: String?)
 
-    data class Reader(val name: String, val loadMs: Long, val lines: List<Line>, val accuracy: Int, val error: String?)
+    /** [cpuMs] es el trabajo de procesador de una lectura, sumando todos los hilos: es lo que calienta. */
+    data class Reader(
+        val name: String, val loadMs: Long, val lines: List<Line>, val accuracy: Int, val error: String?, val cpuMs: Long = 0, val memoryMb: Long = 0,
+    )
 
     private val sentences = SENTENCES.getValue(if (source in SENTENCES) source else SourceLangId.EN)
 
@@ -66,28 +76,43 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
                 OcrModelManager.trialToken = engine.selectionToken
                 if (OcrModelManager.selectedBackend(ctx, source) != engine) return@mapNotNull null // sin descargar
                 val name = engine.ocrLabel(ctx)
-                progress(name)
-                OcrManager.instance.releaseAll()
-                val lines = ArrayList<Line>()
-                var cold = 0L
-                val error = attempt {
-                    cold = time { read(sentences.first().second) }.first
-                    for ((kind, text) in sentences) {
-                        val (ms, answer) = time { read(text) }
-                        lines += Line(kind, text, answer, ms)
-                    }
-                }
-                val right = lines.sumOf { likeness(it.text, it.answer) } / lines.size.coerceAtLeast(1)
-                Reader(name, coldExtra(cold, lines), lines, right, error)
-            }
+                // Con menos hilos cada lectura tarda más, pero puede gastar menos.
+                if (engine is OcrBackend.Paddle) listOf(PaddleOcrSession.THREADS, 2).map { n ->
+                    PaddleOcrSession.threads = n
+                    reader("$name, $n hilos", progress)
+                } else listOf(reader(name, progress))
+            }.flatten()
         } finally {
             OcrModelManager.trialToken = null
+            PaddleOcrSession.threads = PaddleOcrSession.THREADS
             OcrManager.instance.releaseAll()
         }
     }
 
-    private suspend fun read(text: String): String {
-        val image = draw(text)
+    private suspend fun reader(name: String, progress: (String) -> Unit): Reader {
+        progress(name)
+        OcrManager.instance.releaseAll()
+        val before = memoryMb()
+        val scenes = sentences.map { it to Look.PLAIN } + Look.entries.drop(1).filter { it != Look.VERTICAL || source == SourceLangId.JA }
+            .flatMap { look -> HARD.getValue(if (source == SourceLangId.JA) source else SourceLangId.EN).map { (look.title to it) to look } }
+        val lines = ArrayList<Line>()
+        var cold = 0L
+        var cpu = 0L
+        val error = attempt {
+            cold = time { read(scenes.first().first.second, Look.PLAIN) }.first
+            cpu = Process.getElapsedCpuTime()
+            for ((scene, look) in scenes) {
+                val (ms, answer) = time { read(scene.second, look) }
+                lines += Line(scene.first, scene.second, answer, ms)
+            }
+            cpu = (Process.getElapsedCpuTime() - cpu) / scenes.size
+        }
+        val right = lines.sumOf { likeness(it.text, it.answer) } / lines.size.coerceAtLeast(1)
+        return Reader(name, coldExtra(cold, lines), lines, right, error, cpu, memoryMb() - before)
+    }
+
+    private suspend fun read(text: String, look: Look): String {
+        val image = draw(text, look)
         try {
             return OcrManager.instance.recognise(image, source)?.fullText.orEmpty()
         } finally {
@@ -115,12 +140,39 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
     companion object {
         fun memoryMb() = Debug.getPss() / 1024
 
-        private fun draw(text: String): Bitmap {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 40f; color = Color.WHITE }
-            return Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).also {
-                Canvas(it).apply { drawColor(Color.rgb(24, 28, 48)); drawText(text, 90f, 900f, paint) }
+        private fun draw(text: String, look: Look): Bitmap {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = look.size; color = Color.WHITE }
+            val image = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(image).apply { drawColor(Color.rgb(24, 28, 48)) }
+            when (look) {
+                Look.PLAIN, Look.SMALL -> canvas.drawText(text, 90f, 900f, paint)
+                Look.FANCY -> {
+                    paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+                    paint.shader = LinearGradient(0f, 860f, 0f, 905f, Color.rgb(255, 236, 160), Color.rgb(200, 120, 40), Shader.TileMode.CLAMP)
+                    paint.setShadowLayer(4f, 3f, 3f, Color.BLACK)
+                    canvas.drawText(text, 90f, 900f, paint)
+                }
+                Look.RETRO -> {
+                    // Un juego de 480×270 ampliado cuatro veces, sin suavizar.
+                    val small = Bitmap.createBitmap(480, 270, Bitmap.Config.ARGB_8888)
+                    paint.isAntiAlias = false
+                    Canvas(small).apply { drawColor(Color.rgb(24, 28, 48)); drawText(text, 24f, 225f, paint) }
+                    canvas.drawBitmap(small, null, Rect(0, 0, 1920, 1080), null)
+                    small.recycle()
+                }
+                Look.VERTICAL -> text.forEachIndexed { i, c -> canvas.drawText(c.toString(), 960f, 200f + i * look.size * 1.1f, paint) }
             }
+            return image
         }
+
+        private enum class Look(val title: String, val size: Float) {
+            PLAIN("", 40f), SMALL("Letra pequeña", 20f), FANCY("Letra de fantasía", 46f), RETRO("Juego retro ampliado", 12f), VERTICAL("Vertical", 40f),
+        }
+
+        private val HARD = mapOf(
+            SourceLangId.EN to listOf("Weathered Iron Sword", "Do you want to equip this item?"),
+            SourceLangId.JA to listOf("古びた鉄の剣", "この道具を装備しますか"),
+        )
 
         /** Parecido de 0 a 100 sin contar espacios: 100 es una lectura perfecta. */
         internal fun likeness(expected: String, read: String): Int {
@@ -152,7 +204,7 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
             appendLine("LECTURA (imágenes iguales para todos)")
             if (readers.isEmpty()) appendLine("Sin motores que comparar para este idioma.")
             for (r in readers) {
-                appendLine("\n${r.name}: acierto ${r.accuracy} % · carga ${r.loadMs} ms · ${LiveStats.Summary.of(r.lines.map { it.ms }) ?: "sin medidas"}")
+                appendLine("\n${r.name}: acierto ${r.accuracy} % · carga ${r.loadMs} ms · procesador ${r.cpuMs} ms por lectura · memoria +${r.memoryMb} MB · ${LiveStats.Summary.of(r.lines.map { it.ms }) ?: "sin medidas"}")
                 r.error?.let { appendLine("  Falló: $it") }
                 r.lines.filter { likeness(it.text, it.answer) < 100 }.forEach { appendLine("  ${it.kind}: «${it.text}» → «${it.answer}»") }
             }

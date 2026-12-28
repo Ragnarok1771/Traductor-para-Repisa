@@ -400,6 +400,17 @@ class SettingsActivity : PageActivity() {
             button("Recuperar la pausa de %.1f s".format(old), primary = false) { prefs.closeIntervalFix(restore = true); redraw() }
         }
         note("Se puede cambiar con la traducción en marcha y cada juego recuerda el suyo. La pausa se afina en Captura.")
+        section("Cómo se mira la pantalla")
+        val shots = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && PlayTranslateAccessibilityService.isEnabled(this@SettingsActivity)
+        if (shots) switch(
+            "Con fotos sueltas (experimental)",
+            "Android hace una foto cada vez que toca mirar, en lugar de copiar cada fotograma del juego. Puede calentar menos, y tarda " +
+                "hasta medio segundo más en notar un cambio. Compáralo en tu consola: al cambiarlo se detiene la traducción.",
+            prefs.singleShots,
+        ) {
+            CaptureService.instance?.stopCaptureSession("backend_changed")
+            prefs.singleShots = it
+        } else note("Recibe cada fotograma del juego. Mirarla con fotos sueltas necesita el servicio de accesibilidad y Android 11.")
         section("Medir")
         row("Diagnóstico", "Tiempos de cada paso, capturas ahorradas, memoria y comparación de motores.") { open<DiagnosticsActivity>() }
         section("Memoria")

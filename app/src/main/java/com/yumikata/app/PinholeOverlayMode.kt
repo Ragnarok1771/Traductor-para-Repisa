@@ -370,7 +370,7 @@ class PinholeOverlayMode(
             return engine.captureFailed()
         }
         val raw = frame.bitmap
-        LiveStats.captures++
+        LiveStats.captured(raw.width, raw.height)
         val crop = OverlayToolkit.computeOcrCrop(
             raw.width, raw.height,
             service.activeRegionForDisplay(displayId),

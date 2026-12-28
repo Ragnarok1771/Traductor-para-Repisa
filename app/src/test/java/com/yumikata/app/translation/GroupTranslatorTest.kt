@@ -91,6 +91,28 @@ class GroupTranslatorTest {
 
     private fun pairs(list: List<GroupTranslation?>) = list.map { it?.text to it?.backendDisplayName }
 
+    @Test fun `un glosario nuevo corrige lo guardado en otra sesion sin volver a preguntar al motor`() = runBlocking {
+        val engine = FakeOnlineBackend(id = "fake", priority = 10, displayName = "Fake", response = "Dale el Staff al rey")
+        TranslationBackendRegistry.init(listOf(engine))
+        Prefs(ctx).setTarget("es")
+        GroupTranslator.openStored(ctx)
+        val text = "Give the Staff to the king right now"
+        assertEquals("Dale el Staff al rey", GroupTranslator(ctx, TranslationCache.shared).translateGroupsSeparately(listOf(text)).single().text)
+        TranslationCache.shared.save()
+        TranslationCache.shared.resetForTest()
+
+        Prefs(ctx).textGlossary = "Staff=Cayado"
+        GroupTranslator.openStored(ctx)
+        val next = GroupTranslator(ctx, TranslationCache.shared)
+        assertEquals("Dale el Cayado al rey", next.cachedTranslations(listOf(text)).single()?.text)
+        assertEquals("Dale el Cayado al rey", next.translateGroupsSeparately(listOf(text)).single().text)
+        assertEquals(1, engine.translateCalls.get())
+
+        Prefs(ctx).keepTranslations = false
+        GroupTranslator.openStored(ctx)
+        assertEquals(0L, GroupTranslator.storedBytes(ctx))
+    }
+
     @Test fun `two surfaces over the shared cache serve each other's translations`() = runBlocking {
         TranslationBackendRegistry.init(listOf(waterfall))
         val camera = GroupTranslator(ctx, TranslationCache.shared)

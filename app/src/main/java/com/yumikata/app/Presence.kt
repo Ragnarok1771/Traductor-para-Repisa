@@ -66,6 +66,7 @@ internal class Presence {
     fun read(boxes: List<TextBox>, nowMs: Long) {
         lifted.removeAll { nowMs - it.atMs > if (it.wrong < 2) 15_000 else 180_000 }
         for (past in lifted) if (boxes.any { same(it, past.box) }) past.wrong++
+        LiveStats.withheldWrong += doubted.count { d -> boxes.any { same(it, d) } }
     }
 
     /**
@@ -89,6 +90,7 @@ internal class Presence {
             }.also { away ->
                 doubted = boxes.filterIndexed { i, _ -> away[i] }
                 LiveStats.withheld += doubted.size
+                LiveStats.withheldGone += doubted.count { b -> !now.vouches(Rect(b.bounds).apply { offset(left, top) }) }
             }
         }
     }

@@ -55,6 +55,7 @@ internal suspend fun translateAsReady(
             }
             if (heldSince == 0L) heldSince = SystemClock.uptimeMillis()
             LiveStats.translated++
+            if (answer != null) LiveStats.answeredBy(answer.backendDisplayName)
             if (finished.all { it }) LiveStats.add(LiveStats.Stage.TRANSLATE, SystemClock.uptimeMillis() - started)
             bell.trySend(Unit)
         }

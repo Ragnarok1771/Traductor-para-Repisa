@@ -796,6 +796,7 @@ class CaptureService : Service() {
 
         val wantMpStreamConsent = backend.requiresAccessibilityService &&
             desiredFlavor() == OverlayFlavor.TRANSLATION &&
+            !Prefs(this).singleShots &&
             !mediaProjectionController.hasConsent
         val needsStreamKind = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             mediaProjectionController.hasConsent &&

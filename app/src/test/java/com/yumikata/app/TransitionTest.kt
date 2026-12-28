@@ -251,6 +251,20 @@ class TransitionTest(private val name: String, clean: Boolean) {
         assertClean("todo cambia", o, withinMs = 1_300, reads = 2)
     }
 
+    /** Mirar con fotos sueltas: sin avisos de Android y con el medio segundo que obliga a dejar entre una y otra. */
+    @Test fun `con fotos sueltas se sigue el juego igual`() {
+        game.signals = false
+        game.floorMs = 500
+        val a = menu()
+        val b = menu()
+        begin(a)
+        val still = watch(20_000)
+        assertEquals("quieta no se lee", 0, still.reads)
+        val new = watch(5_000) { at -> if (at == 0) swap(a, b) }
+        report("menú nuevo con fotos sueltas", new)
+        assertClean("menú nuevo con fotos sueltas", new, withinMs = 2_000, reads = 2, staleMs = 600)
+    }
+
     /** Todas las cajas a la vista y vuelta a una pestaña ya leída, sobre una escena que no para en media pantalla. */
     @Test fun `volver a una pestana sobre una escena animada`() {
         val a = menu()
