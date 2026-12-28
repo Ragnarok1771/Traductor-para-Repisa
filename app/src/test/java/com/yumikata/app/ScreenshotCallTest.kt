@@ -216,6 +216,19 @@ class ScreenshotCallTest {
         Reference.reachabilityFence(s.call)
     }
 
+    /** El cierre visto en el emulador con la 0.4.7: el servicio se desconectó con una foto en camino. */
+    @Test fun `una foto que llega con la cola ya cerrada no cierra la aplicacion`() {
+        val closed = java.util.concurrent.Executors.newSingleThreadExecutor().apply { shutdown() }
+        val s = start(Holder.CONTEXT, copyOn = closed)
+        val shot = screenshot()
+
+        s.call.onSuccess(shot)
+
+        assertTrue("la espera termina", s.outcome.isCompleted)
+        assertNull(runBlocking { s.outcome.await() })
+        assertTrue("la imagen se suelta", shot.hardwareBuffer.isClosed)
+    }
+
     // ── A wait that ended first ──────────────────────────────────────────
 
     @Test fun `a wait that ended lets go of the caller before any answer`() {

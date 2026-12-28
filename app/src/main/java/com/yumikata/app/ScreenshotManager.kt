@@ -22,6 +22,7 @@ import com.yumikata.app.capture.LiveCaptureSource
 import com.yumikata.app.capture.OwnWindowMask
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 
@@ -461,27 +462,35 @@ internal class ScreenshotCall(
         // Restore overlays at once: the buffer is captured, and the copy can
         // run with them back.
         captured.getAndSet(null)?.invoke()
-        copyOn.execute {
-            // Este hilo no es de ninguna corrutina: lo que se escape de aquí cierra la aplicación.
-            val bmp = try {
-                val hwBitmap = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
-                hwBitmap?.copy(Bitmap.Config.ARGB_8888, true).also { hwBitmap?.recycle() }
-            } catch (e: Exception) {
-                LiveStats.error("No se pudo copiar la captura (${e.javaClass.simpleName})")
-                null
-            } catch (e: OutOfMemoryError) {
-                LiveStats.error("No había memoria para copiar la captura")
-                null
-            } finally {
-                screenshot.hardwareBuffer.close()
-            }
-            // Taken only now, not when the answer came: a wait that ends
-            // while this copy is queued or running empties the slot, so the
-            // queue holds nothing of a caller that has gone.
-            val cont = waiting.getAndSet(null)
-            if (cont != null && cont.isActive) cont.resume(bmp)
-            else bmp?.recycle()
+        try {
+            copyOn.execute { copy(screenshot) }
+        } catch (e: RejectedExecutionException) {
+            // El servicio de accesibilidad se cerró mientras Android hacía la foto: ya no hay quien la copie.
+            screenshot.hardwareBuffer.close()
+            waiting.getAndSet(null)?.takeIf { it.isActive }?.resume(null)
         }
+    }
+
+    private fun copy(screenshot: AccessibilityService.ScreenshotResult) {
+        // Este hilo no es de ninguna corrutina: lo que se escape de aquí cierra la aplicación.
+        val bmp = try {
+            val hwBitmap = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)
+            hwBitmap?.copy(Bitmap.Config.ARGB_8888, true).also { hwBitmap?.recycle() }
+        } catch (e: Exception) {
+            LiveStats.error("No se pudo copiar la captura (${e.javaClass.simpleName})")
+            null
+        } catch (e: OutOfMemoryError) {
+            LiveStats.error("No había memoria para copiar la captura")
+            null
+        } finally {
+            screenshot.hardwareBuffer.close()
+        }
+        // Taken only now, not when the answer came: a wait that ends
+        // while this copy is queued or running empties the slot, so the
+        // queue holds nothing of a caller that has gone.
+        val cont = waiting.getAndSet(null)
+        if (cont != null && cont.isActive) cont.resume(bmp)
+        else bmp?.recycle()
     }
 
     override fun onFailure(errorCode: Int) {
