@@ -33,7 +33,7 @@ object OcrFilter {
         }
     }
 
-    fun apply(result: OcrResult, prefs: Prefs): OcrResult? {
+    fun apply(result: OcrResult, prefs: Prefs, around: List<String> = emptyList()): OcrResult? {
         if (!prefs.textFilterEnabled) return result
         val own = TextFilter.parseGlossary(prefs.activeGlossary)
         if (prefs.filterNames) SessionNames.learn("${prefs.gameProfile}/${prefs.sourceLangId}", result.groups)
@@ -42,7 +42,7 @@ object OcrFilter {
             prefs.filterNumbers, prefs.filterTimes, prefs.filterSpanish, english = prefs.sourceLangId == SourceLangId.EN,
         )
         val target = prefs.targetLang
-        GameTerms.look("${prefs.gameProfile}/${prefs.sourceLangId}", result.groups.flatMap { g -> g.lines.map { it.text } + g.text }.distinct())
+        GameTerms.look("${prefs.gameProfile}/${prefs.sourceLangId}", (around + result.groups.flatMap { g -> g.lines.map { it.text } + g.text }).distinct())
         return apply(result, { text -> glossary.any { it.isName && it.source.equals(text.trim(), ignoreCase = true) } }) {
             val action = TextFilter.decide(it, glossary, rules, target).action
             if (action == Action.TRANSLATE && TextFilter.direct(it, glossary, target) != null) Action.REPLACE else action

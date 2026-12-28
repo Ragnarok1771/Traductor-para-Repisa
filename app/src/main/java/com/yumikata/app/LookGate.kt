@@ -42,6 +42,13 @@ internal class LookGate {
         private set
     private var fresh = 0
 
+    /** Bloques que llevan un buen rato moviéndose sin parar: el fondo del juego. */
+    var background = BooleanArray(0)
+        private set
+    /** La lectura pedida es un repaso de seguridad de toda la pantalla. */
+    var fullRead = false
+        private set
+
     /** Hasta cuándo no se vuelve a esperar a que se pare: acaba de no pararse en todo el plazo. */
     private var restlessUntil = 0L
     private var livelyUntil = 0L
@@ -68,6 +75,7 @@ internal class LookGate {
             movingSince = LongArray(now.blocks)
             movedAt = LongArray(now.blocks)
         }
+        if (background.size != now.blocks) background = BooleanArray(now.blocks)
         val mask = now.mask(exclude)
         val moved = before?.let { now.changed(it, mask) }
         val new = seen?.let { now.changed(it, mask) }
@@ -81,6 +89,7 @@ internal class LookGate {
                 movedAt[b] = nowMs
                 if (nowMs - movingSince[b] < BACKGROUND_MS) moving++
             } else if (nowMs - movedAt[b] >= CALM_MS) movingSince[b] = 0
+            background[b] = movingSince[b] != 0L && nowMs - movingSince[b] >= BACKGROUND_MS && moves
             if (new == null || new[b]) {
                 changed++
                 if (moved != null && !moves && now.hasInk(b, mask)) fresh++
@@ -97,6 +106,9 @@ internal class LookGate {
             if (nowMs - waitingSince < if (fresh == 0) BACKGROUND_MS else pace.settleMs) return Look.SETTLING
             restlessUntil = nowMs + RESTLESS_MS
         }
+        fullRead = net
+        // Un repaso del fondo mira también lo que no para.
+        if (!forced && fresh == 0) background.fill(false)
         if (!forced && !net) {
             val due = readAtMs + when {
                 fresh == 0 -> maxOf(readGapMs, pace.restingReadMs)
@@ -178,7 +190,7 @@ internal class LookGate {
  * un fondo liso que cambia de color, no. Cuesta un par de milisegundos y unos 200 KB.
  */
 internal class Relief private constructor(
-    private val crop: Rect, private val cols: Int, private val rows: Int, private val rowStep: Int,
+    val crop: Rect, private val cols: Int, private val rows: Int, private val rowStep: Int,
     private val slope: ByteArray,
 ) {
     private val across = (crop.width() + BLOCK - 1) / BLOCK
@@ -258,15 +270,38 @@ internal class Relief private constructor(
         return if (diff <= MIN_INK) 0f else minOf(1f, diff.toFloat() / maxOf(mine, theirs))
     }
 
-    /** La misma imagen, salvo el temblor de la captura: sirve para no leer dos veces lo mismo. */
-    fun sameAs(other: Relief): Boolean {
-        if (!fits(other)) return false
+    /** Los bloques que no son idénticos salvo el temblor de la captura: solo lo demás se da por ya leído. */
+    fun differing(other: Relief, mask: BooleanArray?): BooleanArray {
         val diff = IntArray(blocks)
-        for (i in slope.indices) {
+        var i = 0
+        for (row in 0 until rows) for (col in 0 until cols) {
             val d = kotlin.math.abs(slope[i] - other.slope[i])
-            if (d > NOISE) { val b = block(i / cols, i % cols); diff[b] += d; if (diff[b] > SAME_INK) return false }
+            if (d > NOISE && mask?.get(i) != true) diff[block(row, col)] += d
+            i++
         }
-        return true
+        return BooleanArray(blocks) { diff[it] > SAME_INK }
+    }
+
+    /** Si lo que hay en [r] deja bastante relieve como para reconocerlo por él. */
+    fun vouches(r: Rect): Boolean {
+        var ink = 0
+        var points = 0
+        forEachRow(r) { from, to ->
+            points += to - from
+            for (i in from until to) ink += kotlin.math.abs(slope[i].toInt())
+        }
+        return ink >= points * 2
+    }
+
+    /** Dónde cae el bloque [b] en la captura. */
+    fun rectOf(b: Int) = Rect(0, 0, BLOCK, BLOCK).apply {
+        offset(crop.left + b % across * BLOCK, crop.top + b / across * BLOCK)
+        intersect(crop)
+    }
+
+    /** Pone en [rects] lo que hay en [other]: lo que tapan las cajas sigue siendo lo que se leyó antes de taparlo. */
+    fun patch(other: Relief, rects: List<Rect>) {
+        for (r in rects) forEachRow(r) { from, to -> other.slope.copyInto(slope, from, from, to) }
     }
 
     class Sampler {

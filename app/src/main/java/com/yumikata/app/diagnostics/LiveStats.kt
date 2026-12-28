@@ -62,8 +62,21 @@ object LiveStats {
     @Volatile var lifted = 0
     @Volatile var withheld = 0
     @Volatile var reusedReads = 0
+    /** Lecturas de solo una parte, y lo que sumaron todas en superficie: 1 es la pantalla entera. */
+    @Volatile var partialReads = 0
     @Volatile var linesReused = 0
     @Volatile var inputs = 0
+
+    private var screens = 0
+    private var surface = 0.0
+
+    @Synchronized fun surface(part: Float) {
+        screens++
+        surface += part
+    }
+
+    /** Qué parte de la pantalla se lee de media, contando como cero lo que se reconoció sin leer. */
+    val surfacePercent: Int? @Synchronized get() = if (screens == 0) null else (surface * 100 / screens).toInt()
 
     // ── El cambio de pantalla en curso ───────────────────────────────────
 
@@ -144,6 +157,9 @@ object LiveStats {
         lifted = 0
         withheld = 0
         reusedReads = 0
+        partialReads = 0
+        screens = 0
+        surface = 0.0
         linesReused = 0
         inputs = 0
         captures = 0

@@ -1972,6 +1972,9 @@ class CaptureService : Service() {
         displayId: Int,
         frameIncludesSystemUi: Boolean = true,
         frameIncludesOwnOverlays: Boolean,
+        /** Leer solo estas zonas, con estos textos ya conocidos alrededor. */
+        only: List<Rect>? = null,
+        around: List<String> = emptyList(),
         onUnfiltered: ((OcrManager.OcrResult) -> Unit)? = null,
     ): OverlayToolkit.OcrPipelineRead {
         val prefs = Prefs(this)
@@ -1989,7 +1992,7 @@ class CaptureService : Service() {
         val card = feedback?.ocrExclusionRect(displayId)
         var passToken: LiveSessionFeedback.OcrPassToken? = null
         val request = ReadRequest(srcId, screenshotWidth = raw.width, targetLang = prefs.targetLang, frameId = frameId)
-            .copy(beforeDeviceOcr = { passToken = feedback?.beginOcrPass(displayId) }, onUnfiltered = onUnfiltered)
+            .copy(beforeDeviceOcr = { passToken = feedback?.beginOcrPass(displayId) }, onUnfiltered = onUnfiltered, around = around)
         try {
             LiveStats.reads++
             LiveStats.doing = LiveStats.Doing.READING
@@ -2008,6 +2011,7 @@ class CaptureService : Service() {
                 } else emptyList(),
                 zones = prefs.activeZones(displayId).map { it.toRect(raw.width, raw.height) },
                 excluded = prefs.activeExclusions(displayId).map { it.toRect(raw.width, raw.height) },
+                only = only,
             ) }
             // A completed pass — a null result means "nothing to translate",
             // which is also an answer — ends the startup card's narration.

@@ -47,6 +47,8 @@ data class ReadRequest(
     /** Recibe lo leído antes de filtrarlo; solo lo pide la captura comparativa. */
     val onUnfiltered: ((OcrManager.OcrResult) -> Unit)? = null,
     val beforeDeviceOcr: (suspend () -> Unit)? = null,
+    /** Textos de la misma pantalla que no se vuelven a leer: también dicen de qué trata. */
+    val around: List<String> = emptyList(),
 )
 
 /**
@@ -80,7 +82,7 @@ class DeviceFrameReader(
             )?.let { read ->
                 val framed = read.copy(groups = SourceLayout.splitByFrames(read.groups, bitmap))
                 request.onUnfiltered?.invoke(framed)
-                LiveStats.timed(LiveStats.Stage.FILTER) { OcrFilter.apply(framed, prefs) }
+                LiveStats.timed(LiveStats.Stage.FILTER) { OcrFilter.apply(framed, prefs, request.around) }
             }
             // Text found: the engine that produced it (null for the empty engine, which
             // keeps today's null provenance). Nothing found: the engine that looked.

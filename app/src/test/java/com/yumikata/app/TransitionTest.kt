@@ -233,6 +233,50 @@ class TransitionTest(private val name: String, clean: Boolean) {
         assertClean("menú ya conocido", o, withinMs = 400, reads = 1)
     }
 
+    /** Un inventario en el que solo cambia la descripción al bajar el cursor, y luego la lista entera. */
+    @Test fun `se lee solo la parte que cambia y lo demas ni se toca`() {
+        val rows = menu()
+        var said = menu(1, left = 560, top = 400)
+        begin(rows + said)
+        for (i in 0 until 5) {
+            val next = menu(1, left = 560, top = 400)
+            game.surfaces.clear()
+            val o = watch(3_000) { at -> if (at == 0) { game.press(); swap(said, next) } }
+            assertClean("descripción $i", o, withinMs = 1_400, reads = 2) // la espera de texto a medio escribir
+            assertTrue("se leyó ${game.surfaces}", game.surfaces.sum() < 0.2f)
+            said = next
+        }
+        game.surfaces.clear()
+        val o = watch(4_000) { at -> if (at == 0) { game.press(); swap(rows + said, menu()) } }
+        assertClean("todo cambia", o, withinMs = 1_300, reads = 2)
+    }
+
+    /** Todas las cajas a la vista y vuelta a una pestaña ya leída, sobre una escena que no para en media pantalla. */
+    @Test fun `volver a una pestana sobre una escena animada`() {
+        val a = menu()
+        val b = menu()
+        animate()
+        begin(a)
+        watch(4_000) { at -> if (at == 0) swap(a, b) }
+        game.surfaces.clear()
+        val back = watch(4_000) { at -> if (at == 0) swap(b, a) }
+        assertClean("volver a la primera pestaña", back, withinMs = 1_300, reads = 3, staleMs = 600)
+        assertTrue("se leyó ${game.surfaces}", game.surfaces.sum() <= 2f)
+    }
+
+    /** Un renglón nuevo pegado a otro conocido se lee con él; uno que se va deja los demás. */
+    @Test fun `filas que entran y salen de una lista quieta`() {
+        val rows = menu(5)
+        begin(rows)
+        val sixth = LiveGame.Word(name(++made), Rect(120, 70 + 5 * 60, 340, 96 + 5 * 60), color(made))
+        watch(3_000) { at -> if (at == 0) game.words += sixth }
+        assertEquals((rows + sixth).map { it.text }.toSet(), seen().keys)
+        watch(3_000) { at -> if (at == 0) game.words -= rows[2] }
+        assertEquals((rows - rows[2] + sixth).map { it.text }.toSet(), seen().keys)
+        watch(3_000) { at -> if (at == 0) game.words += rows[2] }
+        assertEquals((rows + sixth).map { it.text }.toSet(), seen().keys)
+    }
+
     @Test fun `una pantalla quieta durante minutos casi no trabaja`() {
         begin(menu())
         val o = watch(180_000)

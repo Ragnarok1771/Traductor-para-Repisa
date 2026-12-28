@@ -485,11 +485,11 @@ class ReconcilerLiveMode(
             // OCR the full crop. No status-bar exclusion: a task stream contains no system UI —
             // those top rows are game content.
             val ocrStartMs = SystemClock.uptimeMillis()
-            // Una pantalla que ya se leyó tal cual no se vuelve a leer.
-            val known = screen?.takeIf { lookGate.changed > 0 && holdDeadlineMs == null && !service.languageCheckDue() }
-            val read = known?.let { memory.find(it, ignored) } ?: service.runOcrRead(
-                raw, displayId, frame.includesSystemUi, frame.includesOwnOverlays,
-            ).also { if (known != null && !it.underCard) memory.keep(known, ignored, it) }
+            val read = memory.read(
+                screen, ignored, covered = emptyList(), lookGate.background, full = lookGate.fullRead || service.languageCheckDue(),
+            ) { areas, around ->
+                service.runOcrRead(raw, displayId, frame.includesSystemUi, frame.includesOwnOverlays, only = areas, around = around)
+            }
             val pipeline = read.result
             val ocrMs = SystemClock.uptimeMillis() - ocrStartMs
 
@@ -732,7 +732,10 @@ class ReconcilerLiveMode(
      *  The engine's park stays bounded by the cap deadline for the
      *  static-screen case. */
     private fun pacing(): Long =
-        if (holdDeadlineMs != null) liveSource()?.minCaptureIntervalMs ?: 500L else engine.pace()
+        if (holdDeadlineMs != null) {
+            engine.recheckNext() // una segunda lectura igual confirma el texto y ya no cuesta
+            liveSource()?.minCaptureIntervalMs ?: 500L
+        } else engine.pace()
 
     /** Texto que el filtro dejó sin traducir: ninguna traducción debe taparlo. */
     private var keptBounds: List<Rect> = emptyList()

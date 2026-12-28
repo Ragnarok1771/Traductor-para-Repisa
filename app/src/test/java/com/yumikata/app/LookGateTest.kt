@@ -380,8 +380,8 @@ class LookGateTest {
         assertTrue(sampler.sample(menuAt(3), all).difference(was, rows) > Relief.GONE)
         val dim = menuAt(0).also { b -> for (x in 0 until w) for (y in 0 until h) b.setPixel(x, y, androidx.core.graphics.ColorUtils.blendARGB(b.getPixel(x, y), Color.BLACK, .4f)) }
         assertTrue(sampler.sample(dim, all).difference(was, rows) < Relief.GONE)
-        assertTrue(sampler.sample(menuAt(0), all).sameAs(was))
-        assertTrue(!sampler.sample(menuAt(0).apply { for (y in 20..34) setPixel(60, y, Color.WHITE); for (y in 20..34) setPixel(62, y, Color.rgb(20, 20, 60)) }, all).sameAs(was))
+        assertTrue(sampler.sample(menuAt(0), all).differing(was, null).none { it })
+        assertTrue(!sampler.sample(menuAt(0).apply { for (y in 20..34) setPixel(60, y, Color.WHITE); for (y in 20..34) setPixel(62, y, Color.rgb(20, 20, 60)) }, all).differing(was, null).none { it })
     }
 
     @Test fun `a refresh that meets a black frame still asks about the screen that comes back`() {

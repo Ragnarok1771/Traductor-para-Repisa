@@ -103,27 +103,3 @@ internal class Presence {
         const val JUST_NOW_MS = 120L
     }
 }
-
-/**
- * Las últimas pantallas leídas, para no volver a leer un menú al que se vuelve. Solo sirve una imagen idéntica salvo
- * el temblor de la captura, con los mismos ajustes ([forget] al cambiar cualquiera).
- */
-internal class ReadMemory {
-    private class Known(val screen: Relief, val key: Any, val read: OverlayToolkit.OcrPipelineRead)
-
-    private val known = ArrayDeque<Known>()
-
-    fun find(screen: Relief, key: Any): OverlayToolkit.OcrPipelineRead? {
-        val at = known.indexOfFirst { it.key == key && it.screen.sameAs(screen) }
-        if (at < 0) return null
-        LiveStats.reusedReads++
-        return known.removeAt(at).also(known::addLast).read
-    }
-
-    fun keep(screen: Relief, key: Any, read: OverlayToolkit.OcrPipelineRead) {
-        known.addLast(Known(screen, key, read))
-        if (known.size > 8) known.removeFirst()
-    }
-
-    fun forget() = known.clear()
-}

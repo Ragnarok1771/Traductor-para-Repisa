@@ -80,15 +80,19 @@ internal object Zones {
                     },
                 )
             }
-        }.mapIndexed { gi, g -> g.copy(lines = g.lines.map { it.copy(groupIndex = gi) }) }
-        return parts[0].second.copy(
-            fullText = groups.joinToString(" ") { it.text }.trim(),
-            segments = TextSegments.ofGroupTexts(groups.map { it.text }),
-            groups = groups,
+        }
+        return parts[0].second.regrouped(groups).copy(
             mangaOcrUsed = parts.any { it.second.mangaOcrUsed },
             keptBounds = parts.flatMap { (at, part) -> part.keptBounds.map { it.at(at) } },
         )
     }
+
+    /** El mismo resultado con [groups] en lugar de los suyos. */
+    fun OcrManager.OcrResult.regrouped(groups: List<OcrManager.OcrGroup>): OcrManager.OcrResult = copy(
+        fullText = groups.joinToString(" ") { it.text }.trim(),
+        segments = TextSegments.ofGroupTexts(groups.map { it.text }),
+        groups = groups.mapIndexed { gi, g -> g.copy(lines = g.lines.map { it.copy(groupIndex = gi) }) },
+    )
 
     private const val MAX_WASTE = 1.5
 }

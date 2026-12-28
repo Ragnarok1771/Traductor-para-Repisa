@@ -84,6 +84,8 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     var hangReads = 0
 
     val reads = ArrayList<List<String>>()
+    /** Qué parte de la pantalla miró cada lectura. */
+    val surfaces = ArrayList<Float>()
     var readsNow = 0
     var mostReadsAtOnce = 0
     val translated = ArrayList<String>()
@@ -203,6 +205,7 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
                     else OcrManager.OcrGroup(w.text, at, lines = listOf(OcrManager.LineBox(w.text, at, 0)))
                 }
                 reads += groups.map { it.text }
+                surfaces += bitmap.width * bitmap.height / (width * height).toFloat()
                 if (groups.isEmpty()) return FrameReading(null, null)
                 return FrameReading(
                     OcrManager.OcrResult(groups.joinToString(" ") { it.text }, TextSegments.ofGroupTexts(groups.map { it.text }), groups), null,

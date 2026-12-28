@@ -165,8 +165,9 @@ internal class LiveCycleEngine(
                 // A cancelled job must never launch its successor — see the
                 // class doc's loop-integrity contract.
                 ensureActive()
-                if (!missed) failures = 0
-                service.liveProblem.value = problem
+                // Una mirada que aún debe la lectura no dice que lo que fallaba se haya arreglado.
+                if (!missed && !forceNextCycle) failures = 0
+                if (failures == 0 || problem != null) service.liveProblem.value = problem
                 // El intervalo cuenta desde la mirada anterior: lo que se tardó en leer ya fue espera.
                 scheduleNext(maxOf(minOf(nextDelay, LookGate.STEP_MS), nextDelay - (SystemClock.uptimeMillis() - began)))
             } catch (e: CancellationException) {

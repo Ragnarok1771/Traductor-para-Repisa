@@ -501,8 +501,9 @@ class PinholeOverlayMode(
                     return LiveMode.HIDE_SETTLE_MS
                 }
             }
-            val ignored = chromeRects + service.unreadRects(displayId, raw.width, raw.height, crop) +
-                bitmapRects.map { Rect(it).apply { inset(-GATE_INSET_PX, -GATE_INSET_PX) } }
+            val unread = service.unreadRects(displayId, raw.width, raw.height, crop)
+            val drawn = bitmapRects.map { Rect(it).apply { inset(-GATE_INSET_PX, -GATE_INSET_PX) } }
+            val ignored = chromeRects + unread + drawn
             // Un texto a medio escribir se sigue leyendo hasta que acabe, y una caja sin traducir, hasta que la tenga.
             val mustRead = forcedLook || typewriterDeadlineMs != null || gateBoxes != null && !comparable ||
                 gateBoxes?.any { it.translatedText.isEmpty() } == true
@@ -559,15 +560,15 @@ class PinholeOverlayMode(
 
             // 6. OCR — try/finally ensures the copy is recycled even if the read throws (e.g.
             // CancellationException from resetState).
-            // Una pantalla sin nada nuestro que ya se leyó tal cual no se vuelve a leer.
-            val known = screen?.takeIf {
-                bitmapRects.isEmpty() && lookGate.changed > 0 && typewriterDeadlineMs == null && !lookTwice && !service.languageCheckDue()
-            }
             val read = try {
-                known?.let { memory.find(it, ignored) } ?: service.runOcrRead(
-                    ocrImage, displayId,
-                    frameIncludesOwnOverlays = frame.includesOwnOverlays,
-                ).also { if (known != null && !it.underCard) memory.keep(known, ignored, it) }
+                memory.read(
+                    screen, chromeRects + unread, covered = drawn, lookGate.background,
+                    full = lookGate.fullRead || lookTwice || service.languageCheckDue(),
+                ) { areas, around ->
+                    service.runOcrRead(
+                        ocrImage, displayId, frameIncludesOwnOverlays = frame.includesOwnOverlays, only = areas, around = around,
+                    )
+                }
             } finally {
                 if (ocrImage !== raw && !ocrImage.isRecycled) ocrImage.recycle()
             }
@@ -935,7 +936,11 @@ class PinholeOverlayMode(
      *  see its kdoc for why floor pacing during holds is safe (serial
      *  cycle chain, hold-scoped, park still deadline-bounded). */
     private fun typewriterPacing(baseMs: Long, floorMs: Long): Long {
-        if (typewriterDeadlineMs != null) return floorMs
+        if (typewriterDeadlineMs != null) {
+            // Si la pantalla sigue igual, la segunda lectura que confirma el texto no cuesta nada: no se espera al plazo.
+            engine.recheckNext()
+            return floorMs
+        }
         return baseMs
     }
 

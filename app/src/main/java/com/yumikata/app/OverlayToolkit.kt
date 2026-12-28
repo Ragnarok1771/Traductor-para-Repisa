@@ -330,6 +330,8 @@ object OverlayToolkit {
         /** Regiones activas y excluidas, en coordenadas de [raw]. */
         zones: List<Rect> = emptyList(),
         excluded: List<Rect> = emptyList(),
+        /** Leer solo estas zonas de [raw]; nulo, todo. */
+        only: List<Rect>? = null,
     ): OcrPipelineRead {
         val started = SystemClock.uptimeMillis()
         val crop = computeOcrCrop(raw.width, raw.height, activeRegion, statusBarHeight)
@@ -360,7 +362,7 @@ object OverlayToolkit {
         try {
             val inCrop = zones.map { Rect(it).apply { offset(-crop.left, -crop.top) } }
                 .filter { it.intersect(0, 0, bitmap.width, bitmap.height) }
-            val reading = readZones(bitmap, inCrop, reader, request)
+            val reading = readZones(bitmap, only?.map { Rect(it).apply { offset(-crop.left, -crop.top) } }, inCrop, reader, request)
 
             var ocrResult = reading.ocr
             if (exCropped != null && ocrResult != null) {
@@ -391,10 +393,10 @@ object OverlayToolkit {
 
     /** Una lectura, o una por cada grupo de regiones alejadas ([Zones.reads]). */
     private suspend fun readZones(
-        bitmap: Bitmap, zones: List<Rect>, reader: FrameReader, request: ReadRequest,
+        bitmap: Bitmap, only: List<Rect>?, zones: List<Rect>, reader: FrameReader, request: ReadRequest,
     ): FrameReading {
-        val reads = Zones.reads(zones)
-        if (reads.size < 2) return reader.read(bitmap, request)
+        val reads = only ?: Zones.reads(zones)
+        if (only == null && reads.size < 2) return reader.read(bitmap, request)
         val parts = ArrayList<Pair<Rect, OcrManager.OcrResult>>()
         var attribution: ReaderAttribution? = null
         for (at in reads) {
