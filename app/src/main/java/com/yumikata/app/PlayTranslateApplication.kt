@@ -89,6 +89,7 @@ class PlayTranslateApplication : Application() {
             )
         )
         TranslationBackendRegistry.setOrder(listOf(chosenEngine()))
+        kotlin.concurrent.thread(name = "cache-abrir") { com.yumikata.app.translation.GroupTranslator.openStored(this) }
         com.yumikata.app.ocr.FrameReaders.init(this, appScope)
         // A regained network (airplane mode off, wifi back) drops every "Connection failed"
         // cooldown: those were recorded against the device being offline, not against the

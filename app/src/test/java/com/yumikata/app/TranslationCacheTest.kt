@@ -174,3 +174,46 @@ class TranslationCacheTest {
         assertTrue(cache.size() <= 64)
     }
 }
+
+/** La caché que queda en la consola de una sesión a la siguiente. */
+class StoredTranslationsTest {
+
+    @org.junit.Rule @JvmField val dir = org.junit.rules.TemporaryFolder()
+    private val file get() = java.io.File(dir.root, "t.cache")
+    private fun key(text: String, target: String = "es") = TranslationCache.Key(text, "en", target)
+
+    private fun session(engine: String = "bergamot", version: String = "110", block: TranslationCache.() -> Unit = {}) =
+        TranslationCache(capacity = 3).apply { attach(file, version); reconcilePreferredBackend(engine); block(); save() }
+
+    @Test fun `lo traducido vale en la sesion siguiente, por idioma`() {
+        session { this[key("Hello")] = "Hola" to "Bergamot"; this[key("こんにちは", "fr")] = "Bonjour" to null }
+        val next = session()
+        assertEquals("Hola" to "Bergamot", next[key("Hello")])
+        assertEquals("Bonjour" to null, next[key("こんにちは", "fr")])
+        assertNull(next[key("Hello", "fr")])
+    }
+
+    @Test fun `otro motor u otra version empiezan de cero`() {
+        session { this[key("Hello")] = "Hola" to null }
+        assertNull(session(engine = "mlkit")[key("Hello")])
+        session { this[key("Hello")] = "Hola" to null }
+        assertNull(session(version = "111")[key("Hello")])
+    }
+
+    @Test fun `tiene tope y se van las mas viejas`() {
+        session { for (t in listOf("a", "b", "c", "d")) this[key(t)] = t to null }
+        val next = session()
+        assertEquals(3, next.size())
+        assertNull(next[key("a")])
+    }
+
+    @Test fun `vaciar y dejar de guardar borran el archivo, y uno roto no estorba`() {
+        session { this[key("Hello")] = "Hola" to null }.clear()
+        assertFalse(file.exists())
+        session { this[key("Hello")] = "Hola" to null }.detach()
+        assertFalse(file.exists())
+        session { this[key("Hello")] = "Hola" to null }
+        file.writeBytes(file.readBytes().copyOf(20))
+        assertEquals(0, session().size())
+    }
+}

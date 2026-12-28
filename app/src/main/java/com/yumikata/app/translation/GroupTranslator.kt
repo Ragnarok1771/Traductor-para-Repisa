@@ -46,6 +46,17 @@ class GroupTranslator(
         /** The settings pages' one hook for that. */
         fun clearShared() = TranslationCache.shared.clear()
 
+        private fun file(context: Context) = java.io.File(context.noBackupFilesDir, "traducciones.cache")
+
+        /** Lo que ocupa en la consola lo guardado de otras sesiones. */
+        fun storedBytes(context: Context): Long = file(context).length()
+
+        /** Abre o borra la caché del disco según lo elegido. Toca el disco: nunca en el hilo principal. */
+        fun openStored(context: Context) {
+            if (Prefs(context).keepTranslations) TranslationCache.shared.attach(file(context), com.yumikata.app.BuildConfig.VERSION_CODE.toString())
+            else { TranslationCache.shared.detach(); file(context).delete() }
+        }
+
         /** The preferred backend or a routing knob may have changed (a
          *  service added, toggled, deleted or reordered; the short-text
          *  switch): the shared cache's routing identity is reconciled now

@@ -117,8 +117,8 @@ class Choices(private val ctx: Context) {
         GroupTranslator.reconcileShared(ctx)
     }
 
+    /** La caché guarda lo que dijo el motor y el glosario se aplica después: no hay nada que tirar. */
     fun glossaryChanged() {
-        GroupTranslator.clearShared()
         service?.refreshLiveOverlay()
     }
 

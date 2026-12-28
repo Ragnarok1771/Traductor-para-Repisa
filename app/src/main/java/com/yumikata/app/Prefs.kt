@@ -389,6 +389,8 @@ class Prefs(context: Context) {
 
     // ── Historial, controles y apariencia ────────────────────────────────
 
+    /** Guardar en la consola lo ya traducido para no repetirlo en otra sesión. No es el historial: no se puede leer ni lleva fechas. */
+    var keepTranslations by bool("keep_translations", true)
     var translationHistoryEnabled by bool("translation_history_enabled", false)
     var captureImageHistoryEnabled by bool("capture_image_history_enabled", false)
 

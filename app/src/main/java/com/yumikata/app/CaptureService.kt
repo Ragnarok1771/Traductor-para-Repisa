@@ -1496,6 +1496,7 @@ class CaptureService : Service() {
         try {
             Log.i(TAG, "stopCaptureSession($reason)")
             LiveStats.stopped(reason)
+            kotlin.concurrent.thread(name = "cache-guardar") { TranslationCache.shared.save() }
             holdActive = false
             hotkeyActive = false
             closeRegionEditor()

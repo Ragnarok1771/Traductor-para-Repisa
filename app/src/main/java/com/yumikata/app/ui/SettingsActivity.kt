@@ -411,9 +411,24 @@ class SettingsActivity : PageActivity() {
                 toast("Memoria liberada")
             }
         }
-        row("Vaciar la caché de traducciones", "Las frases ya traducidas volverán a traducirse.") {
+        switch(
+            "Recordar traducciones entre sesiones",
+            "Lo ya traducido se guarda en la consola, sin imágenes ni fechas, y no se vuelve a traducir. No es el historial.",
+            prefs.keepTranslations,
+        ) {
+            prefs.keepTranslations = it
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { GroupTranslator.openStored(applicationContext) }
+                redraw()
+            }
+        }
+        row(
+            "Vaciar la caché de traducciones", "Las frases ya traducidas volverán a traducirse.",
+            humanSize(this@SettingsActivity, GroupTranslator.storedBytes(this@SettingsActivity)),
+        ) {
             GroupTranslator.clearShared()
             toast("Caché vacía")
+            redraw()
         }
     }
 

@@ -27,11 +27,16 @@ package com.yumikata.app
  * adversarial review, 2026-10-21). One rule for both costs one uncached batch per transition; telling
  * them apart would need each result's backend at the write.
  */
-class TranslationCache(private val capacity: Int = 500) {
+class TranslationCache(private val capacity: Int = 3_000) {
 
     companion object {
         /** The process's one cache. */
         val shared = TranslationCache()
+
+        private const val FORMAT = 1
+        /** Traducciones nuevas tras las que se guarda sin esperar a que se detenga la sesión. */
+        private const val SAVE_EVERY = 40
+        private const val MAX_TEXT = 4_000
     }
 
     data class Key(val text: String, val source: String, val target: String)
@@ -48,6 +53,83 @@ class TranslationCache(private val capacity: Int = 500) {
     }
 
     private var lastPreferredBackend: String? = null
+
+    // ── En disco ─────────────────────────────────────────────────────────
+
+    private var store: java.io.File? = null
+    private var version = ""
+    private var unsaved = 0
+    private val writing = Any()
+
+    /**
+     * Guarda en [file] lo que se traduzca y recupera lo que hubiera. Solo vale si es de esta [version] de la app, que trae sus motores.
+     * Lo guardado es lo que contestó el motor, antes del glosario: un glosario nuevo se aplica también sobre ello.
+     */
+    fun attach(file: java.io.File, version: String) = synchronized(writing) {
+        val loaded = LinkedHashMap<Key, Pair<String, String?>>()
+        var identity: String? = null
+        if (file.exists()) try {
+            java.io.DataInputStream(file.inputStream().buffered()).use { input ->
+                if (input.readInt() == FORMAT && input.readUTF() == version) {
+                    identity = input.readUTF()
+                    repeat(input.readInt()) {
+                        val key = Key(input.readUTF(), input.readUTF(), input.readUTF())
+                        loaded[key] = input.readUTF() to input.readUTF().ifEmpty { null }
+                    }
+                }
+            }
+        } catch (e: java.io.IOException) {
+            loaded.clear() // a medio escribir: se empieza de nuevo
+        }
+        synchronized(this) {
+            store = file
+            this.version = version
+            if (identity != null && (lastPreferredBackend ?: identity) == identity) {
+                lastPreferredBackend = identity
+                for ((key, value) in loaded) if (key !in lru) lru[key] = value
+            }
+        }
+    }
+
+    /** Deja de guardar y borra lo guardado. */
+    fun detach() = synchronized(writing) {
+        synchronized(this) { store.also { store = null } }?.delete()
+    }
+
+    /** Escribe lo pendiente. Toca el disco: nunca en el hilo principal. */
+    fun save(): Unit = synchronized(writing) {
+        val file: java.io.File
+        val identity: String
+        val entries: List<Pair<Key, Pair<String, String?>>>
+        synchronized(this) {
+            file = store ?: return
+            if (unsaved == 0) return
+            unsaved = 0
+            identity = lastPreferredBackend ?: return
+            entries = lru.entries.filter { it.key.text.length + it.value.first.length < MAX_TEXT }.map { it.key to it.value }
+        }
+        val temp = java.io.File(file.path + ".nuevo")
+        try {
+            java.io.DataOutputStream(temp.outputStream().buffered()).use { out ->
+                out.writeInt(FORMAT)
+                out.writeUTF(version)
+                out.writeUTF(identity)
+                out.writeInt(entries.size)
+                for ((key, value) in entries) {
+                    for (part in listOf(key.text, key.source, key.target, value.first, value.second.orEmpty())) out.writeUTF(part)
+                }
+            }
+            if (!temp.renameTo(file)) temp.delete()
+        } catch (e: java.io.IOException) {
+            temp.delete() // sin sitio en el disco: se pierde la caché, no la traducción
+            Unit
+    }
+    }
+
+    private fun wrote() {
+        unsaved++
+        if (store != null && unsaved % SAVE_EVERY == 0) kotlin.concurrent.thread(name = "cache-guardar") { save() }
+    }
 
     private var generation = 0
 
@@ -67,12 +149,14 @@ class TranslationCache(private val capacity: Int = 500) {
     fun setIfConfigUnchanged(key: Key, value: Pair<String, String?>, generation: Int): Boolean {
         if (generation != this.generation) return false
         lru[key] = value
+        wrote()
         return true
     }
 
     @Synchronized
     operator fun set(key: Key, value: Pair<String, String?>) {
         lru[key] = value
+        wrote()
     }
 
     @Synchronized
@@ -110,6 +194,8 @@ class TranslationCache(private val capacity: Int = 500) {
     fun clear() {
         lru.clear()
         generation++
+        store?.delete()
+        unsaved = 0
     }
 
     /** For tests of the [shared] instance: every entry and the routing
@@ -117,6 +203,7 @@ class TranslationCache(private val capacity: Int = 500) {
      *  process has. */
     @Synchronized
     fun resetForTest() {
+        store = null
         lru.clear()
         lastPreferredBackend = null
         generation++
