@@ -113,7 +113,7 @@ se sabe cuándo empezó. La línea «Margen» dice cuánto pudo ser; con un bot�
 - Tras 130 menús distintos la memoria de la simulación no crece (94,7 → 94,1 MB). Las pantallas recordadas son 12 como mucho.
 - Veinte arranques y paradas seguidos no dejan captura, permiso ni estado activo.
 - Al detener, el motor de lectura sigue cargado para volver a empezar rápido; Android lo recupera si necesita memoria. No trabaja mientras tanto.
-- No se retira ninguna biblioteca más: las que quedan se usan. El tamaño del APK está en la Pre-release; la 0.4.6 medía 69.992.181 bytes.
+- No se retira ninguna biblioteca más: las que quedan se usan. El APK mide 70.041.333 bytes; la 0.4.6, 69.992.181.
 - Lectura, traducción y presentación siguen separadas de las pantallas, que es lo que hará falta para Repisa. No se empezó esa integración.
 
 ### Un cierre encontrado y corregido

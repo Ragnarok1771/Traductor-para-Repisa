@@ -7,6 +7,7 @@
 - **Medido en servidor con los modelos reales:** PaddleOCR Preciso, Rápido y Adaptativo, con dos y cuatro hilos, y lectura parcial.
 - **Verificado en emulador (compilación de prueba):** actualización sobre la 0.4.6 con todo conservado, pausa de 9 s corregida, arranques y paradas, y lectura sin conexión. Sin juego ni traducción en pantalla.
 - **Abierto:** origen del calor y «Kurken».
+- **Entrega:** [Pre-release v0.4.7](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.7), `Traductor-0.4.7-arm64.apk`, 70.041.333 bytes, SHA-256 `7dd81702d26214ea9fe8c558a5ce831b7f92ec207ef84bc7749264a0dac1dc16`, confirmación `904b264`, [compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/52404730401).
 - **No verificado en ningún aparato real:** `docs/0.4.7/PRUEBAS_AYN_THOR.md`.
 
 ## 0.4.6 — 2026-12-24 (entrega para revisión)
