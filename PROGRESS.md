@@ -1,5 +1,13 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.8 — 2026-12-29 (entrega para revisión)
+- Prueba física de la 0.4.7: aprobada salvo el calor. Esta versión reduce el trabajo de OCR. Informes en `docs/0.4.8/`.
+- **Verificado con pruebas unitarias y simulación (JVM):** 1.552 pruebas, 0 fallos, 1 omitida. Comparadas con la 0.4.7 en las mismas situaciones.
+- **Medido en servidor con los modelos reales:** acierto y coste de Preciso y Adaptativo, y de uno a cuatro hilos.
+- **Verificado en emulador (compilación de prueba):** actualización sobre la 0.4.7 con ajustes y modelos idénticos, una lectura con Adaptativo y parada. Sin juego ni traducción en pantalla.
+- **Abierto:** cuánto baja el calor en la consola, y «Kurken».
+- **No verificado en ningún aparato real:** `docs/0.4.8/PRUEBAS_AYN_THOR.md`.
+
 ## 0.4.7 — 2026-12-28 (entrega para revisión)
 - Prueba física de la 0.4.6: textos flotantes, lentitud, calor, palabras fantasma y nombres de objetos. Informes en `docs/0.4.7/`.
 - **Verificado con pruebas unitarias y simulación (JVM):** 1.538 pruebas, 0 fallos, 1 omitida.

@@ -1,5 +1,31 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.8 — 2026-12-29
+Menos trabajo, menos calor posible. versionCode 111. Comparación con la 0.4.7 y límites en
+`docs/0.4.8/INFORME_TECNICO.md`.
+
+**Menos trabajo para la consola**
+- PaddleOCR Adaptativo, el nuevo lector automático en inglés y japonés, busca el texto a menor tamaño y solo repasa con detalle las zonas de letra diminuta. Si habías elegido un lector, se respeta.
+- Si cambia solo una parte de la pantalla, se lee solo esa parte en más casos que antes.
+- Un renglón que sale cortado se completa leyendo ese renglón, no la pantalla entera.
+- Con una pantalla quieta ya no hay lecturas de repaso.
+
+**Menús rápidos**
+- Al bajar deprisa por una lista se espera a que te detengas, con un máximo de 1,5 s.
+- Si la pantalla cambia mientras se busca el texto, esa lectura se abandona antes de reconocerlo.
+
+**Calor**
+- Si Android avisa de que la consola está caliente, se espacian las lecturas de escenas que no paran. Con calor grave se pasa al ritmo de ahorro. El ritmo vuelve poco a poco, no de golpe.
+
+**Nombres de objetos**
+- Los posesivos ingleses se traducen bien: «Reaper's Scythe» es «Guadaña de la Parca», y «Hunter's Bow», «Arco del cazador».
+- Más vocabulario general de videojuegos. Tu glosario sigue mandando y ahora se prepara una sola vez.
+
+**Avisos y diagnóstico**
+- Si la captura se cierra desde Android, el aviso ya no parece un error.
+- Diagnóstico conserva el primer motivo de parada y enseña el tiempo acumulado, el uso de procesador, las lecturas enteras y sus motivos, y el trabajo evitado.
+- «Comparar motores» prueba también con tres hilos.
+
 ## 0.4.7 — 2026-12-28
 Correcciones de la prueba física de la 0.4.6. versionCode 110. Comparación con la 0.4.6 y límites en
 `docs/0.4.7/INFORME_TECNICO.md`.

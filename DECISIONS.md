@@ -1,5 +1,23 @@
 # DECISIONS — Traductor (antes Yumikata)
 
+## D-084. Leer una parte se decide por lo que cuesta (0.4.8)
+Sustituye el límite fijo del 55 % de D-077. Hasta media pantalla se lee solo lo que cambió; entre el 50 y el 80 %, solo si el coste calculado (55 % por superficie y 45 % por renglones, corregido con lo que tarda de verdad cada aparato) no pasa del 85 % de una lectura entera; por encima, entera. Un renglón cortado por el borde se vuelve a leer solo él, alargando la zona por donde se cortó, dos veces como mucho; si sigue cortado, se lee todo. El repaso completo periódico desaparece: con la pantalla quieta solo se compara.
+
+## D-085. PaddleOCR Adaptativo pasa a ser el automático en inglés y japonés (0.4.8)
+Cambia D-082. Busca a dos tercios del tamaño y repasa a tamaño completo solo las zonas de letra diminuta o dudosa; antes buscaba a la mitad, donde un texto pequeño desaparece sin dejar rastro. En las pantallas de prueba acierta lo mismo que Preciso y la búsqueda gasta un 54 % menos de procesador. Pierde cerca de un punto en letra de 11 a 14 px. Preciso sigue disponible, una elección hecha a mano se respeta, y los demás idiomas siguen con Preciso porque no se han medido.
+
+## D-086. Tres hilos en Adaptativo y cuatro en los demás (0.4.8)
+Con tres, buscar tarda un 12 % más que con cuatro y gasta un 5 % menos de procesador; con dos, un 46 % más y un 7 % menos. Tres dejan un núcleo más al juego sin que se note. No se cambian según el trabajo: obligaría a recargar el modelo o a tener dos copias en memoria.
+
+## D-087. Alguien que va de paso (0.4.8)
+Tres pantallas distintas con menos de 700 ms entre una y otra son navegación: se espera a que pare un poco más de lo que venía tardando, con un tope de 1,5 s. Se decide por la imagen, no por los botones. Entre buscar y reconocer se comprueba si el texto sigue ahí; si se fue casi todo, se abandona, dos veces seguidas como máximo. Con uno o dos textos no se abandona nunca: así un diálogo que se escribe no se retrasa. Solo en el modo de pantalla completa, que es el de la AYN Thor.
+
+## D-088. El calor sube de golpe y baja por escalones (0.4.8)
+«Moderado» solo espacia a 4 s las relecturas de escenas que no paran; «grave» pasa al ritmo de ahorro. Para bajar un nivel hacen falta 30 s más fríos: así no se alterna sin parar. Manda el aviso de Android, no una temperatura fija.
+
+## D-089. No se reducen los fotogramas de la captura (0.4.8)
+La app no copia ni analiza los fotogramas que llegan, solo los que mira. Que Android entregue menos exige quitar y poner la superficie de la pantalla virtual o dejar de soltar imágenes, y ninguna de las dos es segura en el firmware AYN (D-081). Diagnóstico los distingue.
+
 ## D-075. El ritmo se elige por perfil y un valor viejo no manda (0.4.7)
 Los perfiles fijan el intervalo (2.000 / 1.000 / 500 ms) y cambiarlo a mano pasa a «Personalizado». Una configuración heredada con otro valor, como los 9 s encontrados en la consola, vuelve al recomendado con un aviso y se puede recuperar. La pantalla se mira a la mitad del intervalo, y un cambio adelanta la lectura sin depender de un botón. Con el mando, un deslizador solo cambia después de pulsar A.
 

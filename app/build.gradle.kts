@@ -19,8 +19,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // Se incrementa en cada compilación entregada: Android rechaza actualizar a un número menor.
-        versionCode = 110
-        versionName = "0.4.7"
+        versionCode = 111
+        versionName = "0.4.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
