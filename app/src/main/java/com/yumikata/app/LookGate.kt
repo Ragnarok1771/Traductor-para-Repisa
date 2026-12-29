@@ -496,6 +496,43 @@ internal class Relief private constructor(
         return BooleanArray(blocks) { diff[it] > SAME_INK }
     }
 
+    /**
+     * Si en [r] están las mismas letras que en [other], aunque con otra tinta u otro fondo: todos los trazos en su sitio y más fuertes
+     * o más flojos por igual. Se comprueba trozo a trozo, porque una cifra distinta apenas se nota en el renglón entero.
+     */
+    fun recoloured(other: Relief, r: Rect): Boolean {
+        val pieces = maxOf(1, r.width() / PIECE)
+        val both = LongArray(pieces)
+        val now = LongArray(pieces)
+        val then = LongArray(pieces)
+        val step = maxOf(1, (r.width() / COL_STEP + pieces - 1) / pieces)
+        forEachRow(r) { from, to ->
+            for (i in from until to) {
+                val p = minOf((i - from) / step, pieces - 1)
+                val a = slope[i].toLong()
+                val c = other.slope[i].toLong()
+                both[p] += a * c
+                now[p] += a * a
+                then[p] += c * c
+            }
+        }
+        val k = both.sum().toDouble() / maxOf(1, then.sum())
+        if (kotlin.math.abs(k) !in 0.3..3.3) return false
+        return (0 until pieces).all { p -> now[p] - 2 * k * both[p] + k * k * then[p] <= 0.1 * maxOf(now[p].toDouble(), k * k * then[p]) + SAME_INK }
+    }
+
+    /** Si lo que hay en el bloque [b] fuera de [mask] puede ser una letra: el borde de una barra solo sube o solo baja. */
+    fun mayRead(b: Int, mask: BooleanArray?): Boolean {
+        var up = 0
+        var down = 0
+        val top = b / across * BLOCK / rowStep
+        for (row in top until minOf(top + BLOCK / rowStep + 2, rows)) for (col in b % across * BLOCK / COL_STEP until minOf((b % across + 1) * BLOCK / COL_STEP, cols)) {
+            val i = row * cols + col
+            if (block(row, col) == b && mask?.get(i) != true) if (slope[i] >= STROKE) up++ else if (slope[i] <= -STROKE) down++
+        }
+        return minOf(up, down) >= 2
+    }
+
     /** Si lo que hay en [r] deja bastante relieve como para reconocerlo por él. */
     fun vouches(r: Rect): Boolean {
         var ink = 0
@@ -559,6 +596,8 @@ internal class Relief private constructor(
         private const val CHANGED = 0.35f
         private const val NOISE = 4
         private const val SAME_INK = 40
+        /** Lo que ocupa más o menos una letra. */
+        private const val PIECE = 12
     }
 }
 

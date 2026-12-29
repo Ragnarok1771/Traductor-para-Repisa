@@ -805,8 +805,10 @@ class PinholeOverlayMode(
             // 10. Apply to the main overlay view — single commit point.
             if (anyChanged) {
                 if (nextBoxes.isNotEmpty()) {
+                    val shown = withUndrawn(nextBoxes)
+                    cachedBoxes = shown
                     showOverlayAndCapture(
-                        nextBoxes, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(nextBoxes),
+                        shown, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(shown),
                     )
                 } else if (placeGroups.isEmpty() || service.translator.cachedTranslations(placeGroups.map { it.text }).any { it == null }) {
                     // No surviving boxes, and no replacement ready to swap in —
@@ -856,7 +858,7 @@ class PinholeOverlayMode(
                 val before = cachedBoxes ?: emptyList()
                 presence.read(placeholders, SystemClock.uptimeMillis())
                 suspend fun showPlaced(ready: List<TextBox>) {
-                    val placed = before + ready
+                    val placed = withUndrawn(before + ready)
                     cachedBoxes = placed
                     LiveStats.timed(LiveStats.Stage.SHOW) {
                         showOverlayAndCapture(placed, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(placed))
@@ -1017,6 +1019,13 @@ class PinholeOverlayMode(
             cachedBoxes = boxes.filter { b -> hidden.none { it === b } }.ifEmpty { null }
             undrawn = undrawn.filter { u -> hidden.none { Rect.intersects(it.bounds, u.bounds) } } + hidden
         }
+    }
+
+    /** [boxes] y las que no cupieron la última vez: al irse o llegar una vecina puede haber sitio. Si sigue sin haberlo vuelven a [undrawn]. */
+    private fun withUndrawn(boxes: List<TextBox>): List<TextBox> {
+        val again = undrawn.filter { u -> boxes.none { Rect.intersects(it.bounds, u.bounds) } }
+        undrawn = emptyList()
+        return boxes + again
     }
 
     /** La lectura sin los textos de [undrawn] que siguen igual; olvida los que ya no están. */

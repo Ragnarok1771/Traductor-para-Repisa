@@ -3,6 +3,7 @@ package com.yumikata.app
 import android.graphics.Rect
 import android.os.SystemClock
 import com.yumikata.app.diagnostics.LiveStats
+import com.yumikata.app.filter.OcrFilter
 import kotlin.math.max
 import kotlin.math.min
 
@@ -119,8 +120,12 @@ internal class ReadMemory {
         fun Rect.onScreen() = Rect(this).apply { offset(now.crop.left, now.crop.top) }
         val texts = base.groups.filter { !under(it.bounds, covered, now) }.map { it.bounds.onScreen() }
         val old = texts + base.kept.map { it.onScreen() }.filter { it.height() <= now.crop.height() / 4 } + base.blank
+        // Mover la selección suele cambiar solo la tinta o el fondo de una opción: sigue diciendo lo mismo.
+        val same = texts.filter { t -> now.recoloured(base.screen, t) }
+        val known = if (same.isEmpty()) null else now.mask(covered + same)
         val dirty = differs.indices.filter { b ->
-            differs[b] && held?.get(b) != true && (!background[b] || now.rectOf(b).let { r -> texts.any { Rect.intersects(it, r) } })
+            differs[b] && held?.get(b) != true && (!background[b] || now.rectOf(b).let { r -> texts.any { Rect.intersects(it, r) } }) &&
+                (known == null || now.rectOf(b).let { r -> same.none { Rect.intersects(it, r) } || texts.any { it !in same && Rect.intersects(it, r) } } || now.mayRead(b, known))
         }.map(now::rectOf)
         // Un texto que apenas se distingue del fondo no se puede dar por bueno comparando relieves.
         return grow((dirty + texts.filter { held == null && !now.vouches(it) }).map { Rect(it).apply { inset(-MARGIN, -MARGIN) } }, old, now)
@@ -196,11 +201,22 @@ internal class ReadMemory {
         zones, (base.groups + fresh.result?.ocrResult?.groups.orEmpty()).map { Rect(it.bounds).apply { offset(screen.crop.left, screen.crop.top) } }, screen,
     )
 
+    /**
+     * [group] en sus renglones si cada uno era antes un texto aparte: con la lista entera a la vista se supo que eran opciones, y
+     * de dos sueltas que cambian de color a la vez no se puede saber.
+     */
+    private fun apart(group: OcrManager.OcrGroup, before: List<OcrManager.OcrGroup>): List<OcrManager.OcrGroup> {
+        if (group.lines.size < 2 || group.angleDeg != 0f) return listOf(group)
+        val was = group.lines.map { l -> before.indexOfFirst { it.lines.size <= 1 && it.bounds.contains(l.bounds.centerX(), l.bounds.centerY()) } }
+        val separate = was.none { it < 0 } && was.toSet().size == was.size && was.indices.any { before[was[it]].text == group.lines[it].text }
+        return if (separate) group.lines.map { OcrFilter.rebuild(group, listOf(it)) } else listOf(group)
+    }
+
     /** [base] con lo leído ahora en [areas] en lugar de lo que había en ellas. */
     private fun join(base: Known, fresh: OverlayToolkit.OcrPipelineRead, areas: List<Rect>, screen: Relief): OverlayToolkit.OcrPipelineRead {
         val new = fresh.result ?: base.read.result ?: return fresh
         val groups = ArrayList(base.groups.filter { g -> areas.none { hits(it, g.bounds, screen) } })
-        for (g in fresh.result?.ocrResult?.groups.orEmpty()) {
+        for (g in fresh.result?.ocrResult?.groups.orEmpty().flatMap { apart(it, base.groups) }) {
             val at = groups.indexOfFirst { it.bounds.top >= g.bounds.centerY() }
             groups.add(if (at < 0) groups.size else at, g)
         }

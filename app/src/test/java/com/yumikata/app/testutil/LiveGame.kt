@@ -64,6 +64,7 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
 
     /** Falso: fotos sueltas, sin nadie que avise de que la pantalla cambió. */
     var signals = true
+    var grouped = false
 
     /** Lo que se dibuja en cada imagen además de las palabras: un fondo animado. */
     var scenery: (Canvas) -> Unit = {}
@@ -228,10 +229,19 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
                 StillThere.check(words.mapNotNull { find(bitmap, it.color) })
                 delay(ocrMs - ocrMs / 2)
                 check(!bitmap.isRecycled) { "la imagen se liberó mientras se leía" }
-                val groups = words.mapNotNull { w ->
+                val single = words.mapNotNull { w ->
                     val at = find(bitmap, w.color) ?: return@mapNotNull null
                     if (at.width() < w.at.width() * 0.8 || at.height() < w.at.height() * 0.8) null
                     else OcrManager.OcrGroup(w.text, at, lines = listOf(OcrManager.LineBox(w.text, at, 0)))
+                }
+                val groups = if (!grouped) single else com.yumikata.app.ocr.core.FlowGraphStrategy().group(single.map { g ->
+                    val box = com.yumikata.app.ocr.core.OcrBox.upright(g.bounds)
+                    com.yumikata.app.ocr.core.RecognizedRegion(text = g.text, box = box, orientation = com.yumikata.app.language.TextOrientation.HORIZONTAL, confidence = 0.9f,
+                        lines = listOf(com.yumikata.app.ocr.core.RecognizedLine(g.text, box, com.yumikata.app.language.TextOrientation.HORIZONTAL)), origin = com.yumikata.app.ocr.core.RegionOrigin.LINE)
+                }, com.yumikata.app.ocr.core.GroupingContext("en", width.toFloat(), false, true)).map { p ->
+                    val ls = p.regions.map { r -> single.first { it.text == r.text } }
+                    val b = Rect(ls[0].bounds).also { x -> ls.forEach { x.union(it.bounds) } }
+                    OcrManager.OcrGroup(ls.joinToString(" ") { it.text }, b, lines = ls.map { OcrManager.LineBox(it.text, it.bounds, 0) })
                 }
                 reads += groups.map { it.text }
                 work += 0.45 * groups.size / 8

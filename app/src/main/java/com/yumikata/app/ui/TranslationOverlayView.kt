@@ -447,7 +447,7 @@ class TranslationOverlayView(
         listOf(box.sourceText, box.translatedText, box.bounds, box.drawBounds, box.angleDeg, box.lineCount)
 
     private fun resolve(boxes: List<TextBox>): List<ResolvedBox> {
-        val kept = boxes.map { drawn[placeKey(it)] }.toMutableList()
+        val kept = boxes.map { b -> drawn[placeKey(b)]?.takeUnless { isUndrawn(b, it) } }.toMutableList()
         // Sin medir el hueco libre no se sabe apartar a las nuevas de las que ya están: se recoloca todo, como siempre.
         if (kept.all { it == null } || boxes.any { it.freeSpace == null }) return coherent(boxes, place(boxes, growthLimits), kept.map { false })
         val scaleX = width.toFloat() / screenshotW
@@ -461,16 +461,27 @@ class TranslationOverlayView(
             val blocked = { r: RectF -> RectF.intersects(rect, r) && !RectF.intersects(sources[i], r) }
             if (avoid.any(blocked) || sources.indices.any { it != i && blocked(sources[it]) }) kept[i] = null
         }
-        val fresh = boxes.indices.filter { kept[it] == null }
-        val taken = kept.filterNotNull().map { k ->
-            Rect(
-                floor(k.rect.left / scaleX).toInt() - cropOffsetX, floor(k.rect.top / scaleY).toInt() - cropOffsetY,
-                ceil(k.rect.right / scaleX).toInt() - cropOffsetX, ceil(k.rect.bottom / scaleY).toInt() - cropOffsetY,
-            )
+        fun around(kept: List<ResolvedBox?>): List<ResolvedBox> {
+            val taken = kept.filterNotNull().map { k ->
+                Rect(
+                    floor(k.rect.left / scaleX).toInt() - cropOffsetX, floor(k.rect.top / scaleY).toInt() - cropOffsetY,
+                    ceil(k.rect.right / scaleX).toInt() - cropOffsetX, ceil(k.rect.bottom / scaleY).toInt() - cropOffsetY,
+                )
+            }
+            val placed = place(boxes.filterIndexed { i, _ -> kept[i] == null }, growthLimits.copy(avoid = growthLimits.avoid + taken)).iterator()
+            return kept.map { it ?: placed.next() }
         }
-        val placed = place(fresh.map { boxes[it] }, growthLimits.copy(avoid = growthLimits.avoid + taken)).iterator()
-        val fixed = kept.map { it != null }
-        return coherent(boxes, kept.map { it ?: placed.next() }, fixed)
+        val first = around(kept)
+        // Una que ya no cabe entre sus vecinas no se pierde: ellas, que crecieron cuando había sitio, le hacen hueco.
+        val squeezed = boxes.indices.filter { kept[it] == null && isUndrawn(boxes[it], first[it]) }.map { i ->
+            RectF(sources[i]).apply { inset(-height() / 2, -height() / 2) }
+        }
+        val roomy = kept.map { k -> k?.takeIf { squeezed.none { s -> RectF.intersects(s, it.rect) } } }
+        val again = if (roomy == kept) first else around(roomy)
+        if (again !== first && boxes.indices.count { isUndrawn(boxes[it], again[it]) } < boxes.indices.count { isUndrawn(boxes[it], first[it]) }) {
+            return coherent(boxes, again, roomy.map { it != null })
+        }
+        return coherent(boxes, first, kept.map { it != null })
     }
 
     private fun place(boxes: List<TextBox>, limits: GrowthLimits) = OverlayLayout.resolveScreenRects(

@@ -174,8 +174,8 @@ abstract class PlayScenes(private val name: String, clean: Boolean) {
 
     protected val hud get() = listOf(text("Harbor Town", 30, 24), text("Find the old lighthouse", 660, 24, loose = true))
 
-    protected fun begin(words: List<LiveGame.Word> = hud) {
-        play()
+    protected fun begin(words: List<LiveGame.Word> = hud, scene: () -> Unit = ::play) {
+        scene()
         game.ocrMs = 470
         game.translateMs = 50
         game.ocrByArea = true
@@ -287,5 +287,53 @@ class PlayTypingTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
     @Test fun `letra a letra con la camara en marcha`() { typed("letra a letra, en marcha", 4f, 30, 2_500, open) }
     @Test fun `letra a letra con pausas a mitad de la frase`() {
         typed("letra a letra lenta", 0f, 12, 2_500, open)
+    }
+}
+
+class PlayMenuTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
+    /** Filas centradas muy juntas, como en un menú de título: sueltas, dos de ellas parecen una etiqueta partida en dos. */
+    private fun rows(names: List<String>, center: Int, step: Int) = names.mapIndexed { i, n ->
+        val w = n.length * 12
+        LiveGame.Word(n, Rect(center - w / 2, 70 + i * step, center + w / 2, 94 + i * step), Color.rgb(255 - i * 9 - center / 40, 250 - i * 7, 235 - i * 11), Color.rgb(20, 24, 40))
+    }
+
+    /** Mueve la selección cada [every] ms: la fila elegida cambia de color y se aparta [shift] px. Devuelve lo que estuvo a la vista en cada imagen. */
+    private fun select(rows: List<LiveGame.Word>, order: List<Int>, every: Int, shift: Int): List<Set<String>> {
+        val now = rows.toMutableList()
+        val seen = ArrayList<Set<String>>()
+        var before = -1
+        for ((n, at) in order.withIndex()) {
+            game.words.clear()
+            if (before >= 0) now[before] = rows[before]
+            now[at] = LiveGame.Word(rows[at].text, Rect(rows[at].at).apply { offset(shift, 0) }, Color.rgb(60 + n, 200 + n, 90 + n), Color.rgb(20, 24, 40))
+            before = at
+            game.words += now
+            game.press()
+            repeat(every / 50) { game.run(50); seen += seen().keys }
+        }
+        repeat(40) { game.run(50); seen += seen().keys }
+        return seen
+    }
+
+    @Test fun `mover la seleccion no junta opciones ni borra las vecinas`() {
+        game.grouped = true
+        var first = emptySet<String>()
+        for ((short, step) in listOf("Sound" to 34, "Sound Volume" to 34, "Sound" to 40)) {
+            val rows = rows(listOf("New Game", "Load Game", "Graphics Settings", short, "Key Configuration", "Quit to Desktop"), 480, step)
+            if (step == 34 && short == "Sound") begin(rows) { game.scenery = { it.drawColor(Color.rgb(20, 24, 40)) } } else { game.words.clear(); game.words += rows }
+            game.run(4_000)
+            val names = rows.map { it.text }.toSet()
+            if (first.isEmpty()) first = names
+            for (shift in listOf(0, 5)) {
+                val reads = game.reads.size
+                val seen = select(rows, listOf(0, 1, 2, 3, 4, 3, 2), 900, shift)
+                val read = game.reads.drop(reads).filter { it.isNotEmpty() }
+                println("SELECCION $short $step $shift: lecturas $read · faltan ${names - seen.last()} · de más ${seen.flatten().toSet() - names}")
+                assertEquals("de más con $short a $step", emptySet<String>(), seen.flatten().toSet() - names)
+                assertEquals("al final con $short a $step", names, seen.last())
+                // Si solo cambia el color no hay nada que volver a leer (después, lo que se apartó bajo su caja se lee una vez, por trozos).
+                assertTrue("$read", read.size <= if (shift != 0) 9 else if (names === first) 0 else 4)
+            }
+        }
     }
 }
