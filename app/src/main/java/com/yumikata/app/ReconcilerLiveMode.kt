@@ -165,6 +165,7 @@ class ReconcilerLiveMode(
         scope, service, displayId, TAG,
         source = ::liveSource,
         parkDeadlineMs = { listOfNotNull(holdDeadlineMs, lookGate.deadlineMs, service.languageCheckAtMs).minOrNull() },
+        recheckAtMs = { lookGate.recheckAtMs },
         firstCycleGate = { service.awaitFirstCycleClear() },
         onStuck = ::clearDisplayed,
     ) { runCycle() }

@@ -40,6 +40,10 @@ internal class LookGate {
     var deadlineMs: Long? = null
         private set
 
+    /** Cuándo volver a mirar, sin obligar a leer, por si se paró lo que se movía al leer: si todo se para no llega otra imagen que avise. */
+    var recheckAtMs: Long? = null
+        private set
+
     /** Bloques que ya no son los de la última lectura, y cuántos de ellos están quietos. */
     var changed = 0
         private set
@@ -73,6 +77,7 @@ internal class LookGate {
         readGapMs: Long = 0,
     ): Look {
         deadlineMs = null
+        recheckAtMs = null
         val previous = last
         val now = sampler.sample(raw, crop, spare)
         spare = previous?.takeIf { it !== seen }
@@ -113,7 +118,7 @@ internal class LookGate {
         wasMoving = moving >= MOVING_BLOCKS
         if (wasMoving) lastMoveAt = nowMs
         val net = skips >= PinholeCalibration.GATE_RECONCILE_EVERY_SKIPS
-        if (!forced && !net && changed == 0) return skip().also { if (unread.any { it }) deadlineMs = nowMs + CALM_MS }
+        if (!forced && !net && changed == 0) return skip().also { if (unread.any { it }) recheckAtMs = nowMs + CALM_MS }
         if (waitingSince == 0L) waitingSince = nowMs
         // Una sola captura no dice si la pantalla está quieta.
         if (moved == null) return Look.SETTLING
@@ -157,8 +162,8 @@ internal class LookGate {
         readAtMs = atMs
         idleReads = if (foundNew) 0 else idleReads + 1
         skips = 0
-        // Si todo se para no llega otra imagen que avise.
-        deadlineMs = if (unread.any { it }) atMs + CALM_MS else null
+        deadlineMs = null
+        recheckAtMs = if (unread.any { it }) atMs + CALM_MS else null
     }
 
     /** Si lo que hay en cada zona de [rects] ya no es lo de la última lectura. */
@@ -187,6 +192,7 @@ internal class LookGate {
         turns.clear()
         wasMoving = false
         unread = BooleanArray(0)
+        recheckAtMs = null
     }
 
     companion object {

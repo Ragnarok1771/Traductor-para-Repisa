@@ -77,6 +77,8 @@ internal class LiveCycleEngine(
     private val tag: String,
     private val source: () -> LiveCaptureSource?,
     private val parkDeadlineMs: () -> Long? = { null },
+    /** Lo mismo, pero solo para mirar: no obliga a leer. */
+    private val recheckAtMs: () -> Long? = { null },
     private val firstCycleGate: suspend () -> Unit = {},
     /** Lleva varios fallos seguidos: lo que hay en pantalla ya no se puede comprobar. */
     private val onStuck: () -> Unit = {},
@@ -298,11 +300,12 @@ internal class LiveCycleEngine(
         while (!forceNextCycle && !recheck && !service.livePausedOn(displayId) &&
             signal.seqNow() <= signal.lastServedSeq
         ) {
-            val deadline = parkDeadlineMs()
+            val forced = parkDeadlineMs()
+            val deadline = listOfNotNull(forced, recheckAtMs()).minOrNull()
             val remainingMs = if (deadline == null) null
             else deadline - SystemClock.uptimeMillis()
             if (remainingMs != null && remainingMs <= 0) {
-                forceNextCycle = true
+                if (deadline == forced) forceNextCycle = true
                 break
             }
             // Aunque nadie avise, de vez en cuando se mira: cuesta una comparación y un aviso perdido no deja

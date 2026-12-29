@@ -212,6 +212,9 @@ class LookGateTest {
         assertTrue("se sigue mirando", source.grabs >= grabs + 20)
         repeat(5) { cycle() }
         assertEquals("el repaso compara y no lee", 1, reader.reads)
+        val reused = com.yumikata.app.diagnostics.LiveStats.reusedReads
+        repeat(40) { cycle() }
+        assertTrue("y casi nunca llega a eso", com.yumikata.app.diagnostics.LiveStats.reusedReads - reused <= 2)
     }
 
     @Test fun `un cambio del tamano de un texto se lee, un punto suelto no`() = eachTier {

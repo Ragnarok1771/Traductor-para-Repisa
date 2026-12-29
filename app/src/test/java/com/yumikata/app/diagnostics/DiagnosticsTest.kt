@@ -14,6 +14,15 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 class DiagnosticsTest {
 
+    @Test fun `una lectura dejada a medias suma su trabajo pero no cuenta como medida`() {
+        LiveStats.reset()
+        runCatching {
+            LiveStats.timed(LiveStats.Stage.OCR) { android.os.SystemClock.sleep(120); throw com.yumikata.app.ocr.core.StaleRead() }
+        }
+        assertEquals(120L, LiveStats.total(LiveStats.Stage.OCR))
+        assertNull(LiveStats.of(LiveStats.Stage.OCR))
+    }
+
     /** El 28 de diciembre un botón pulsado un minuto después de parar aparecía como lo último que ocultó los cuadros. */
     @Test fun `manda el primer motivo de parada, y despues de parar no se oculta nada`() {
         LiveStats.reset()

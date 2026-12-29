@@ -151,6 +151,7 @@ class PinholeOverlayMode(
         scope, service, displayId, "PinholeOverlayMode",
         source = ::liveSource,
         parkDeadlineMs = { listOfNotNull(typewriterDeadlineMs, lookGate.deadlineMs, service.languageCheckAtMs).minOrNull() },
+        recheckAtMs = { lookGate.recheckAtMs },
         firstCycleGate = { service.awaitFirstCycleClear() },
         onStuck = ::clearDisplayed,
     ) { runCycle() }

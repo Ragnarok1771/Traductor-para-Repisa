@@ -98,7 +98,7 @@ class PaddleOcrSession private constructor(
         val size = bitmap.width * bitmap.height
         if (!adaptive || size < QUICK_FROM || tinyLeft > 0 && size == tinySize) {
             if (size == tinySize && tinyLeft > 0) tinyLeft--
-            LiveStats.preciseSearches++
+            if (detLimitSide < Cfg.DET_LIMIT_SIDE) LiveStats.quickSearches++ else LiveStats.preciseSearches++
             return detect(bitmap, detLimitSide, null)
         }
         // Buscar a dos tercios cuesta menos de la mitad y casi no pierde nada; a la mitad se escapa la letra diminuta sin dejar rastro.

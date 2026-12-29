@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.testutil.LiveGame
 import org.junit.After
@@ -324,6 +325,11 @@ class TransitionTest(private val name: String, clean: Boolean) {
         assertEquals("quieta no se lee", 0, still.reads)
         val new = watch(5_000) { at -> if (at == 0) swap(a, b) }
         report("menú nuevo con fotos sueltas", new)
+        animate()
+        game.run(5_000)
+        val before = LiveStats.reusedReads
+        game.run(20_000)
+        assertTrue("con el fondo animado se mira, no se prepara una lectura cada vez: ${LiveStats.reusedReads - before}", LiveStats.reusedReads - before <= 8)
         assertClean("menú nuevo con fotos sueltas", new, withinMs = 2_000, reads = 2, staleMs = 600)
     }
 

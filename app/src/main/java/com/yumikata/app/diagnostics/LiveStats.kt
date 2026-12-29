@@ -2,6 +2,7 @@ package com.yumikata.app.diagnostics
 
 import android.os.Process
 import android.os.SystemClock
+import com.yumikata.app.ocr.core.StaleRead
 
 /** Medidas de la sesión actual. Solo números en memoria: ni textos ni imágenes, y se pierden al cerrar la app. */
 object LiveStats {
@@ -265,8 +266,10 @@ object LiveStats {
     }
 
     /** La primera medida va aparte: paga la carga de los modelos y falsearía las demás. */
+    @Synchronized fun spent(stage: Stage, ms: Long) { sums.merge(stage, ms, Long::plus) }
+
     @Synchronized fun add(stage: Stage, ms: Long) {
-        sums.merge(stage, ms, Long::plus)
+        spent(stage, ms)
         if (first.putIfAbsent(stage, ms) == null) return
         val list = times.getOrPut(stage) { ArrayDeque() }
         if (list.size == KEEP) list.removeFirst()
@@ -275,7 +278,15 @@ object LiveStats {
 
     inline fun <T> timed(stage: Stage, work: () -> T): T {
         val started = SystemClock.uptimeMillis()
-        return work().also { add(stage, SystemClock.uptimeMillis() - started) }
+        val done = try {
+            work()
+        } catch (e: StaleRead) {
+            // Una lectura a medias no dice cuánto tarda una entera, pero ese trabajo se hizo.
+            spent(stage, SystemClock.uptimeMillis() - started)
+            throw e
+        }
+        add(stage, SystemClock.uptimeMillis() - started)
+        return done
     }
 
     /** [open] mientras haya un texto a medio escribir que se está esperando. */
