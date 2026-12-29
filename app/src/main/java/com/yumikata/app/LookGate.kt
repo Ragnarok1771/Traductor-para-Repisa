@@ -192,7 +192,11 @@ internal class LookGate {
                 idleReads < IDLE_READS || input && fresh >= SCREEN_BLOCKS -> 0
                 else -> maxOf(readGapMs, pace.animatedReadMs)
             }
-            if (nowMs < due) return skip().also { deadlineMs = due }
+            if (nowMs < due) return skip().also {
+                deadlineMs = due
+                // La última letra de un diálogo se ve moverse y ya no llega otra imagen: hay que mirar otra vez para saber que acabó.
+                if (moved.any { it }) recheckAtMs = nowMs + STEP_MS
+            }
         }
         if (changed > 0) LiveStats.add(LiveStats.Stage.SETTLE, nowMs - waitingSince)
         waitingSince = 0

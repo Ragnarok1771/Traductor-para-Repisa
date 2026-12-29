@@ -117,13 +117,14 @@ abstract class PlayScenes(private val name: String, clean: Boolean) {
         val since = HashMap<String, Int>()
         val shownAt = LinkedHashMap<String, Int>()
         val turns = HashMap<String, Int>()
+        /** Lo último que se supo de cada texto: el que no llega a estar un segundo y medio, como una frase a medio escribir, no cuenta. */
         val until = HashMap<String, Int>()
         var stale = 0
         private var last = emptySet<String>()
 
         fun note(at: Int) {
             val there = game.words.map { it.text }.toSet()
-            for (t in there) since.putIfAbsent(t, at)
+            for (t in there) { since.putIfAbsent(t, at); until[t] = at }
             val now = seen().keys
             for (t in now - last) turns.merge(t, 1, Int::plus)
             for (t in now) if (t in there) shownAt.putIfAbsent(t, at - since.getValue(t))
@@ -156,8 +157,19 @@ abstract class PlayScenes(private val name: String, clean: Boolean) {
         val surfaces = game.surfaces.drop(from)
         return Result(
             surfaces.size, surfaces.count { it > 0.9f }, if (surfaces.isEmpty()) 0f else surfaces.average().toFloat(), game.work - work,
-            Log2(log.shownAt.values.toList(), log.since.keys.filter { it !in log.shownAt }, log.turns.values.sumOf { it - 1 }, log.stale), seconds,
+            Log2(log.shownAt.values.toList(), log.since.keys.filter { it !in log.shownAt && log.until.getValue(it) - log.since.getValue(it) >= 1_500 && log.since.keys.none { l -> l != it && l.startsWith(it) } }, log.turns.values.sumOf { it - 1 }, log.stale), seconds,
         ).also { println("PARTIDA [$name] $what: $it") }
+    }
+
+    /**
+     * Ningún texto se pierde, y el trabajo (en lecturas enteras), la espera mayor en ver un texto y los parpadeos no pasan de aquí.
+     * Con holgura sobre lo medido en docs/0.4.9/INFORME_TECNICO.md, y siempre por debajo de lo que costaba la 0.4.8.
+     */
+    protected fun Result.within(work: Double, lateMs: Int, blinks: Int) {
+        assertEquals("perdidos en: $this", emptyList<String>(), log.missed)
+        assertTrue("trabajo en: $this", this.work <= work)
+        assertTrue("espera en: $this", log.latency.all { it <= lateMs })
+        assertTrue("parpadeos en: $this", log.blinks <= blinks)
     }
 
     protected val hud get() = listOf(text("Harbor Town", 30, 24), text("Find the old lighthouse", 660, 24, loose = true))
@@ -178,12 +190,12 @@ abstract class PlayScenes(private val name: String, clean: Boolean) {
 class PlayTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
     @Test fun `explorar girando la camara sin texto nuevo`() {
         begin()
-        val r = run("explorar sin texto nuevo", 60) { at -> speed = if (at / 1_000 % 12 < 10) 9f else 0f }
+        run("explorar sin texto nuevo", 60) { at -> speed = if (at / 1_000 % 12 < 10) 9f else 0f }.within(7.5, 0, 3)
     }
 
     @Test fun `andar despacio y a saltos`() {
         begin()
-        val r = run("andar despacio", 40) { at -> speed = listOf(2f, 4f, 0f, 6f, 1f)[at / 2_000 % 5] }
+        run("andar despacio", 40) { at -> speed = listOf(2f, 4f, 0f, 6f, 1f)[at / 2_000 % 5] }.within(5.5, 0, 2)
     }
 }
 
@@ -193,10 +205,10 @@ class PlayFightTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
         speed = 7f
         val names = listOf("Ashen Sand", "Soft Clay", "Bright Feather", "Iron Nugget", "Sweet Berry", "Dry Branch", "Blue Flower", "Round Pebble", "Thick Hide", "Sea Salt")
         var notes = emptyList<LiveGame.Word>()
-        val r = run("recoger objetos", 40) { at ->
+        run("recoger objetos", 40) { at ->
             if (at % 4_000 == 0) { game.press(); game.words -= notes.toSet(); notes = listOf(text(names[at / 4_000], 40, 300, loose = at % 8_000 == 0)); game.words += notes }
             if (at % 4_000 == 2_500) { game.words -= notes.toSet(); notes = emptyList() }
-        }
+        }.within(5.5, 2000, 3)
     }
 
     @Test fun `combate con efectos`() {
@@ -204,11 +216,11 @@ class PlayFightTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
         speed = 5f
         fight = true
         var say: LiveGame.Word? = null
-        val r = run("combate", 40) { at ->
+        run("combate", 40) { at ->
             speed = if (at / 700 % 2 == 0) 11f else 3f
             if (at % 8_000 == 3_000) say = text("Watch out behind you ${"abcde"[at / 8_000]}", 300, 90, loose = true).also { game.words += it }
             if (at % 8_000 == 6_000) say?.let { game.words -= it }
-        }
+        }.within(6.5, 1600, 4)
     }
 }
 
@@ -218,10 +230,10 @@ class PlayTalkTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
         speed = 6f
         val lines = listOf("We should leave before dawn", "Nobody knows that road", "Then we will be the first", "Stay close to the river", "I hear something out there", "Keep walking and be quiet")
         var now: LiveGame.Word? = null
-        val r = run("subtítulos", 36) { at ->
+        run("subtítulos", 36) { at ->
             if (at % 6_000 == 500) now = text(lines[at / 6_000], 300, 470, loose = true).also { game.words += it }
             if (at % 6_000 == 4_500) now?.let { game.words -= it }
-        }
+        }.within(4.5, 1600, 1)
     }
 
     @Test fun `conversacion automatica con la camara en marcha`() {
@@ -230,20 +242,50 @@ class PlayTalkTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
         val lines = listOf("The boat leaves at noon today", "You had better hurry then", "I packed your things already", "Thank you for everything", "Come back in one piece")
         val who = text("Old Sailor", 200, 400)
         var now: LiveGame.Word? = null
-        val r = run("conversación", 25) { at ->
+        run("conversación", 25) { at ->
             if (at == 0) game.words += who
             if (at % 5_000 == 0) { now?.let { game.words -= it }; now = text(lines[at / 5_000], 200, 440).also { game.words += it } }
-        }
+        }.within(4.5, 1800, 5)
     }
 
     @Test fun `abrir y cerrar el inventario en plena marcha`() {
         begin()
         var menu = emptyList<LiveGame.Word>()
-        val r = run("inventario en marcha", 30) { at ->
+        run("inventario en marcha", 30) { at ->
             val open = at / 5_000 % 2 == 1
             speed = if (open) 0f else 8f
             if (at % 10_000 == 5_000) { game.press(); menu = List(6) { text("Item number ${'a' + it}${at / 10_000}", 340, 90 + it * 52) }; game.words += menu }
             if (at % 10_000 == 0) { game.press(); game.words -= menu.toSet() }
-        }
+        }.within(4.5, 1200, 2)
+    }
+}
+
+class PlayTypingTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
+    /** Letra a letra a [perSecond], y cada frase se queda [rest] ms ya completa. */
+    private fun typed(what: String, move: Float, perSecond: Int, rest: Int, lines: List<String>) {
+        begin()
+        speed = move
+        var now: LiveGame.Word? = null
+        var line = 0
+        var from = 0
+        run(what, lines.sumOf { it.length * 1_000 / perSecond + rest } / 1_000 + 1) { at ->
+            if (line < lines.size) {
+                val whole = lines[line]
+                val letters = ((at - from) * perSecond / 1_000 + 1).coerceAtMost(whole.length)
+                val text = whole.take(letters).trimEnd()
+                if (now?.text != text) { now?.let { game.words -= it }; now = LiveGame.Word(text, Rect(200, 440, 200 + text.length * 11, 462), Color.WHITE, Color.rgb(20, 24, 40)).also { game.words += it } }
+                if (at - from >= whole.length * 1_000 / perSecond + rest) { line++; from = at }
+            }
+        }.within(4.0, 1_300, 2)
+    }
+
+    private val ended = listOf("The boat leaves at noon today.", "You had better hurry then!", "Have you packed your things?", "Thank you for everything.")
+    private val open = listOf("The boat leaves at noon today", "You had better hurry then", "I packed your things already", "Thank you for everything")
+
+    @Test fun `letra a letra con punto final y la escena quieta`() { typed("letra a letra, con punto", 0f, 30, 2_500, ended) }
+    @Test fun `letra a letra sin punto final y la escena quieta`() { typed("letra a letra, sin punto", 0f, 30, 2_500, open) }
+    @Test fun `letra a letra con la camara en marcha`() { typed("letra a letra, en marcha", 4f, 30, 2_500, open) }
+    @Test fun `letra a letra con pausas a mitad de la frase`() {
+        typed("letra a letra lenta", 0f, 12, 2_500, open)
     }
 }
