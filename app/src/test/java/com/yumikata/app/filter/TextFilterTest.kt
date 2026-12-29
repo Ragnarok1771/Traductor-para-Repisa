@@ -10,6 +10,30 @@ import org.junit.Test
 
 /** Casos observados en Atelier Ryza y los que se rompían al arreglarlos. */
 class TextFilterTest {
+
+    /** El glosario se prepara una vez, y cualquier cambio en su texto vale en la lectura siguiente. */
+    @Test fun `el glosario se guarda preparado hasta que cambia`() {
+        val first = TextFilter.parseGlossary("Potion=Brebaje\nRyza")
+        org.junit.Assert.assertSame(first, TextFilter.parseGlossary("Potion=Brebaje\n" + "Ryza"))
+        val edited = TextFilter.parseGlossary("Potion=Pócima\nRyza")
+        assertEquals("Pócima", TextFilter.direct("Potion", edited, "es"))
+        assertEquals("Brebaje", TextFilter.direct("Potion", TextFilter.parseGlossary("Potion=Brebaje\nRyza"), "es"))
+    }
+
+    /** Medida de comparación en esta máquina, no de una consola. */
+    @Test fun `cuanto cuesta filtrar con glosarios grandes`() {
+        val screen = List(24) { "Weathered Iron Sword number $it is here" }
+        for (size in listOf(31, 300, 2_000)) {
+            val raw = (0 until size).joinToString("\n") { "Termino$it=Palabra$it" }
+            fun ms(again: Boolean): Double {
+                val began = System.nanoTime()
+                repeat(5) { n -> TextFilter.parseGlossary(if (again) "$raw\n#$n" else raw).let { g -> screen.forEach { TextFilter.decide(it, g, TextFilter.Rules()) } } }
+                return (System.nanoTime() - began) / 5e6
+            }
+            ms(false); ms(true)
+            println("GLOSARIO de $size: preparándolo cada vez ${"%.2f".format(ms(true))} ms, guardado ${"%.2f".format(ms(false))} ms")
+        }
+    }
     private val glossary = TextFilter.parseGlossary(
         "# equipo\nRyza\nHP=PS|CV|PV\nAttacker=Atacante\nDefender=Defensor\n攻撃力=Ataque",
     )

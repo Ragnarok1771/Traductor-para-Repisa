@@ -36,11 +36,25 @@ object TextFilter {
             if (contextual) Regex("(?<=[\\p{L}\\p{N},;:] )$word(?![\\p{L}_])|^\\s*$word(?=\\s*(?:[,.!?…'’\\d]|\\w{1,3}\\.?\\s?\\d|$))")
             else wordRegex(source)
         }
+        private val targetRegex: Regex by lazy { wordRegex(target) }
+
+        /** Buscar las letras cuesta mucho menos que la expresión, y casi ningún término está en casi ningún texto. */
+        internal fun isIn(text: String, lowercase: String = text.lowercase()) = sought in lowercase && regex.containsMatchIn(text)
+        internal fun isAnsweredIn(text: String) = targetRegex.containsMatchIn(text)
+        private val sought = source.lowercase()
     }
+
+    /** El último glosario, ya preparado. La llave es su texto entero: editarlo o cambiar de juego lo prepara de nuevo. */
+    @Volatile private var prepared: Pair<String, List<Term>> = "" to emptyList()
 
     /** `HP=PS`, `HP=PS|CV|PV` (si el motor escribe CV o PV, se corrige a PS) o
      *  `Ryza` (nombre protegido). Las líneas con `#` son comentarios. */
-    fun parseGlossary(raw: String): List<Term> = raw.lineSequence()
+    fun parseGlossary(raw: String): List<Term> {
+        prepared.let { (text, terms) -> if (text == raw) return terms }
+        return parse(raw).also { prepared = raw to it }
+    }
+
+    private fun parse(raw: String): List<Term> = raw.lineSequence()
         .map { it.trim() }
         .filter { it.isNotEmpty() && !it.startsWith("#") }
         .mapNotNull { line ->
@@ -55,10 +69,12 @@ object TextFilter {
 
     private const val CJK = "々\\u3040-\\u30ff\\u3400-\\u9fff\\uff66-\\uff9f"
 
+    private val CJK_CHAR = Regex("[$CJK]")
+
     /** Límites de palabra solo donde el término empieza o acaba en alfabeto
      *  con espacios: el japonés no los tiene. */
     private fun wordRegex(term: String): Regex {
-        fun spaced(c: Char) = c.isLetterOrDigit() && !Regex("[$CJK]").matches(c.toString())
+        fun spaced(c: Char) = c.isLetterOrDigit() && !CJK_CHAR.matches(c.toString())
         val before = if (spaced(term.first())) "(?<![\\p{L}_&&[^$CJK]])" else ""
         val after = if (spaced(term.last())) "(?![\\p{L}_&&[^$CJK]])" else ""
         return Regex(before + Regex.escape(term) + after, RegexOption.IGNORE_CASE)
@@ -106,13 +122,15 @@ object TextFilter {
 
         // Los términos del glosario salen primero; lo que quede decide.
         var rest = text
+        var lowercase = rest.lowercase()
         var replaced = text
         var hasName = false
         var hasTerm = false
         for (term in glossary) {
+            if (!term.isIn(rest, lowercase)) continue
             val regex = term.regex
-            if (!regex.containsMatchIn(rest)) continue
             rest = regex.replace(rest, " ")
+            lowercase = rest.lowercase()
             if (term.isName) hasName = true
             else {
                 hasTerm = true
@@ -157,7 +175,7 @@ object TextFilter {
             decision.action == Action.REPLACE -> decision.text
             // Una corrección de la persona sobre parte de la etiqueta también manda.
             targetLang == "es" -> GameTerms.find(text)?.takeIf { known ->
-                glossary.none { it.regex.containsMatchIn(text) && !wordRegex(it.target).containsMatchIn(known) }
+                glossary.none { it.isIn(text) && !it.isAnsweredIn(known) }
             }
             else -> null
         } ?: return null
@@ -176,19 +194,21 @@ object TextFilter {
         "has", "not", "but", "will", "can", "to", "of", "in", "it", "i", "we", "they", "he", "she", "my", "do", "be",
     )
 
+    private val WORD = Regex("\\p{L}+")
+
     /** Un nombre propio o una palabra suelta nunca bastan para darlo por español. */
     fun isProbablySpanish(text: String): Boolean {
-        val words = Regex("\\p{L}+").findAll(text.lowercase()).map { it.value }.toList()
+        val words = WORD.findAll(text.lowercase()).map { it.value }.toList()
         if (words.size < 2) return false
         val es = words.count { it in SPANISH }
         val en = words.count { it in ENGLISH }
-        if (Regex("[¿¡ñ]").containsMatchIn(text)) return en <= es
-        return es >= 2 && es > en || es == 1 && en == 0 && Regex("[áéíóú]").containsMatchIn(text)
+        if (text.any { it in "¿¡ñ" }) return en <= es
+        return es >= 2 && es > en || es == 1 && en == 0 && text.any { it in "áéíóú" }
     }
 
     /** Nombres protegidos de [source] que no aparecen en [translated]. */
     fun lostNames(source: String, translated: String, glossary: List<Term>): List<String> = glossary.filter {
-        it.isName && it.regex.containsMatchIn(source) && !wordRegex(it.source).containsMatchIn(translated)
+        it.isName && it.isIn(source) && !it.isAnsweredIn(translated)
     }.map { it.source }
 
     /** Corrige la salida del motor: términos del glosario sin traducir o mal
@@ -196,8 +216,7 @@ object TextFilter {
     fun applyGlossary(source: String, translated: String, glossary: List<Term>): String {
         var out = translated
         for (term in glossary) {
-            if (!term.regex.containsMatchIn(source)) continue
-            if (wordRegex(term.target).containsMatchIn(out)) continue
+            if (!term.isIn(source) || term.isAnsweredIn(out)) continue
             if (term.isName) {
                 val close = Regex("\\p{Lu}[\\p{L}'’]*").findAll(out)
                     .firstOrNull { isNearMiss(it.value, term.source) && !source.contains(it.value) }

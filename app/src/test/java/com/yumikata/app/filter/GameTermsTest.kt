@@ -8,6 +8,31 @@ import org.junit.Test
 /** Vocabulario de videojuegos: nombres compuestos, palabras de varios sentidos y quién manda. */
 class GameTermsTest {
 
+    @Test fun `de quien es un objeto`() {
+        for ((said, want) in mapOf(
+            "Reaper's Scythe" to "Guadaña de la Parca", "Hunter's Bow" to "Arco del cazador", "Alchemist's Staff" to "Bastón del alquimista",
+            "Fairy's Blessing" to "Bendición del hada", "Warrior's Sword" to "Espada del guerrero", "Knight's Shield" to "Escudo del caballero",
+            "Dragon's Fang" to "Colmillo de dragón", "Witch's Hat" to "Sombrero de bruja", "Mage's Robe" to "Túnica de mago", "King's Crown" to "Corona del rey",
+            "Reaper’s Scythe" to "Guadaña de la Parca", "Reaper` s Scythe" to "Guadaña de la Parca", "Reapers Scythe" to "Guadaña de la Parca",
+            "Hunters' Bow" to "Arco del cazador", "Hunter's Iron Bow +2" to "Arco de hierro del cazador +2",
+        )) {
+            GameTerms.look("prueba", listOf("Weapons", "Inventory"))
+            assertEquals(said, want, GameTerms.find(said))
+        }
+        for (unknown in listOf("Reaper", "Reaper's", "Ryza's Staff", "The king's sword is lost", "It's a sword", "King's Speech")) {
+            assertNull(unknown, GameTerms.find(unknown))
+        }
+    }
+
+    /** Si la persona, o la pantalla, dice que Reaper es alguien, nadie lo convierte en la Parca. */
+    @Test fun `un nombre protegido manda sobre el posesivo`() {
+        val mine = TextFilter.parseGlossary("Reaper")
+        assertNull(TextFilter.direct("Reaper's Scythe", mine, "es"))
+        assertNull(TextFilter.direct("Reaper's Scythe", listOf(TextFilter.Term("Reaper", "Reaper", contextual = true)), "es"))
+        assertEquals("Hoz de Reaper", TextFilter.direct("Reaper's Scythe", TextFilter.parseGlossary("Reaper's Scythe=Hoz de Reaper"), "es"))
+        assertEquals("GUADAÑA DE LA PARCA", TextFilter.direct("REAPER'S SCYTHE", emptyList(), "es"))
+    }
+
     @Before fun empty() = GameTerms.look("", emptyList()).also { GameTerms.look("prueba", emptyList()) }
 
     private fun es(label: String, glossary: String = "") = TextFilter.direct(label, TextFilter.parseGlossary(glossary), "es")

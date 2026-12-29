@@ -17,6 +17,7 @@ object SessionNames {
     private const val KEEP = 300
     private var session = ""
     private val names = LinkedHashSet<String>()
+    private val prepared = HashMap<String, TextFilter.Term>()
     /** Palabras con mayúscula vistas a mitad de frase. */
     private val spoken = LinkedHashSet<String>()
     /** Comienzos de los párrafos que ha encabezado cada etiqueta. */
@@ -24,7 +25,8 @@ object SessionNames {
 
     /** Los nombres como términos protegidos, menos los que [glossary] ya resuelve. */
     @Synchronized fun terms(glossary: List<TextFilter.Term>): List<TextFilter.Term> =
-        names.filter { n -> glossary.none { it.source.equals(n, ignoreCase = true) } }.map { TextFilter.Term(it, it, contextual = true) }
+        names.filter { n -> glossary.none { it.source.equals(n, ignoreCase = true) } }
+            .map { prepared.getOrPut(it) { TextFilter.Term(it, it, contextual = true) } }
 
     /** Aprende de una lectura; cambiar de juego, de idioma o de sesión ([key]) empieza de cero. */
     @Synchronized fun learn(key: String, groups: List<OcrGroup>) {
@@ -32,6 +34,7 @@ object SessionNames {
             session = key
             listOf(names, spoken).forEach { it.clear() }
             headed.clear()
+            prepared.clear()
         }
         val rows = groups.filter { it.angleDeg == 0f }.flatMap { g -> g.lines.map { it.text.trim() to it.bounds } }
         names += inCards(rows)

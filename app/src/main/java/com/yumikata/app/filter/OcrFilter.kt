@@ -16,6 +16,7 @@ import kotlin.math.abs
 object OcrFilter {
 
     private const val MAX_BAR_TILT = 6f
+    private val WORD = Regex("\\S+")
 
     /** El motivo por el que [text] no se tradujo, para la captura comparativa. */
     fun why(text: String, prefs: Prefs): String {
@@ -45,9 +46,13 @@ object OcrFilter {
         GameTerms.look("${prefs.gameProfile}/${prefs.sourceLangId}", (around + result.groups.flatMap { g -> g.lines.map { it.text } + g.text }).distinct())
         // En los demás idiomas esas mismas letras pueden ser palabras de otro sentido.
         val ghosts = prefs.sourceLangId == SourceLangId.EN || prefs.sourceLangId == SourceLangId.JA
+        // El mismo renglón se consulta varias veces, solo y dentro de su grupo.
+        val decided = HashMap<String, Action>()
         return apply(result, { text -> glossary.any { it.isName && it.source.equals(text.trim(), ignoreCase = true) } }, ghosts) {
-            val action = TextFilter.decide(it, glossary, rules, target).action
-            if (action == Action.TRANSLATE && TextFilter.direct(it, glossary, target) != null) Action.REPLACE else action
+            decided.getOrPut(it) {
+                val action = TextFilter.decide(it, glossary, rules, target).action
+                if (action == Action.TRANSLATE && TextFilter.direct(it, glossary, target) != null) Action.REPLACE else action
+            }
         }
     }
 
@@ -211,7 +216,7 @@ object OcrFilter {
 
     /** Las palabras del renglón a partir de sus letras, para los motores que no las dan. */
     private fun wordsOf(line: LineBox): List<ElementBox> =
-        Regex("\\S+").findAll(line.text).toList().map { word ->
+        WORD.findAll(line.text).toList().map { word ->
             val chars = line.symbols.filter { it.charOffset in word.range }
             if (chars.isEmpty()) return emptyList()
             ElementBox(word.value, Rect(chars.first().bounds).also { r -> chars.forEach { r.union(it.bounds) } })
