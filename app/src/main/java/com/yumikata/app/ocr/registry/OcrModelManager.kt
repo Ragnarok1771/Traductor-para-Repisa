@@ -78,7 +78,7 @@ object OcrModelManager {
      *  kinds, which the registry builds. */
     private fun buildEngine(ctx: Context, backend: OcrBackend): OcrEngine? = when (backend) {
         is OcrBackend.Meiki -> MeikiBridge.engine(ctx, backend.packKey)
-        is OcrBackend.Paddle -> PaddleOcrBridge.engine(ctx, backend.recPackKey, backend.fast, backend.adaptive)
+        is OcrBackend.Paddle -> PaddleOcrBridge.engine(ctx, backend.recPackKey, backend.fast, backend.adaptive, backend.hybrid)
         else -> null
     }
 
@@ -214,13 +214,13 @@ object OcrModelManager {
 
 /** Coarse selection tag persisted in Prefs; unique within a language's
  *  `ocrBackends`. Meiki / ML Kit appear at most once per language; PaddleOCR
- *  appears as two speed tiers — "paddle" is the accurate tier AND the legacy
+ *  appears as several speed tiers — "paddle" is the accurate tier AND the legacy
  *  token, so selections stored before tiers existed keep meaning exactly what
  *  they meant. */
 val OcrBackend.selectionToken: String
     get() = when (this) {
         is OcrBackend.Meiki -> "meiki"
-        is OcrBackend.Paddle -> if (fast) "paddle-fast" else if (adaptive) "paddle-adaptive" else "paddle"
+        is OcrBackend.Paddle -> if (fast) "paddle-fast" else if (adaptive) "paddle-adaptive" else if (hybrid) "paddle-hybrid" else "paddle"
         else -> "mlkit"
     }
 
@@ -232,6 +232,7 @@ fun OcrBackend.ocrLabel(ctx: Context): String = when (this) {
     is OcrBackend.Paddle -> ctx.getString(
         if (fast) R.string.ocr_label_paddle_fast
         else if (adaptive) R.string.ocr_label_paddle_adaptive
+        else if (hybrid) R.string.ocr_label_paddle_hybrid
         else R.string.ocr_label_paddle_accurate,
     )
     is OcrBackend.Tesseract -> "Tesseract"

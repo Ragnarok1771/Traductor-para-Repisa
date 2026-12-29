@@ -2,6 +2,7 @@ package com.yumikata.app.ocr.composites
 
 import android.util.Log
 import com.yumikata.app.BuildConfig
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.language.TextDirection
 import com.yumikata.app.ocr.core.DetectedRegion
@@ -65,6 +66,7 @@ class DetectThenRecognize(
         val detStart = System.nanoTime()
         var detected: List<DetectedRegion> = detector.detect(image)
         val detMs = (System.nanoTime() - detStart) / 1_000_000
+        LiveStats.add(LiveStats.Stage.DETECT, detMs)
         coroutineContext.ensureActive()
         image.regionPreFilter?.let { detected = it.filter(detected, image.bitmap.width, image.bitmap.height) }
         StillThere.check(detected.map { it.box.bounds })
@@ -87,6 +89,7 @@ class DetectThenRecognize(
                     (if (result == null) "blank" else "\"${result.text.take(40)}\""))
             }
         }
+        LiveStats.add(LiveStats.Stage.RECOGNIZE, (System.nanoTime() - recStart) / 1_000_000)
         if (BuildConfig.DEBUG) {
             // Stage-split observability for the MNN engines (Meiki/Paddle); rec is
             // the per-region loop only, excluding the RTL/assembly post-pass below.

@@ -29,10 +29,10 @@ class DiagnosticsTest {
         assertNull(LiveStats.lastStop)
         LiveStats.stopped("projection_lost")
         LiveStats.stopped("service_destroyed")
-        LiveStats.hidden("un botón del juego (BUTTON_A)")
+        LiveStats.button("BUTTON_A")
         assertTrue(LiveStats.lastStop!!.second, LiveStats.lastStop!!.second.startsWith("la captura se cerró desde Android"))
         assertEquals("se cerró Traductor", LiveStats.laterStop!!.second)
-        assertNull(LiveStats.lastHidden)
+        assertNull(LiveStats.lastButton)
         LiveStats.reset()
         assertNull(LiveStats.lastStop)
         assertNull(LiveStats.laterStop)
@@ -70,9 +70,11 @@ class DiagnosticsTest {
         assertTrue(EngineTrial.warnings(line("Estadísticas", "HP 120/120", "HP 120/120")).isEmpty())
         val report = EngineTrial.report(
             listOf(EngineTrial.Translator("Uno", 900, 60, listOf(line("Menú", "Save?", "¿Guardar?")), null)),
-            listOf(EngineTrial.Reader("Lector", 300, listOf(line("Menú", "Save?", "Sove?")), 80, null)),
+            listOf(EngineTrial.Reader("Lector", 300, listOf(line("Menú", "Save?", "Sove?"), line("Diálogo", "It is done.", "It is done")), null)),
         )
-        assertTrue(report, "acierto 80 %" in report && "«Save?» → «Sove?»" in report && "→ ¿Guardar?" in report && "memoria +60 MB" in report)
+        assertTrue(report, "letras bien 92 %" in report && "signos mal 1" in report && "palabras bien 3 de 4" in report && "It is done" !in report && "«Save?» → «Sove?»" in report && "→ ¿Guardar?" in report && "memoria +60 MB" in report)
+        val menu = EngineTrial.score(line("Menú", "Ryza's Staff\nATK 1,284\nx12", "ATK 1,234\nRyza'sStaff"))
+        assertEquals(EngineTrial.Companion.Score(3, 2, 20, 4, 7, 5, 0, 3, 1, 1, 1), menu)
         assertTrue(EngineTrial.SENTENCES.keys.containsAll(listOf(SourceLangId.JA, SourceLangId.EN)))
     }
 

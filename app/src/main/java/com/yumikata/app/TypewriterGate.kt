@@ -2,6 +2,7 @@ package com.yumikata.app
 
 import android.graphics.Rect
 import com.yumikata.app.language.TextOrientation
+import com.yumikata.app.diagnostics.LiveStats
 import com.yumikata.app.ocr.core.DeskewGeometry
 import com.yumikata.app.ui.TextBox
 
@@ -117,6 +118,8 @@ class TypewriterGate {
          *  Never re-anchored while the hold lives. */
         var holdOpenCaptureMs = 0L
         var stableReads = 0
+        /** Cuándo se capturó la última lectura en que el texto cambió: desde ahí ya estaba completo. */
+        var changedAtMs = 0L
         /** The open hold has observed growth (a genuine reveal) — caps at
          *  [HOLD_MAX_MS]; an armed first-sighting hold without growth yet
          *  caps at [ARMED_NEW_MAX_MS]. */
@@ -559,6 +562,7 @@ class TypewriterGate {
         val match = matchOrCreate(text, bounds, orientation, rtl, lineCount, nowMs, angleDeg, orientedW, orientedH)
         val mem = match.mem
         affirmed.add(mem)
+        if (mem.lastText != text) mem.changedAtMs = captureAtMs
         val boundaries = SentenceBoundary.supports(translationCode)
         // The user-visible reference: the paired box's text when the caller
         // knows it (reconciler), else the region's last dispatch (pinhole —
@@ -587,6 +591,7 @@ class TypewriterGate {
         fun dispatch(t: String): String {
             if (mem.holdOpen) {
                 mem.lastReleaseMs = nowMs
+                LiveStats.add(LiveStats.Stage.COMPLETE, nowMs - mem.changedAtMs)
             }
             mem.closeHold()
             mem.lastText = text
@@ -670,7 +675,7 @@ class TypewriterGate {
                     // arming evidence (boundary or not; garble chains end
                     // via revert below, never here).
                     if (mem.holdGrowth) arm()
-                    stats.agree++
+                    stats.agree++; LiveStats.released("por leerse igual dos veces")
                     return dispatch(text)
                 }
                 mem.lastText = text
@@ -688,7 +693,7 @@ class TypewriterGate {
                 if (SentenceBoundary.endsAtBoundary(text, translationCode)) {
                     if (orderBlocked()) return null
                     arm()
-                    stats.boundary++
+                    stats.boundary++; LiveStats.released("por su signo final")
                     return dispatch(text)
                 }
                 if (allowPartialPrefix) {
@@ -710,7 +715,7 @@ class TypewriterGate {
                     // Cap flush of a growth chain: a slow reveal (or
                     // marquee) — still a settled-enough observation.
                     arm()
-                    stats.capFlush++
+                    stats.capFlush++; LiveStats.released("por llegar al plazo")
                     return dispatch(text)
                 }
                 return null
@@ -866,7 +871,7 @@ class TypewriterGate {
             refreshArm()
             if (SentenceBoundary.endsAtBoundary(text, translationCode)) {
                 arm()
-                stats.boundary++
+                stats.boundary++; LiveStats.released("por su signo final")
                 return dispatch(text)
             }
             if (allowPartialPrefix) {
@@ -975,7 +980,7 @@ class TypewriterGate {
         dispatch: (String) -> String,
     ): String? {
         if (SentenceBoundary.endsAtBoundary(text, translationCode)) {
-            stats.boundary++
+            stats.boundary++; LiveStats.released("por su signo final")
             return dispatch(text)
         }
         if (allowPartialPrefix) {

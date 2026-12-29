@@ -57,10 +57,11 @@ class OcrBackendsDefaultTest {
     @Test fun paddleLanguagesOfferEveryTierOverOneSharedPack() {
         for (id in listOf(SourceLangId.FR, SourceLangId.ZH, SourceLangId.KO, SourceLangId.AR)) {
             val paddles = backends(id).filterIsInstance<OcrBackend.Paddle>()
-            assertEquals("$id offers exactly three Paddle tiers", 3, paddles.size)
+            assertEquals("$id offers exactly four Paddle tiers", 4, paddles.size)
             assertFalse("$id: accurate tier first", paddles[0].fast)
             assertTrue("$id: fast tier second", paddles[1].fast)
             assertTrue("$id: adaptive tier third", paddles[2].adaptive)
+            assertEquals("$id: el de pruebas, el último", "paddle-hybrid", paddles[3].selectionToken)
             assertEquals("$id: tiers share one pack", 1, paddles.map { it.recPackKey }.toSet().size)
         }
     }

@@ -475,7 +475,7 @@ class PlayTranslateAccessibilityService : AccessibilityService() {
                     // "The player pressed a button → they're back in the game, clear the lookup"
                     // predates the lens taking window focus for controller navigation. Non-nav
                     // buttons keep the resume-play semantics.
-                    LiveStats.hidden("un botón del juego (${KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")})")
+                    LiveStats.button(KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_"))
                     fireOnGameInput()
                 }
                 checkHotkeyCombos()

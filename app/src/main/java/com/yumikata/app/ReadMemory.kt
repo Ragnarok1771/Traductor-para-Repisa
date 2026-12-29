@@ -82,7 +82,7 @@ internal class ReadMemory {
                 base = null
                 LiveStats.partialToFull++
                 why = "un texto seguía cortado"
-            } else LiveStats.partialReads++
+            } else LiveStats.partialRead()
         }
         val complete = when {
             base == null -> {
@@ -97,6 +97,7 @@ internal class ReadMemory {
             fresh == null -> { LiveStats.reusedReads++; base.read }
             else -> join(base, fresh, areas, screen)
         }
+        if ((base == null || fresh != null) && complete.result == null) LiveStats.readsEmpty++
         LiveStats.surface(if (base == null) 1f else part(areas, screen))
         // Lo tapado no se ha visto: se arrastra de la última pantalla, que es la que se tapó.
         val hidden = if (covered.isEmpty()) emptyList() else last?.groups.orEmpty().filter { under(it.bounds, covered, screen) }

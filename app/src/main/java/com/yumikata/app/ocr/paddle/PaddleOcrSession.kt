@@ -118,14 +118,14 @@ class PaddleOcrSession private constructor(
             return detect(bitmap, detLimitSide, null)
         }
         LiveStats.zonesRepeated += zones.size
-        return refined(quick, zones.flatMap { z ->
+        return refined(quick, LiveStats.timed(LiveStats.Stage.TINY) { zones.flatMap { z ->
             val piece = Bitmap.createBitmap(bitmap, z.left, z.top, z.width(), z.height())
             try {
                 detect(piece, detLimitSide, null).map { it.movedBy(z.left, z.top) }
             } finally {
                 piece.recycle()
             }
-        })
+        } })
     }
 
     private var tinySize = 0

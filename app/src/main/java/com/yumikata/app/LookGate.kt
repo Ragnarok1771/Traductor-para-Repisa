@@ -126,6 +126,7 @@ internal class LookGate {
             sceneAt = nowMs
             stillLooks = 0
         } else if (++stillLooks >= 2) sceneSince = 0
+        LiveStats.inMotion = sceneSince != 0L
         val scene = moved != null && sceneSince != 0L && nowMs - sceneSince >= pace.settleMs
         eager = sceneSince != 0L && pace != Performance.BATTERY
         if (scene) return duringScene(now, moved!!, new, pace, nowMs, forced, readGapMs)
@@ -273,6 +274,7 @@ internal class LookGate {
         if (foundNew) barren.fill(false) else if (held != null) for (b in background.indices) if (!background[b]) barren[b] = true
         if (tookMs > 0) this.tookMs = if (this.tookMs == 0L) tookMs else (this.tookMs * 2 + tookMs) / 3
         readAtMs = atMs
+        if (!foundNew) LiveStats.readsNothingNew++
         idleReads = if (foundNew) idleReads / 2 else minOf(idleReads + 1, MAX_IDLE)
         skips = 0
         deadlineMs = null

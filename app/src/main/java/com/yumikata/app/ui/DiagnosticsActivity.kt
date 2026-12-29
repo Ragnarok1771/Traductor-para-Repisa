@@ -128,14 +128,20 @@ class DiagnosticsActivity : PageActivity() {
         appendLine()
         val seconds = LiveStats.durationMs / 1000
         appendLine("Duración: ${seconds / 60} min ${seconds % 60} s")
-        appendLine("Captura: ${captureMethod()} · ${LiveStats.frameSize.ifEmpty { "sin imágenes todavía" }}")
+        appendLine("Captura: ${LiveStats.captureMethod ?: "sin sesión todavía"} · ${LiveStats.frameSize.ifEmpty { "sin imágenes todavía" }}")
         appendLine("Imágenes que avisó Android: ${if (prefs.singleShots) "solo las miradas" else "${LiveStats.frames}, sin copiarlas ni analizarlas"}")
         appendLine("Imágenes copiadas y comparadas: ${LiveStats.captures}" + if (LiveStats.captures > 0) " · una cada ${LiveStats.durationMs / LiveStats.captures} ms de media" else "")
         appendLine("De ellas, sin leer por no traer cambios o seguir moviéndose: ${LiveStats.unchanged}")
         appendLine("Pantallas leídas enteras: ${LiveStats.fullReads} · solo en parte: ${LiveStats.partialReads} · de parte a entera: ${LiveStats.partialToFull}")
+        appendLine("De ellas, con la escena en marcha: ${LiveStats.fullInMotion} enteras · ${LiveStats.partialInMotion} en parte · quieta o en menús: ${LiveStats.fullReads - LiveStats.fullInMotion} enteras · ${LiveStats.partialReads - LiveStats.partialInMotion} en parte")
+        appendLine("Por minuto: ${perMinute(LiveStats.fullReads)} enteras · ${perMinute(LiveStats.withheld + LiveStats.cancelled)} traducciones que llegaron tarde")
+        appendLine("Lecturas sin ningún texto: ${LiveStats.readsEmpty} · sin nada nuevo: ${LiveStats.readsNothingNew}")
+        appendLine("Lecturas evitadas porque solo se movía el paisaje: ${LiveStats.scenerySkips} · descanso actual entre repasos: ${LiveStats.restMs} ms")
         appendLine("Motivos de las enteras: ${LiveStats.fullReasons}")
         appendLine("Renglones cortados que se completaron sin leerlo todo: ${LiveStats.widened}")
         appendLine("Búsquedas de texto: ${LiveStats.quickSearches} rápidas · ${LiveStats.preciseSearches} a tamaño completo · ${LiveStats.zonesRepeated} zonas repasadas por letra diminuta")
+        appendLine("Renglones leídos dos veces por alguna letra dudosa: ${LiveStats.linesTwice}")
+        appendLine("Textos que se escribían, dados por completos: ${LiveStats.releasedBy}")
         appendLine("Lecturas dejadas a medias porque la pantalla ya era otra: ${LiveStats.droppedReads}")
         appendLine("Superficie leída de media: ${LiveStats.surfacePercent?.let { "$it % de la pantalla" } ?: "sin medidas todavía"}")
         appendLine("Lecturas ahorradas, por ser una pantalla ya leída: ${LiveStats.reusedReads}")
@@ -158,7 +164,7 @@ class DiagnosticsActivity : PageActivity() {
         appendLine()
         val clock = SimpleDateFormat("HH:mm:ss", Locale.ROOT)
         fun last(event: Pair<Long, String>?) = event?.let { (at, what) -> "${clock.format(Date(at))}, $what" } ?: "nada todavía"
-        appendLine("Lo último que ocultó los cuadros: ${last(LiveStats.lastHidden)}")
+        appendLine("Último botón del juego notado: ${last(LiveStats.lastButton)}")
         appendLine("Lo que detuvo la sesión: ${last(LiveStats.lastStop)}")
         LiveStats.laterStop?.let { appendLine("Después, ya detenida: ${last(it)}") }
         appendLine()
@@ -166,11 +172,7 @@ class DiagnosticsActivity : PageActivity() {
         append(LiveStats.errors.joinToString("") { (at, what) -> "\n${clock.format(Date(at))} $what" }.ifEmpty { "ninguno" })
     }
 
-    private fun captureMethod() = when {
-        prefs.singleShots -> "fotos sueltas (accesibilidad)"
-        CaptureService.instance?.mediaProjectionActivated == true -> "continua (permiso de captura)"
-        else -> "accesibilidad"
-    }
+    private fun perMinute(n: Int) = "%.1f".format(Locale.ROOT, n * 60_000f / LiveStats.durationMs.coerceAtLeast(1))
 
     /** Cuánto le queda a la consola para empezar a frenar: 0 % está fría y 100 % frena. No todas lo dicen. */
     private fun headroom(): String {

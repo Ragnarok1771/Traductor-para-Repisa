@@ -16,10 +16,14 @@ object LiveStats {
         READ("Lectura completa"),
         PREPARE("  Preparar la imagen y las regiones"),
         OCR("  Reconocer el texto (OCR)"),
+        DETECT("    Buscar dónde hay texto"),
+        TINY("      De ello, repasar letra diminuta"),
+        RECOGNIZE("    Reconocer las letras"),
         LANGUAGE("  Idioma automático"),
         CLASSIFY("  Agrupar y clasificar"),
         FILTER("  Filtros"),
-        WAIT("Espera a que el texto se complete"),
+        WAIT("Texto que se está escribiendo, desde la primera letra"),
+        COMPLETE("  De ello, desde que ya estaba completo"),
         COLORS("Colores y medidas del original"),
         TRANSLATE("Traducción"),
         GLOSSARY("  Glosario y nombres"),
@@ -83,13 +87,40 @@ object LiveStats {
     @Volatile var partialToFull = 0
     @Volatile var fullReads = 0
         private set
+    /** De las lecturas, las hechas con la escena en marcha; [inMotion] lo dice el último vistazo. */
+    @Volatile var inMotion = false
+    @Volatile var fullInMotion = 0
+        private set
+    @Volatile var partialInMotion = 0
+        private set
+    /** Lecturas que no hallaron ningún texto, y las que hallaron solo el que ya se conocía. */
+    @Volatile var readsEmpty = 0
+    @Volatile var readsNothingNew = 0
     /** Por qué hizo falta cada lectura entera. */
     private val reasons = LinkedHashMap<String, Int>()
 
     @Synchronized fun fullRead(why: String) {
         fullReads++
+        if (inMotion) fullInMotion++
         reasons.merge(why, 1, Int::plus)
     }
+
+    fun partialRead() {
+        partialReads++
+        if (inMotion) partialInMotion++
+    }
+
+    /** Por qué se dio por completo cada texto que se escribía. */
+    private val releases = LinkedHashMap<String, Int>()
+
+    @Synchronized fun released(why: String) { releases.merge(why, 1, Int::plus) }
+
+    val releasedBy: String @Synchronized get() = releases.entries.sortedByDescending { it.value }.joinToString { "${it.key} (${it.value})" }.ifEmpty { "ninguno" }
+
+    /** Con qué se ha capturado en la sesión, en orden; se conserva al detenerla. */
+    private val methods = LinkedHashSet<String>()
+
+    val captureMethod: String? @Synchronized get() = methods.joinToString(" → ").ifEmpty { null }
 
     val fullReasons: String @Synchronized get() = reasons.entries.sortedByDescending { it.value }.joinToString { "${it.key} (${it.value})" }.ifEmpty { "ninguna" }
 
@@ -128,8 +159,9 @@ object LiveStats {
     /** Lo que lleva la sesión, o lo que duró. */
     val durationMs: Long get() = if (startedAt == 0L) 0 else (if (endedAt != 0L) endedAt else SystemClock.elapsedRealtime()) - startedAt
 
-    fun captured(width: Int, height: Int) {
+    @Synchronized fun captured(width: Int, height: Int, continuous: Boolean) {
         captures++
+        methods += if (continuous) "continua (permiso de captura)" else "fotos sueltas (accesibilidad)"
         frameSize = "$width×$height"
     }
 
@@ -195,8 +227,8 @@ object LiveStats {
 
     val errors: List<Pair<Long, String>> @Synchronized get() = recentErrors.toList()
 
-    /** Qué ocultó la traducción por última vez y qué cerró la última sesión, para distinguir una cosa de la otra. */
-    @Volatile var lastHidden: Pair<Long, String>? = null
+    /** El último botón del juego. No oculta nada: solo adelanta la siguiente mirada. */
+    @Volatile var lastButton: Pair<Long, String>? = null
         private set
     /** Lo primero que acabó con la sesión; lo que se cierra después es consecuencia o ya no importa, y va en [laterStop]. */
     @Volatile var lastStop: Pair<Long, String>? = null
@@ -204,8 +236,7 @@ object LiveStats {
     @Volatile var laterStop: Pair<Long, String>? = null
         private set
 
-    /** Con la sesión acabada ya no hay cuadros que ocultar. */
-    fun hidden(why: String) { if (endedAt == 0L) lastHidden = System.currentTimeMillis() to why }
+    fun button(name: String) { if (endedAt == 0L) lastButton = System.currentTimeMillis() to name }
 
     @Synchronized fun stopped(reason: String) {
         val event = System.currentTimeMillis() to when (reason) {
@@ -248,7 +279,14 @@ object LiveStats {
         withheldWrong = 0
         fromGlossary = 0
         answered.clear()
-        lastHidden = null
+        lastButton = null
+        inMotion = false
+        fullInMotion = 0
+        partialInMotion = 0
+        readsEmpty = 0
+        readsNothingNew = 0
+        releases.clear()
+        methods.clear()
         times.clear()
         first.clear()
         recentErrors.clear()
