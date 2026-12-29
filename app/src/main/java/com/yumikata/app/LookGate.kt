@@ -14,6 +14,9 @@ import com.yumikata.app.diagnostics.LiveStats
  *    ya no cuenta, así que un menú o un diálogo quietos sobre una escena animada se leen sin esperar a la escena.
  *  - Cambió y hay algo nuevo y quieto: se lee ([Look.READ]). Si solo se mueve el fondo no hay texto que leer, y se
  *    repasa de tarde en tarde.
+ *  - La escena no para (se camina, se gira la cámara, hay un combate): lo que se mueve con ella no se lee. Se lee solo lo
+ *    que lleva escrito encima ([Strokes]) y aún no se ha leído, y de tarde en tarde se repasa todo por si algo se escapó.
+ *    Cuando se para, primero lo que parece letra y después, sin prisa, el paisaje.
  *  - Van varias pantallas seguidas (alguien baja por un menú o pasa hojas): se espera a que se detenga en una, que es la
  *    que quiere leer, en lugar de leer las de paso. Un diálogo que avanza solo o que se escribe letra a letra no cuenta
  *    como pantalla nueva tan seguida, y la espera tiene tope ([BURST_MAX_MS]).
@@ -53,20 +56,40 @@ internal class LookGate {
     var background = BooleanArray(0)
         private set
 
-    /** Lo que era fondo en la última lectura, y por eso no se leyó: si se para, puede ser el final de una frase. */
+    /** Lo que no se leyó en la última lectura, o se ha movido desde entonces con la escena: si se para, hay que leerlo. */
     private var unread = BooleanArray(0)
+
+    private val strokes = Strokes()
+    /** Desde cuándo no para la escena, y miradas seguidas en las que no se movió. */
+    private var sceneSince = 0L
+    private var sceneAt = 0L
+    private var stillLooks = 0
+    /** Miradas seguidas esperando a que un texto recién salido se confirme. */
+    private var peeks = 0
+    /** Cuándo se leyó todo por última vez, sin dejar nada de la escena por leer. */
+    private var sweptAtMs = 0L
+    private var tookMs = 0L
+    /** Bloques leídos en una escena en marcha para nada: un personaje quieto en el centro tiene trazos que tampoco se mueven. */
+    private var barren = BooleanArray(0)
+    private var eager = false
+
+    /** Con la escena en marcha, o recién parada y sin leer todavía, los textos ya leídos que siguen donde estaban; si no, nulo. */
+    var held: BooleanArray? = null
+        private set
+
+    /** Se lee todo con la escena en marcha, por si algo se escapó. */
+    var sweeping = false
+        private set
 
     /** Cuándo cambió de golpe la pantalla las últimas veces, de más antigua a más nueva. */
     private val turns = ArrayDeque<Long>()
     private var wasMoving = false
     private var lastMoveAt = 0L
 
-    /** Hasta cuándo no se vuelve a esperar a que se pare: acaba de no pararse en todo el plazo. */
-    private var restlessUntil = 0L
     private var livelyUntil = 0L
 
     /** Algo empezó a moverse hace un momento: la siguiente mirada no espera el intervalo entero. */
-    fun lively(nowMs: Long) = nowMs < livelyUntil
+    fun lively(nowMs: Long) = nowMs < livelyUntil || eager
 
     /**
      * [forced]: hay que leer aunque nada haya cambiado, pero no a mitad de un movimiento. [input]: se acaba de pulsar
@@ -78,6 +101,8 @@ internal class LookGate {
     ): Look {
         deadlineMs = null
         recheckAtMs = null
+        held = null
+        sweeping = false
         val previous = last
         val now = sampler.sample(raw, crop, spare)
         spare = previous?.takeIf { it !== seen }
@@ -89,11 +114,24 @@ internal class LookGate {
             movedAt = LongArray(now.blocks)
         }
         if (background.size != now.blocks) background = BooleanArray(now.blocks)
+        if (unread.size != now.blocks) unread = BooleanArray(now.blocks)
+        if (barren.size != now.blocks) barren = BooleanArray(now.blocks)
         val mask = now.mask(exclude)
         val moved = before?.let { now.changed(it, mask) }
         val new = seen?.let { now.changed(it, mask) }
+        strokes.follow(now, before, mask)
+        if ((moved?.count { it } ?: 0) >= MOVING_BLOCKS) {
+            // Si la pantalla se queda quieta no llegan imágenes ni hay miradas: un hueco largo es que paró.
+            if (sceneSince == 0L || nowMs - sceneAt > pace.intervalSec * 1_000 + tookMs + CALM_MS) sceneSince = nowMs
+            sceneAt = nowMs
+            stillLooks = 0
+        } else if (++stillLooks >= 2) sceneSince = 0
+        val scene = moved != null && sceneSince != 0L && nowMs - sceneSince >= pace.settleMs
+        eager = sceneSince != 0L && pace != Performance.BATTERY
+        if (scene) return duringScene(now, moved!!, new, pace, nowMs, forced, readGapMs)
         var moving = 0
         var stirred = 0
+        var debt = 0
         changed = 0
         fresh = 0
         for (b in 0 until now.blocks) {
@@ -105,12 +143,16 @@ internal class LookGate {
                 if (movingSince[b] == nowMs) stirred++
             } else if (nowMs - movedAt[b] >= CALM_MS) movingSince[b] = 0
             background[b] = movingSince[b] != 0L && nowMs - movingSince[b] >= BACKGROUND_MS && moves
-            val halted = movingSince[b] == 0L && unread.getOrNull(b) == true
+            val halted = movingSince[b] == 0L && unread[b]
             if (new == null || new[b] || halted) {
                 changed++
-                if (moved != null && !moves && now.hasInk(b, mask)) fresh++
+                if (moved != null && !moves && now.hasInk(b, mask)) if (unread[b] && !strokes.sharp[b]) debt++ else fresh++
             }
         }
+        // Al pararse la escena, el paisaje también está quieto y es nuevo: lo que parece letra va antes.
+        val scenery = debt >= SCREEN_BLOCKS
+        val urgent = fresh
+        if (!scenery || fresh * 4 >= now.blocks) fresh += debt
         if (stirred >= SCREEN_BLOCKS) {
             if (!wasMoving) turns.addLast(nowMs)
             if (turns.size > BURST_TURNS) turns.removeFirst()
@@ -118,23 +160,31 @@ internal class LookGate {
         wasMoving = moving >= MOVING_BLOCKS
         if (wasMoving) lastMoveAt = nowMs
         val net = skips >= PinholeCalibration.GATE_RECONCILE_EVERY_SKIPS
-        if (!forced && !net && changed == 0) return skip().also { if (unread.any { it }) recheckAtMs = nowMs + CALM_MS }
+        if (!forced && !net && changed == 0) return skip().also {
+            recheckAtMs = if (sceneSince != 0L) nowMs + STEP_MS else if (unread.any { it }) nowMs + CALM_MS else null
+        }
         if (waitingSince == 0L) waitingSince = nowMs
         // Una sola captura no dice si la pantalla está quieta.
         if (moved == null) return Look.SETTLING
-        if (moving >= MOVING_BLOCKS && nowMs >= restlessUntil) {
+        if (moving >= MOVING_BLOCKS) {
             livelyUntil = nowMs + LIVELY_MS
-            // Si no hay nada quieto que leer no se pierde nada por esperar un poco más.
-            if (nowMs - waitingSince < if (fresh == 0) BACKGROUND_MS else pace.settleMs) return Look.SETTLING
-            restlessUntil = nowMs + RESTLESS_MS
+            if (nowMs - waitingSince < pace.settleMs) return Look.SETTLING
         }
         // Lo que se tarda entre una y otra dice cuánto hay que esperar para saber que se ha detenido.
         val rhythm = turns.zipWithNext { a, b -> b - a }.maxOrNull()
         if (turns.size == BURST_TURNS && rhythm != null && rhythm <= BURST_GAP_MS && nowMs - waitingSince < BURST_MAX_MS &&
             nowMs - lastMoveAt < rhythm + BURST_SLACK_MS
         ) return Look.SETTLING
+        val rested = maxOf(sweptAtMs, readAtMs) + maxOf(readGapMs, rest(pace.animatedReadMs, pace.restingReadMs * 2))
+        if (scenery && fresh == urgent && (fresh > 0 || forced) && nowMs < rested) {
+            // Lo que parece letra, ya; el paisaje se queda sin leer hasta que toque.
+            val near = spread(BooleanArray(now.blocks) { !unread[it] || strokes.sharp[it] }, now)
+            for (b in 0 until now.blocks) if (unread[b] && !near[b]) background[b] = true
+            held = strokes.held
+            if (!forced && !net && fresh < FRESH_BLOCKS) return skip().also { deadlineMs = rested }
+        } else if (scenery && fresh == 0 && !forced && nowMs < rested) return skip().also { deadlineMs = rested }
         // Un repaso del fondo mira también lo que no para.
-        if (!forced && fresh == 0) background.fill(false)
+        else if (!forced && fresh == 0) background.fill(false)
         if (!forced && !net) {
             val due = readAtMs + when {
                 fresh == 0 -> maxOf(readGapMs, pace.restingReadMs)
@@ -149,32 +199,91 @@ internal class LookGate {
         return Look.READ
     }
 
+    /** La escena no para: lo que hay que leer es lo que lleva escrito encima y aún no se ha leído. */
+    private fun duringScene(now: Relief, moved: BooleanArray, new: BooleanArray?, pace: Performance, nowMs: Long, forced: Boolean, readGapMs: Long): Look {
+        waitingSince = 0
+        wasMoving = true
+        lastMoveAt = nowMs
+        turns.clear()
+        val due = BooleanArray(now.blocks)
+        val soon = BooleanArray(now.blocks)
+        for (b in 0 until now.blocks) {
+            if (moved[b]) movedAt[b] = nowMs
+            if (strokes.held[b]) continue
+            if (moved[b]) unread[b] = true
+            if (!unread[b] && new?.get(b) == false) continue
+            due[b] = strokes.anchored[b]
+            soon[b] = strokes.sharp[b]
+        }
+        now.lonely(due)
+        now.lonely(soon)
+        changed = due.count { it }
+        if (seen == null || nowMs >= sweptAtMs + maxOf(readGapMs, rest(pace.restingReadMs * SWEEP, pace.restingReadMs * SWEEP * 2))) {
+            background.fill(false)
+            sweeping = true
+            return Look.READ
+        }
+        if (changed == 0 && !forced) {
+            LiveStats.scenerySkips++
+            if (soon.any { it } && ++peeks <= MAX_PEEKS) return Look.SETTLING
+            if (soon.none { it }) peeks = 0
+            return skip().also { recheckAtMs = nowMs + STEP_MS * 2 }
+        }
+        val tired = !forced && due.indices.none { due[it] && !barren[it] }
+        if (tired && nowMs < readAtMs + maxOf(readGapMs, rest(pace.animatedReadMs, pace.restingReadMs * 2))) {
+            return skip().also { recheckAtMs = nowMs + CALM_MS }
+        }
+        peeks = 0
+        val area = spread(due, now)
+        for (b in 0 until now.blocks) background[b] = !area[b]
+        held = strokes.held
+        return Look.READ
+    }
+
+    /**
+     * Lo que se espera antes de volver a leer algo que seguramente no trae texto: más cuanto más caro es leer y más lecturas
+     * seguidas no han traído nada, hasta [most]. Un texto nuevo a la vista no pasa por aquí.
+     */
+    private fun rest(least: Long, most: Long): Long {
+        var ms = maxOf(least, tookMs * WORK_SHARE)
+        repeat(idleReads) { ms += ms / 2 }
+        return minOf(ms, maxOf(most, tookMs * WORK_SHARE)).also { LiveStats.restMs = it }
+    }
+
+    /** Los bloques de [from] con un poco de margen: el final de un renglón puede tener muy pocos trazos. */
+    private fun spread(from: BooleanArray, now: Relief) = BooleanArray(from.size) { b -> now.around(b).any { from[it] } }
+
     private fun skip(): Look {
         skips++
         waitingSince = 0
         return Look.SKIP
     }
 
-    /** Se leyó la última captura mirada. */
-    fun read(foundNew: Boolean, atMs: Long) {
+    /** Se leyó la última captura mirada, tomada en [atMs]; costó [tookMs]. */
+    fun read(foundNew: Boolean, atMs: Long, tookMs: Long = 0) {
         seen = last
-        unread = background.copyOf()
+        // Un texto que ya se conocía y sigue igual no se ha dejado sin leer.
+        unread = BooleanArray(background.size) { background[it] && held?.get(it) != true }
+        strokes.learn(background, keep = held)
+        if (background.none { it }) sweptAtMs = atMs
+        if (foundNew) barren.fill(false) else if (held != null) for (b in background.indices) if (!background[b]) barren[b] = true
+        if (tookMs > 0) this.tookMs = if (this.tookMs == 0L) tookMs else (this.tookMs * 2 + tookMs) / 3
         readAtMs = atMs
-        idleReads = if (foundNew) 0 else idleReads + 1
+        idleReads = if (foundNew) idleReads / 2 else minOf(idleReads + 1, MAX_IDLE)
         skips = 0
         deadlineMs = null
-        recheckAtMs = if (unread.any { it }) atMs + CALM_MS else null
+        recheckAtMs = if (sceneSince != 0L) atMs + tookMs + STEP_MS else if (unread.any { it }) atMs + CALM_MS else null
     }
 
     /** Si lo que hay en cada zona de [rects] ya no es lo de la última lectura. */
     fun goneSinceRead(rects: List<Rect>): List<Boolean> {
         val now = last
         val then = seen
-        return rects.map { now != null && then != null && now.fits(then) && now.difference(then, it) > Relief.GONE }
+        return rects.map { now != null && then != null && now.fits(then) && now.left(then, it) }
     }
 
     /** Una copia de lo que se acaba de mirar, para comprobar más tarde si sigue ahí. */
-    fun remember(): Relief? = last?.copy()
+    fun remember(): Relief? = last?.also { it.steady = strokes.ages() }?.copy()
 
     fun forget() {
         seen = null
@@ -186,7 +295,14 @@ internal class LookGate {
         idleReads = 0
         skips = 0
         readAtMs = 0
-        restlessUntil = 0
+        sceneSince = 0
+        stillLooks = 0
+        peeks = 0
+        sweptAtMs = 0
+        eager = false
+        held = null
+        barren = BooleanArray(0)
+        strokes.forget()
         livelyUntil = 0
         deadlineMs = null
         turns.clear()
@@ -203,7 +319,6 @@ internal class LookGate {
         private const val BACKGROUND_MS = 1_600L
         /** Y deja de serlo tras este rato quieto. */
         private const val CALM_MS = 700L
-        private const val RESTLESS_MS = 4_000L
         private const val LIVELY_MS = 1_000L
         /** Un cursor o un diálogo que se escribe mueven menos bloques que esto; un menú que entra, muchos más. */
         private const val MOVING_BLOCKS = 4
@@ -219,6 +334,12 @@ internal class LookGate {
         private const val BURST_MAX_MS = 1_500L
         /** Lecturas seguidas sin nada nuevo a partir de las que los cambios se dan por animación. */
         private const val IDLE_READS = 3
+        private const val MAX_IDLE = 6
+        /** Con la escena en marcha se repasa todo cada tantas veces el descanso del modo, y hasta el doble si no trae nada. */
+        private const val SWEEP = 3
+        /** Lo que no trae texto nuevo se lee a razón de una parte de trabajo por cada tantas de descanso. */
+        private const val WORK_SHARE = 4
+        private const val MAX_PEEKS = 4
     }
 }
 
@@ -236,7 +357,7 @@ internal class Relief private constructor(
 
     fun fits(other: Relief) = crop == other.crop && rowStep == other.rowStep
 
-    fun copy() = Relief(Rect(crop), cols, rows, rowStep, slope.copyOf())
+    fun copy() = Relief(Rect(crop), cols, rows, rowStep, slope.copyOf()).also { it.steady = steady }
 
     private fun block(row: Int, col: Int) = row * rowStep / BLOCK * across + col * COL_STEP / BLOCK
 
@@ -308,6 +429,57 @@ internal class Relief private constructor(
         return if (diff <= MIN_INK) 0f else minOf(1f, diff.toFloat() / maxOf(mine, theirs))
     }
 
+    /** Miradas que cada punto llevaba siendo el mismo borde cuando se leyó; nulo si no se sabe. */
+    var steady: ByteArray? = null
+
+    /**
+     * Si lo que había en [r] en [then] se ha ido: cambió casi todo y tampoco quedan los trazos que estaban fijos. Unas letras
+     * sueltas sobre una escena en marcha cambian mucho y siguen ahí.
+     */
+    fun left(then: Relief, r: Rect): Boolean {
+        if (difference(then, r) <= GONE) return false
+        val steady = then.steady ?: return true
+        var fixed = 0
+        var kept = 0
+        forEachRow(r) { from, to ->
+            for (i in from until to) if (steady[i] >= 1) {
+                fixed++
+                if (slope[i] * then.slope[i] > 0 && (slope[i] <= -STROKE || slope[i] >= STROKE)) kept++
+            }
+        }
+        return fixed < 24 || kept * 5 < fixed * 4
+    }
+
+    /** Quita de [blocks] los que no tienen otro al lado: una palabra ocupa al menos dos. */
+    fun lonely(blocks: BooleanArray) {
+        val was = blocks.copyOf()
+        for (b in was.indices) if (was[b]) blocks[b] = (b % across > 0 && was[b - 1]) || (b % across < across - 1 && was[b + 1]) ||
+            was.getOrElse(b - across) { false } || was.getOrElse(b + across) { false }
+    }
+
+    /** El bloque [b] y sus vecinos: dos a cada lado y uno arriba y abajo. */
+    fun around(b: Int): Sequence<Int> = sequence {
+        for (row in b / across - 1..b / across + 1) for (col in b % across - 2..b % across + 2) {
+            if (col in 0 until across && row >= 0 && row * across + col < blocks) yield(row * across + col)
+        }
+    }
+
+    /** Llama a [each] por cada punto que no tapa [mask], con el bloque en que cae y su relieve. */
+    inline fun forEachPoint(mask: BooleanArray?, each: (i: Int, block: Int, slope: Int) -> Unit) {
+        var i = 0
+        for (row in 0 until rows) {
+            val start = row * rowStep / BLOCK * across
+            for (col in 0 until cols) {
+                if (mask?.get(i) != true) each(i, start + col * COL_STEP / BLOCK, slope[i].toInt())
+                i++
+            }
+        }
+    }
+
+    val points get() = slope.size
+
+    fun at(i: Int) = slope[i].toInt()
+
     /** Los bloques que no son idénticos salvo el temblor de la captura: solo lo demás se da por ya leído. */
     fun differing(other: Relief, mask: BooleanArray?): BooleanArray {
         val diff = IntArray(blocks)
@@ -369,6 +541,9 @@ internal class Relief private constructor(
         /** A partir de esta diferencia lo que hay en una zona es otro texto, o el mismo en otro sitio. */
         const val GONE = 0.6f
 
+        /** Media luz a partir de la que un punto es el borde de un trazo. */
+        const val STROKE = 10
+
         private const val BLOCK = 32
         private const val ROWS = 216
         private const val COL_STEP = 2
@@ -380,6 +555,102 @@ internal class Relief private constructor(
         private const val CHANGED = 0.35f
         private const val NOISE = 4
         private const val SAME_INK = 40
+    }
+}
+
+/**
+ * Los trazos que no se mueven con la escena. Al girar la cámara, el borde de un árbol o de una piedra pasa por cada punto un
+ * instante; el de una letra escrita encima se queda, aunque detrás todo cambie. Una letra tiene además tantos bordes de
+ * subida como de bajada, y el marco de un cuadro o el perfil de una colina, no.
+ */
+internal class Strokes {
+    /** Miradas seguidas que cada punto lleva siendo el mismo borde, y los bordes de lo que se leyó. */
+    private var age = ByteArray(0)
+    private var known = ByteArray(0)
+    private var blockOf: Relief? = null
+
+    /** Bloques con letras que no se mueven. */
+    var anchored = BooleanArray(0)
+        private set
+    /** Bloques que parecen letras en una sola imagen: bordes netos y poco más. */
+    var sharp = BooleanArray(0)
+        private set
+    /** Bloques cuyo texto ya se leyó y sigue igual. */
+    var held = BooleanArray(0)
+        private set
+
+    fun follow(now: Relief, before: Relief?, mask: BooleanArray?) {
+        if (age.size != now.points || blockOf?.fits(now) == false) {
+            age = ByteArray(now.points)
+            known = ByteArray(now.points)
+        }
+        if (before == null) age.fill(0)
+        blockOf = now
+        // Por bloque: trazos, tinta, y subidas y bajadas de los netos, los repetidos y los asentados; lo leído, lo que queda y lo que sobra.
+        val n = IntArray(now.blocks * SLOTS)
+        val past = before ?: now
+        now.forEachPoint(mask) { i, b, a ->
+            val at = b * SLOTS
+            if (a != 0) n[at + INK]++
+            val k = known[i].toInt()
+            if (k != 0) n[at + KNOWN]++
+            val up = if (a > 0) 0 else 1
+            if (a <= -Relief.STROKE || a >= Relief.STROKE) {
+                n[at + STRONG]++
+                val was = if (before == null) 0 else past.at(i)
+                val years = if (was * a > 0 && (was <= -Relief.STROKE || was >= Relief.STROKE)) minOf(age[i] + 1, 9) else 0
+                age[i] = years.toByte()
+                if (years >= SETTLED) {
+                    n[at + STAYED + up]++
+                    if (k == 0) n[at + EXTRA]++
+                }
+                if (a <= -SHARP || a >= SHARP) {
+                    n[at + NET + up]++
+                    if (years >= 1) n[at + ONCE + up]++
+                }
+                if (k * a > 0) n[at + KEPT]++
+            } else age[i] = 0
+        }
+        val blocks = now.blocks
+        sharp = BooleanArray(blocks) { b -> letters(n, b * SLOTS + NET, SHARP_POINTS) && share(n, b * SLOTS + NET, n[b * SLOTS + INK]) }
+        anchored = BooleanArray(blocks) { b ->
+            val at = b * SLOTS
+            letters(n, at + STAYED, POINTS) && share(n, at + STAYED, n[at + STRONG]) || sharp[b] && letters(n, at + ONCE, POINTS) &&
+                (n[at + ONCE] + n[at + ONCE + 1]) * 5 >= (n[at + NET] + n[at + NET + 1]) * 4
+        }
+        held = BooleanArray(blocks) { b ->
+            val at = b * SLOTS
+            n[at + KNOWN] >= POINTS && n[at + KEPT] * 4 >= n[at + KNOWN] * 3 && n[at + EXTRA] * 2 <= n[at + KNOWN]
+        }
+    }
+
+    private fun letters(n: IntArray, at: Int, least: Int) = (n[at] + n[at + 1]).let { it >= least && minOf(n[at], n[at + 1]) * 4 >= it }
+
+    private fun share(n: IntArray, at: Int, of: Int) = (n[at] + n[at + 1]) * 20 >= of * 7
+
+    fun ages() = age.copyOf()
+
+    /** Se leyó todo menos [skipped]; de eso, lo de [keep] ya se conocía. */
+    fun learn(skipped: BooleanArray, keep: BooleanArray?) {
+        blockOf?.forEachPoint(null) { i, b, a ->
+            if (!skipped[b]) known[i] = if (age[i] < 1) 0 else if (a > 0) 1 else -1
+            else if (keep?.get(b) != true) known[i] = 0
+        }
+    }
+
+    fun forget() {
+        age = ByteArray(0)
+        known = ByteArray(0)
+        blockOf = null
+    }
+
+    private companion object {
+        const val STRONG = 0; const val INK = 1; const val NET = 2; const val ONCE = 4; const val STAYED = 6
+        const val KNOWN = 8; const val KEPT = 9; const val EXTRA = 10; const val SLOTS = 11
+        const val SETTLED = 2
+        const val SHARP = 30
+        const val POINTS = 6
+        const val SHARP_POINTS = 8
     }
 }
 

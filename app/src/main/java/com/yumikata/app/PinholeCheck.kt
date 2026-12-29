@@ -28,6 +28,9 @@ internal enum class PinholeResult {
  *  - Siguen las mismas letras: cuánto del dibujo de antes se reconoce en el de ahora, por celdas y quitando la luz
  *    media de cada una. No depende del contraste, así que ve irse un gris sobre gris que nunca llega al umbral fijo; un
  *    degradado, un fundido o una escena que se mueve detrás no lo engañan, porque ensanchan su margen de error.
+ *
+ * Unas letras sueltas sobre una escena en marcha hacen saltar las dos, porque casi todo lo que hay entre ellas cambia. Por eso
+ * manda antes lo que tienen de fijo: los puntos de su color siguen siendo de su color y no han salido más ([Letters]).
  */
 internal object PinholeCheck {
 
@@ -39,6 +42,8 @@ internal object PinholeCheck {
     private const val NO_INK = 4.0
     private const val SAME = 0.7
     private const val LOST = 0.5
+    /** Lo que puede variar cada componente de un color y seguir siendo el de las letras. */
+    private const val LIKE = 40
 
     /** Cuánto queda del dibujo ([slope]: 1 todo, 0 nada) y su margen de error. */
     private class Likeness(refInk: Double, both: Double, nowInk: Double, samples: Int, sigmas: Int = 3) {
@@ -47,8 +52,31 @@ internal object PinholeCheck {
         val lost get() = slope + margin < LOST
     }
 
-    /** [chrome]: ventanas nuestras que pueden tapar la caja. Una tapada entera no se puede comprobar y se quita. */
-    fun judge(raw: Bitmap, ref: Bitmap, overlay: Bitmap, box: Rect, chrome: List<Rect>): PinholeResult {
+    /** Los puntos del color de las letras, por celda: cuántos había, cuántos siguen y cuántos hay nuevos. */
+    private class Letters(private val color: Int, cells: Int) {
+        private val had = IntArray(cells)
+        private val kept = IntArray(cells)
+        private var new = 0
+        private var total = 0
+
+        private fun mine(r: Int, g: Int, b: Int) =
+            abs(r - Color.red(color)) <= LIKE && abs(g - Color.green(color)) <= LIKE && abs(b - Color.blue(color)) <= LIKE
+
+        fun point(cell: Int, before: Int, r: Int, g: Int, b: Int) {
+            total++
+            val was = mine(Color.red(before), Color.green(before), Color.blue(before))
+            val isNow = mine(r, g, b)
+            if (was) had[cell]++
+            if (was && isNow) kept[cell]++
+            if (!was && isNow) new++
+        }
+
+        val stay get() = had.sum().let { n -> n >= CELL_HOLES && kept.sum() * 10 >= n * 9 } && new * 20 <= total &&
+            had.indices.none { had[it] >= 10 && kept[it] * 10 < had[it] * 7 }
+    }
+
+    /** [ink]: el color de las letras del original, si se conoce. [chrome]: ventanas nuestras que pueden tapar la caja. Una tapada entera no se puede comprobar y se quita. */
+    fun judge(raw: Bitmap, ref: Bitmap, overlay: Bitmap, box: Rect, chrome: List<Rect>, ink: Int? = null): PinholeResult {
         val r = Rect(box)
         if (!r.intersect(0, 0, raw.width, raw.height)) return PinholeResult.KEEP
         if (overlay.width < r.right || overlay.height < r.bottom) return PinholeResult.DOUBT
@@ -63,6 +91,8 @@ internal object PinholeCheck {
         val across = (w + CELL - 1) / CELL
         val cells = across * ((h + CELL - 1) / CELL)
         val holes = IntArray(cells)
+        val letters = ink?.let { Letters(it, cells) }
+        val rgb = IntArray(3)
         // Por celda y color: suma de antes, de ahora, y sus productos.
         val sums = LongArray(cells * 3 * 5)
         var total = 0
@@ -89,6 +119,7 @@ internal object PinholeCheck {
                         val seen = rawPx[i] ushr shift and 0xFF
                         most = maxOf(most, abs(seen - (before + drawn) / 2))
                         val now = 2 * seen - drawn
+                        rgb[c] = now
                         val s = (cell * 3 + c) * 5
                         sums[s] += before.toLong()
                         sums[s + 1] += now.toLong()
@@ -96,12 +127,14 @@ internal object PinholeCheck {
                         sums[s + 3] += (before * now).toLong()
                         sums[s + 4] += (now * now).toLong()
                     }
+                    letters?.point(cell, refPx[i], rgb[2], rgb[1], rgb[0])
                     if (most > PinholeCalibration.SPLATTER_THRESHOLD) changed++
                 }
                 x += spacing
             }
         }
         if (total == 0) return if (hidden > 0) PinholeResult.REMOVE else PinholeResult.KEEP
+        if (letters?.stay == true) return PinholeResult.KEEP
 
         var refInk = 0.0
         var both = 0.0

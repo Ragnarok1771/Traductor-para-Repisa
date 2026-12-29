@@ -97,6 +97,9 @@ object LiveStats {
     @Volatile var zonesRepeated = 0
     /** Lecturas dejadas a medias, antes de reconocer, porque la pantalla ya era otra. */
     @Volatile var droppedReads = 0
+    /** Miradas en las que solo se movía la escena, y lo que se descansa ahora mismo antes de leer algo sin texto nuevo a la vista. */
+    @Volatile var scenerySkips = 0
+    @Volatile var restMs = 0L
 
     /** Procesador usado por toda la app, sumando todos los núcleos: es trabajo, no tiempo de espera ni grados. */
     private var cpuStart = 0L
@@ -235,6 +238,8 @@ object LiveStats {
         preciseSearches = 0
         zonesRepeated = 0
         droppedReads = 0
+        scenerySkips = 0
+        restMs = 0
         lookedAt = 0
         frames = 0
         withheldGone = 0

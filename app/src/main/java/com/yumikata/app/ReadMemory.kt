@@ -37,10 +37,10 @@ internal class ReadMemory {
 
     /**
      * Lo que se lee en [screen]. [key]: lo que no se mira; con otras zonas excluidas lo leído antes no sirve. [covered]: lo que tapan nuestras cajas. [background]: los bloques que no paran, donde no
-     * se busca texto nuevo. [full]: por qué hay que leerlo todo, o nulo si no hace falta. [readAreas] lee esas zonas, o todo si es nulo; recibe también los textos de alrededor.
+     * se busca texto nuevo. [held]: con la escena en marcha, los textos que se sabe que siguen ahí; entonces solo vale la última pantalla. [full]: por qué hay que leerlo todo, o nulo si no hace falta. [readAreas] lee esas zonas, o todo si es nulo; recibe también los textos de alrededor.
      */
     suspend fun read(
-        screen: Relief?, key: List<Rect>, covered: List<Rect>, background: BooleanArray, full: String?,
+        screen: Relief?, key: List<Rect>, covered: List<Rect>, background: BooleanArray, full: String?, held: BooleanArray? = null,
         readAreas: suspend (areas: List<Rect>?, around: List<String>) -> OverlayToolkit.OcrPipelineRead,
     ): OverlayToolkit.OcrPipelineRead {
         if (screen == null) return readAreas(null, emptyList()).also { LiveStats.fullRead("sin nada con que comparar") }
@@ -51,10 +51,10 @@ internal class ReadMemory {
         if (full == null) {
             val mask = screen.mask(covered + key)
             // Bajo el aviso de inicio quedó algo sin leer.
-            val near = known.filter { it.key == key && it.screen.fits(screen) && !it.read.underCard }
+            val near = (if (held != null) listOfNotNull(last) else known).filter { it.key == key && it.screen.fits(screen) && !it.read.underCard }
                 .map { it to screen.differing(it.screen, mask) }.minByOrNull { (_, d) -> d.count { it } }
             if (near != null) {
-                areas = areas(near.first, screen, near.second, covered, background)
+                areas = areas(near.first, screen, near.second, covered, background, held)
                 if (worth(near.first, areas, screen)) base = near.first else why = "había cambiado casi todo"
             } else why = if (known.isEmpty()) "primera pantalla" else "región o zonas distintas"
         }
@@ -115,15 +115,15 @@ internal class ReadMemory {
     }
 
     /** Las zonas que leer para que [base] vuelva a ser lo que hay en la pantalla, en coordenadas de la captura. */
-    private fun areas(base: Known, now: Relief, differs: BooleanArray, covered: List<Rect>, background: BooleanArray): List<Rect> {
+    private fun areas(base: Known, now: Relief, differs: BooleanArray, covered: List<Rect>, background: BooleanArray, held: BooleanArray?): List<Rect> {
         fun Rect.onScreen() = Rect(this).apply { offset(now.crop.left, now.crop.top) }
         val texts = base.groups.filter { !under(it.bounds, covered, now) }.map { it.bounds.onScreen() }
         val old = texts + base.kept.map { it.onScreen() }.filter { it.height() <= now.crop.height() / 4 } + base.blank
         val dirty = differs.indices.filter { b ->
-            differs[b] && (!background[b] || now.rectOf(b).let { r -> texts.any { Rect.intersects(it, r) } })
+            differs[b] && held?.get(b) != true && (!background[b] || now.rectOf(b).let { r -> texts.any { Rect.intersects(it, r) } })
         }.map(now::rectOf)
         // Un texto que apenas se distingue del fondo no se puede dar por bueno comparando relieves.
-        return grow((dirty + texts.filter { !now.vouches(it) }).map { Rect(it).apply { inset(-MARGIN, -MARGIN) } }, old, now)
+        return grow((dirty + texts.filter { held == null && !now.vouches(it) }).map { Rect(it).apply { inset(-MARGIN, -MARGIN) } }, old, now)
     }
 
     /** [zones] alargadas hasta que ninguno de los textos [old] quede a medias, y juntas las que compensa. */

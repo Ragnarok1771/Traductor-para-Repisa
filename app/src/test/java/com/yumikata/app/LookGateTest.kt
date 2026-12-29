@@ -317,7 +317,8 @@ class LookGateTest {
     /** El fondo se mueve entero en cada captura; con [box], un recuadro quieto encima. */
     private fun scene(step: Int, box: Int? = null): Bitmap {
         val px = IntArray(w * h) { i -> if (((i % w + step * 11) / 16 + (i / w) / 16) % 2 == 0) Color.DKGRAY else Color.LTGRAY }
-        if (box != null) for (y in 160 until 230) for (x in 0 until w) px[y * w + x] = box
+        if (box != null) for (y in 160 until 230) for (x in 0 until w)
+            px[y * w + x] = if (y in 180..205 && (x / 4 * (box and 0xFF or 7)) % 11 < 4) Color.GREEN else box
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, w, 0, 0, w, h) }
     }
 
@@ -340,16 +341,17 @@ class LookGateTest {
     @Test fun `en una escena que no para cada modo lee menos veces de las que mira`() {
         val reads = Performance.entries.associateWith { readsIn(it, 60) { t -> scene((t / 50).toInt()) }.size }
         println("Lecturas en un minuto de escena en movimiento: $reads")
-        assertTrue("$reads", reads.getValue(Performance.BATTERY) in 10..16)
-        assertTrue("$reads", reads.getValue(Performance.BALANCED) in 18..32)
-        assertTrue("$reads", reads.getValue(Performance.DIALOGUE) in 36..50)
+        // Solo el repaso de seguridad: en la 0.4.8 eran de 10 a 16, de 18 a 32 y de 36 a 50.
+        assertTrue("$reads", reads.getValue(Performance.BATTERY) in 2..5)
+        assertTrue("$reads", reads.getValue(Performance.BALANCED) in 3..7)
+        assertTrue("$reads", reads.getValue(Performance.DIALOGUE) in 6..14)
     }
 
     @Test fun `un dialogo nuevo sobre un fondo animado se lee dentro del plazo del modo`() {
         for (mode in Performance.entries) {
             val reads = readsIn(mode, 40) { t -> scene((t / 50).toInt(), if (t < 20_300) Color.BLACK else Color.WHITE) }
             val wait = reads.first { it >= 20_300 } - 20_300
-            assertTrue("$mode: $wait ms", wait <= mode.restingReadMs + mode.intervalSec * 1000 + mode.settleMs)
+            assertTrue("$mode: $wait ms", wait <= mode.intervalSec * 2_000 + 500)
         }
     }
 

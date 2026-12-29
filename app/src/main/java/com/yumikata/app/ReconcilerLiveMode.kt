@@ -147,6 +147,7 @@ class ReconcilerLiveMode(
 
     /** Lo que evita volver a leer una pantalla que no ha cambiado. */
     private val lookGate = LookGate()
+    private var readMs = 0L
 
     private val presence = Presence()
     private val memory = ReadMemory()
@@ -487,12 +488,13 @@ class ReconcilerLiveMode(
             // those top rows are game content.
             val ocrStartMs = SystemClock.uptimeMillis()
             val read = memory.read(
-                screen, ignored, covered = emptyList(), lookGate.background, full = "confirmar el idioma".takeIf { service.languageCheckDue() },
+                screen, ignored, covered = emptyList(), lookGate.background, full = "confirmar el idioma".takeIf { service.languageCheckDue() }, held = lookGate.held,
             ) { areas, around ->
                 service.runOcrRead(raw, displayId, frame.includesSystemUi, frame.includesOwnOverlays, only = areas, around = around)
             }
             val pipeline = read.result
             val ocrMs = SystemClock.uptimeMillis() - ocrStartMs
+            readMs = ocrMs
 
             // A hold gesture (or the rescue alert) may have started during
             // the OCR suspension, or the user opened something from the
@@ -698,7 +700,7 @@ class ReconcilerLiveMode(
         } finally {
             val complete = found.takeIf { currentCoroutineContext().isActive }
             if (complete != null) {
-                lookGate.read(complete, captureAtMs)
+                lookGate.read(complete, captureAtMs, readMs)
                 if (holdDeadlineMs == null) LiveStats.changeOver()
             }
             if (!raw.isRecycled) raw.recycle()

@@ -200,6 +200,8 @@ class PinholeOverlayMode(
      *  después cambie nada que avise. Se confirma con otra. */
     private var lookTwice = false
 
+    private var readMs = 0L
+
     /** Lecturas seguidas dejadas a medias porque la pantalla ya era otra. */
     private var dropped = 0
 
@@ -500,7 +502,7 @@ class PinholeOverlayMode(
                 val changed = LiveStats.timed(LiveStats.Stage.CHANGES) {
                     gateBoxes.filterIndexed { i, box ->
                         presence.mayLift(
-                            box, PinholeCheck.judge(raw, gateRef, gateDrawn, bitmapRects[i], chromeRects), nowMs, engine.inInputBurst(),
+                            box, PinholeCheck.judge(raw, gateRef, gateDrawn, bitmapRects[i], chromeRects, box.textColor), nowMs, engine.inInputBurst(),
                         )
                     }
                 }
@@ -567,9 +569,9 @@ class PinholeOverlayMode(
                 ocrImage = raw
             }
 
-            // Una escena que no para confunde a la comprobación, y dos lecturas dejadas seguidas ya son bastantes: la siguiente acaba.
+            // En un repaso casi todo lo que se halla es paisaje, que nunca sigue ahí; y tras dos lecturas dejadas seguidas, la siguiente acaba.
             val main = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
-            val relevance = if (screen == null || dropped >= MAX_DROPPED || lookGate.background.count { it } * 10 > screen.blocks) EmptyCoroutineContext
+            val relevance = if (screen == null || dropped >= MAX_DROPPED || lookGate.sweeping) EmptyCoroutineContext
             else StillThere { texts ->
                 withContext(main) {
                     engine.recheckNext()
@@ -579,6 +581,7 @@ class PinholeOverlayMode(
 
             // 6. OCR — try/finally ensures the copy is recycled even if the read throws (e.g.
             // CancellationException from resetState).
+            val readFrom = SystemClock.uptimeMillis()
             val read = try {
                 memory.read(
                     screen, chromeRects + unread, covered = drawn, lookGate.background,
@@ -586,7 +589,7 @@ class PinholeOverlayMode(
                         lookTwice -> "confirmar tras quitar los cuadros"
                         service.languageCheckDue() -> "confirmar el idioma"
                         else -> null
-                    },
+                    }, held = lookGate.held,
                 ) { areas, around ->
                     withContext(relevance) {
                         service.runOcrRead(
@@ -603,6 +606,7 @@ class PinholeOverlayMode(
                 if (ocrImage !== raw && !ocrImage.isRecycled) ocrImage.recycle()
             }
             dropped = 0
+            readMs = SystemClock.uptimeMillis() - readFrom
             if (read.underCard || lookTwice) engine.forceNext()
             lookTwice = false
             val shownUndrawn = undrawn
@@ -925,7 +929,7 @@ class PinholeOverlayMode(
         } finally {
             val complete = found.takeIf { currentCoroutineContext().isActive }
             if (complete != null) {
-                lookGate.read(complete, frame.capturedAtMs)
+                lookGate.read(complete, frame.capturedAtMs, readMs)
                 if (typewriterDeadlineMs == null) LiveStats.changeOver()
             }
             if (!raw.isRecycled) raw.recycle()

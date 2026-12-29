@@ -57,7 +57,7 @@ import java.time.Duration
  */
 class LiveGame(private val ctx: Context, private val clean: Boolean) {
 
-    class Word(val text: String, var at: Rect, val color: Int, /** El color entre trazo y trazo. */ val gap: Int = Color.BLACK)
+    class Word(val text: String, var at: Rect, val color: Int, /** El color entre trazo y trazo; transparente, letras sueltas sobre lo que haya detrás. */ val gap: Int = Color.BLACK)
 
     /** Una captura con mínimo entre imágenes, como la de accesibilidad; la de proyección casi no lo tiene. */
     var floorMs = 250L
@@ -78,6 +78,8 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     /** Lo que tarda cada lectura y cada traducción, en el reloj simulado. */
     var ocrMs = 0L
     var translateMs = 0L
+    /** Una lectura tarda según lo que mira, como las de verdad; si no, siempre [ocrMs]. */
+    var ocrByArea = false
 
     /** El sistema deja de entregar imágenes. */
     var captureLost = false
@@ -113,8 +115,20 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     private fun draw(canvas: Canvas, w: Word) {
         val ink = Paint().apply { color = w.color }
         val gap = Paint().apply { color = w.gap }
-        canvas.drawRect(w.at, ink)
         val strokes = java.util.Random(w.text.hashCode().toLong())
+        if (w.gap == Color.TRANSPARENT) {
+            // Trazos sueltos con su contorno oscuro, como un subtítulo.
+            val edge = Paint().apply { color = Color.rgb(12, 12, 14) }
+            for (pass in 0..1) for (x in w.at.left until w.at.right - 3 step 8) {
+                val tall = java.util.Random(w.text.hashCode() * 31L + x - w.at.left).nextInt(3)
+                val r = Rect(x, w.at.top + if (tall == 1) 6 else 0, x + 3, w.at.bottom - if (tall == 2) 6 else 0)
+                if (x == w.at.left) r.set(x, w.at.top, x + 3, w.at.bottom)
+                if (x + 8 >= w.at.right - 3) r.right = w.at.right
+                if (pass == 0) canvas.drawRect(Rect(r).apply { inset(-2, -2) }, edge) else canvas.drawRect(r, ink)
+            }
+            return
+        }
+        canvas.drawRect(w.at, ink)
         var x = w.at.left + 4
         while (x < w.at.right - 8) {
             if (strokes.nextBoolean()) canvas.drawRect(Rect(x, w.at.top + 2, x + 3, w.at.bottom - 2), gap)
@@ -207,6 +221,8 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
                 // Lo que hay en la imagen es lo que había al hacerla, no al acabar de leerla.
                 val words = words.toList()
                 // La mitad es buscar el texto y la otra, reconocerlo; en medio se pregunta si sigue ahí.
+                val part = bitmap.width * bitmap.height / (width * height).toFloat()
+                val ocrMs = if (ocrByArea) (ocrMs * (0.2f + 0.8f * part)).toLong() else ocrMs
                 delay(ocrMs / 2)
                 work += 0.55 * bitmap.width * bitmap.height / (width * height)
                 StillThere.check(words.mapNotNull { find(bitmap, it.color) })

@@ -86,7 +86,7 @@ internal class Presence {
             shot.recycle()
             if (!now.fits(then)) return boxes.map { true }
             boxes.map { b ->
-                now.difference(then, Rect(b.bounds).apply { offset(left, top) }) > Relief.GONE && doubted.none { same(it, b) }
+                now.left(then, Rect(b.bounds).apply { offset(left, top) }) && doubted.none { same(it, b) }
             }.also { away ->
                 doubted = boxes.filterIndexed { i, _ -> away[i] }
                 LiveStats.withheld += doubted.size
@@ -107,7 +107,7 @@ internal class Presence {
             val shot = source.requestRaw(displayId)?.bitmap ?: return false
             val now = sampler.sample(shot, then.crop)
             shot.recycle()
-            !now.fits(then) || texts.count { now.difference(then, it) > Relief.GONE } * 2 > texts.size
+            !now.fits(then) || texts.count { now.left(then, it) } * 2 > texts.size
         }
     }
 
