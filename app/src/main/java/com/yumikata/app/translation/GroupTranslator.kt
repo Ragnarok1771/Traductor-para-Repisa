@@ -3,6 +3,7 @@ package com.yumikata.app.translation
 import com.yumikata.app.diagnostics.LiveStats
 import android.content.Context
 import com.yumikata.app.Prefs
+import com.yumikata.app.filter.GameTerms
 import com.yumikata.app.filter.SessionNames
 import com.yumikata.app.filter.TextFilter
 import com.yumikata.app.R
@@ -169,9 +170,13 @@ class GroupTranslator(
         // «Lent» → «Cuaresma»: para deshacerlo hay que saber qué hace el motor con el nombre solo.
         val lost = asked.indices.flatMap { TextFilter.lostNames(asked[it], raw[it].text, glossary) }.distinct()
         val known = if (lost.isEmpty()) glossary else withWrongNames(glossary, lost.zip(translateThroughCache(lost, target)).toMap())
-        val answers = raw.mapIndexed { i, t -> t.copy(text = TextFilter.applyGlossary(asked[i], t.text, known)) }.iterator()
+        val answers = raw.mapIndexed { i, t -> t.copy(text = finished(asked[i], t.text, known, target.target)) }.iterator()
         return direct.map { it ?: answers.next() }
     }
+
+    private fun finished(source: String, translated: String, glossary: List<TextFilter.Term>, target: String): String =
+        (if (target == "es" && glossary.none { it.isIn(source) }) GameTerms.ofName(source, translated) else null)
+            ?: TextFilter.applyGlossary(source, translated, glossary)
 
     private fun withWrongNames(glossary: List<TextFilter.Term>, wrong: Map<String, GroupTranslation>) = glossary.map { term ->
         val alias = wrong[term.source]?.text?.trim()?.trimEnd('.', '。')
@@ -198,7 +203,7 @@ class GroupTranslator(
             glossaryTranslation(text, glossary)?.let { LiveStats.fromGlossary++; return@map it }
             // Con un nombre mal traducido se espera a la traducción completa, que lo corrige.
             cachedTranslation(text, target)?.takeIf { TextFilter.lostNames(text, it.text, glossary).isEmpty() }
-                ?.let { it.copy(text = TextFilter.applyGlossary(text, it.text, glossary)) }
+                ?.let { it.copy(text = finished(text, it.text, glossary, target.target)) }
         }
     }
 

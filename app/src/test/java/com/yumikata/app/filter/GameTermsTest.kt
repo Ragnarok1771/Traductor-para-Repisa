@@ -115,4 +115,26 @@ class GameTermsTest {
         assertNull(GameTerms.short("Event Log", "Crónica"))
         assertNull(GameTerms.short("Iron Sword", "Espada de hierro"))
     }
+
+    @Test fun `el nombre que el motor deja igual va detras`() {
+        assertEquals("Trigo de Wasser", GameTerms.ofName("Wasser Wheat", "Wasser Trigo"))
+        assertEquals("Espada de hierro de Kael", GameTerms.ofName("Kael Iron Sword", "Kael Espada de Hierro."))
+        // Se tradujo, o no se sabe qué es lo demás.
+        for ((said, got) in listOf("Fresh Wheat" to "Trigo fresco", "Wasser Wheat" to "Trigo de agua", "Wasser Road" to "Wasser Camino", "Wasser" to "Wasser", "Iron Sword" to "Iron Espada")) {
+            assertNull(said, GameTerms.ofName(said, got))
+        }
+    }
+
+    @Test fun `una letra perdida solo se repone si no cabe duda`() {
+        for ((read, want) in mapOf(
+            "Snake Slouh" to "Snake Slough", "Pretty Shel" to null, "Ashen Sannd" to null, "Heallng Potion" to "Healing Potion", "LEATHER HELMT" to "LEATHER HELMET",
+            // «Shel» es corta, faltan varias letras, un nombre, una cifra, una palabra corta o una sola: se queda como se leyó.
+            "Aite Ore" to null, "Wasser Wheat" to null, "Shel" to null, "Helmt" to null, "Iron Swor" to null, "Helmt 2" to null, "Return the helmt" to null, "Iron Sword" to null,
+        )) assertEquals(read, want, GameTerms.repair(read))
+    }
+
+    @Test fun `ashen y slough`() {
+        assertEquals("Arena cenicienta", es("Ashen Sand")); assertEquals("Muda de serpiente", es("Snake Slough"))
+        assertEquals("Mineral de amatita", es("Amatite Ore")); assertEquals("Concha bonita", es("Pretty Shell"))
+    }
 }

@@ -34,11 +34,28 @@ object OcrFilter {
         }
     }
 
-    fun apply(result: OcrResult, prefs: Prefs, around: List<String> = emptyList()): OcrResult? {
-        if (!prefs.textFilterEnabled) return result
+    /** Si el reconocedor leyó sin dudar, su media queda por encima. */
+    private const val SURE = 0.98f
+
+    /** [group] con la letra que se leyó mal en una etiqueta conocida ([GameTerms.repair]); un nombre del glosario no se toca. */
+    internal fun repaired(group: OcrGroup, glossary: List<TextFilter.Term>): OcrGroup {
+        val line = group.lines.singleOrNull()?.takeIf { it.confidence in 0f..SURE && it.text == group.text } ?: return group
+        if (glossary.any { it.isIn(line.text) }) return group
+        val text = GameTerms.repair(line.text) ?: return group
+        val words = text.split(' ')
+        val elements = if (line.elements.size == words.size) line.elements.mapIndexed { i, e -> e.copy(text = words[i]) } else emptyList()
+        return group.copy(text = text, lines = listOf(line.copy(text = text, elements = elements, symbols = emptyList())))
+    }
+
+    fun apply(read: OcrResult, prefs: Prefs, around: List<String> = emptyList()): OcrResult? {
+        if (!prefs.textFilterEnabled) return read
         val own = TextFilter.parseGlossary(prefs.activeGlossary)
-        if (prefs.filterNames) SessionNames.learn("${prefs.gameProfile}/${prefs.sourceLangId}", result.groups)
+        if (prefs.filterNames) SessionNames.learn("${prefs.gameProfile}/${prefs.sourceLangId}", read.groups)
         val glossary = if (prefs.filterNames) own + SessionNames.terms(own) else own
+        val groups = if (prefs.sourceLangId == SourceLangId.EN) read.groups.map { repaired(it, glossary) } else read.groups
+        val result = if (groups == read.groups) read else read.copy(
+            fullText = groups.joinToString(" ") { it.text }.trim(), segments = TextSegments.ofGroupTexts(groups.map { it.text }), groups = groups,
+        )
         val rules = TextFilter.Rules(
             prefs.filterNumbers, prefs.filterTimes, prefs.filterSpanish, english = prefs.sourceLangId == SourceLangId.EN,
         )
@@ -147,7 +164,7 @@ object OcrFilter {
         return if (spaced > 1) spaced else text.count { it.code >= 0x3040 } / 3
     }
 
-    private fun rebuild(group: OcrGroup, lines: List<LineBox>): OcrGroup {
+    internal fun rebuild(group: OcrGroup, lines: List<LineBox>): OcrGroup {
         val glue = if (lines.any { l -> l.text.any { it.code in 0x3040..0x9fff } }) "" else " "
         val text = StringBuilder()
         val placed = lines.map { line ->

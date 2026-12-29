@@ -80,6 +80,47 @@ object GameTerms {
         return out.replaceFirstChar { it.uppercase() }
     }
 
+    /**
+     * «Wasser Wheat» que vuelve como «Wasser Trigo»: el motor no conocía la primera palabra y la dejó igual, así que es el nombre de
+     * alguien o de un sitio. Nulo si [translated] no es eso.
+     */
+    fun ofName(label: String, translated: String): String? {
+        val words = label.trim().split(SPACES)
+        val name = words[0]
+        if (words.size !in 2..3 || !name[0].isUpperCase() || name.length < 3 || !name.all(Char::isLetter)) return null
+        if (translated.trim().trimEnd('.').split(SPACES).none { it.equals(name, ignoreCase = true) }) return null
+        val low = name.lowercase()
+        if (low in MODIFIERS || noun(low) != null || low in SENSES || low in TERMS) return null
+        return compose(key(words.drop(1).joinToString(" ")))?.let { "$it de $name" }?.let { if (label.none(Char::isLowerCase)) it.uppercase() else it }
+    }
+
+    /**
+     * [label] con la única letra que falta o se confundió con otra parecida: solo si la etiqueta entera se entiende así y no hay otra
+     * palabra posible. Ni palabras cortas, ni cifras, ni una palabra suelta, que puede ser un nombre.
+     */
+    fun repair(label: String): String? {
+        val words = label.split(' ')
+        if (words.size !in 2..5 || label.any { !it.isLetter() && it != ' ' }) return null
+        val odd = words.singleOrNull { w -> w.lowercase().let { it !in VOCABULARY && noun(it) == null } }?.takeIf { it.length >= 5 } ?: return null
+        val word = VOCABULARY.filter { mayRead(it, odd.lowercase()) }.singleOrNull() ?: return null
+        val as_ = if (odd.none(Char::isLowerCase)) word.uppercase() else if (odd[0].isUpperCase()) word.replaceFirstChar { it.uppercase() } else word
+        return words.joinToString(" ") { if (it === odd) as_ else it }.takeIf { compose(key(it)) != null }
+    }
+
+    /** Si [word] mal leída puede dar [read]: una letra menos, o una por otra de la misma forma. */
+    private fun mayRead(word: String, read: String): Boolean {
+        val at = word.zip(read).indexOfFirst { (a, b) -> a != b }.let { if (it < 0) minOf(word.length, read.length) else it }
+        return when (word.length - read.length) {
+            1 -> word.removeRange(at, at + 1) == read
+            0 -> at < word.length && word.drop(at + 1) == read.drop(at + 1) && ALIKE.any { word[at] in it && read[at] in it }
+            else -> false
+        }
+    }
+
+    private val ALIKE = listOf("iltjf", "ceo", "hnmru", "vuy", "bh", "gq")
+
+    private val VOCABULARY by lazy { (NOUNS.keys + MODIFIERS.keys + OWNERS.keys + SENSES.keys).filterTo(HashSet()) { w -> w.all { it in 'a'..'z' } } }
+
     /** «fishing rod case»: dos palabras que juntas son un solo objeto. */
     private fun pair(words: String): List<String>? = NOUNS[words]?.let { listOf("de $it") }
 
@@ -189,7 +230,7 @@ object GameTerms {
     private val NOT_MINERAL = setOf("infinite", "favorite", "opposite", "definite", "satellite", "exquisite", "composite", "parasite", "dynamite", "graphite", "meteorite", "finite", "website")
 
     private val NOUNS: Map<String, String> = table("""
-        sword=espada;longsword=espada larga;shortsword=espada corta;short sword=espada corta;long sword=espada larga;greatsword=espadón;great sword=espadón;blade=hoja;dagger=daga;knife=cuchillo
+        slough=muda;sword=espada;longsword=espada larga;shortsword=espada corta;short sword=espada corta;long sword=espada larga;greatsword=espadón;great sword=espadón;blade=hoja;dagger=daga;knife=cuchillo
         axe=hacha;battle axe=hacha de batalla;battleaxe=hacha de batalla;hammer=martillo;warhammer=martillo de guerra;mace=maza;spear=lanza;lance=lanza;halberd=alabarda;scythe=guadaña;sickle=hoz
         staff=bastón;wand=varita;rod=vara;fishing rod=caña de pescar;bow=arco;longbow=arco largo;crossbow=ballesta;arrow=flecha;bolt=virote;whip=látigo;katana=katana;rapier=estoque;saber=sable;sabre=sable
         gun=pistola;pistol=pistola;rifle=rifle;shotgun=escopeta;revolver=revólver;cannon=cañón;grenade=granada;bomb=bomba;ammo=munición;bullet=bala;shield=escudo;buckler=broquel
@@ -237,7 +278,7 @@ object GameTerms {
 
     /** Lo que acompaña al nombre: concuerda con él, salvo lo que empieza por «de». */
     private val MODIFIERS: Map<String, String> = table("""
-        iron=de hierro;steel=de acero;wooden=de madera;wood=de madera;leather=de cuero;stone=de piedra;bronze=de bronce;copper=de cobre;silver=de plata;gold=de oro;golden=dorado;bone=de hueso;glass=de cristal;crystal=de cristal;cloth=de tela;silk=de seda;wool=de lana;fur=de piel;obsidian=de obsidiana;mythril=de mithril;mithril=de mithril;diamond=de diamante;dragon=de dragón;chain=de malla
+        ashen=ceniciento;iron=de hierro;steel=de acero;wooden=de madera;wood=de madera;leather=de cuero;stone=de piedra;bronze=de bronce;copper=de cobre;silver=de plata;gold=de oro;golden=dorado;bone=de hueso;glass=de cristal;crystal=de cristal;cloth=de tela;silk=de seda;wool=de lana;fur=de piel;obsidian=de obsidiana;mythril=de mithril;mithril=de mithril;diamond=de diamante;dragon=de dragón;chain=de malla
         handmade=hecho a mano;handcrafted=hecho a mano;weathered=desgastado;worn=desgastado;rusty=oxidado;rusted=oxidado;broken=roto;old=viejo;ancient=antiguo;new=nuevo;cursed=maldito;blessed=bendito;holy=sagrado;sacred=sagrado;dark=oscuro;enchanted=encantado;magic=mágico;magical=mágico;legendary=legendario;rare=raro;common=común;epic=épico;simple=sencillo;basic=básico;fine=refinado;reinforced=reforzado
         sharp=afilado;heavy=pesado;light=ligero;small=pequeño;large=grande;big=grande;empty=vacío;poisoned=envenenado;poison=de veneno;healing=curativo;flaming=llameante;frozen=congelado;burning=ardiente;ornate=ornamentado;cracked=agrietado;tattered=raído;torn=rasgado;training=de entrenamiento;practice=de práctica;hunting=de caza;fishing=de pesca;gathering=de recolección;mining=de minería;throwing=arrojadizo;ceremonial=ceremonial;royal=real;ritual=ritual
         fire=de fuego;ice=de hielo;frost=de escarcha;water=de agua;wind=de viento;earth=de tierra;lightning=de rayo;thunder=de trueno;shadow=de sombra;blood=de sangre;moon=de la luna;sun=del sol.;health=de salud;mana=de maná;stamina=de resistencia;strength=de fuerza;speed=de velocidad;power=de poder;war=de guerra;battle=de batalla;combat=de combate
