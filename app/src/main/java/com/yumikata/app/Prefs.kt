@@ -139,7 +139,9 @@ class Prefs(context: Context) {
     val lookMs: Long get() = minOf(captureIntervalMs, (pace.intervalSec * 1000).toLong()) / 2
 
     /** Lo mínimo entre dos lecturas de una escena que no para, si la persona alargó la pausa de su modo. */
-    val readGapMs: Long get() = if (captureIntervalMs > pace.intervalSec * 1000) captureIntervalMs else 0
+    val readGapMs: Long get() = maxOf(
+        if (captureIntervalMs > pace.intervalSec * 1000) captureIntervalMs else 0, if (Heat.isWarm) Performance.BATTERY.animatedReadMs else 0,
+    )
 
     /** La pausa no es la del modo elegido: lo que se usa ya no es ese modo. */
     val customPace: Boolean get() = captureIntervalSec != performance.intervalSec
