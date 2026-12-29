@@ -5,6 +5,7 @@
 - **Verificado con pruebas unitarias y simulación (JVM):** 1.552 pruebas, 0 fallos, 1 omitida. Comparadas con la 0.4.7 en las mismas situaciones.
 - **Medido en servidor con los modelos reales:** acierto y coste de Preciso y Adaptativo, y de uno a cuatro hilos.
 - **Verificado en emulador (compilación de prueba):** actualización sobre la 0.4.7 con ajustes y modelos idénticos, una lectura con Adaptativo y parada. Sin juego ni traducción en pantalla.
+- **Entrega:** [Pre-release v0.4.8](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.8), `Traductor-0.4.8-arm64.apk`, 70.057.717 bytes, SHA-256 `ce5b3d67e4e9d75a50c4f834f524b3a1dde7750956b17b3537693b9f11177561`, confirmación `10c6c62`, [compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/52429193348).
 - **Abierto:** cuánto baja el calor en la consola, y «Kurken».
 - **No verificado en ningún aparato real:** `docs/0.4.8/PRUEBAS_AYN_THOR.md`.
 

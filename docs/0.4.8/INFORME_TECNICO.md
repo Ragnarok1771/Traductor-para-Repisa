@@ -129,3 +129,7 @@ En la prueba de la 0.4.7 Android marcó siempre «normal» con 69–74 °C en el
 - Abandonar una lectura antes de reconocer solo funciona en pantalla completa, que es el modo de la AYN Thor.
 - Cambiar de menú entero cada 500 ms o más sigue leyendo cada uno: a ese ritmo puede que se quiera leer.
 - Firma, identificador, traspaso y secretos: sin cambios.
+
+## 12. Entrega
+[Pre-release v0.4.8](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.8), `Traductor-0.4.8-arm64.apk`, 70.057.717 bytes, SHA-256 `ce5b3d67e4e9d75a50c4f834f524b3a1dde7750956b17b3537693b9f11177561`, confirmación `10c6c62`, [compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/52429193348).
+Firma permanente y traspaso comprobados después de descargarlo. 16.384 bytes más que la 0.4.7. Mismos permisos.
