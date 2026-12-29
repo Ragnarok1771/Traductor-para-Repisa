@@ -76,6 +76,8 @@ object LiveStats {
     /** Lecturas de solo una parte, y lo que sumaron todas en superficie: 1 es la pantalla entera. */
     @Volatile var partialReads = 0
     @Volatile var linesReused = 0
+    /** Renglones con alguna letra dudosa que se leyeron una segunda vez. */
+    @Volatile var linesTwice = 0
     /** Renglones cortados por el borde de una zona que se volvieron a leer alargándola, y las veces que no bastó. */
     @Volatile var widened = 0
     @Volatile var partialToFull = 0
@@ -259,6 +261,7 @@ object LiveStats {
         screens = 0
         surface = 0.0
         linesReused = 0
+        linesTwice = 0
         inputs = 0
         captures = 0
         unchanged = 0

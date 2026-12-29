@@ -126,14 +126,17 @@ internal object DbNet {
 
     /** Warp the quad [pts] (original-image coords) out of [srcMat] into a
      *  horizontal strip of height [targetH]; rotates tall (vertical) boxes 90°.
+     *  [ends] and [sides]: margen a lo largo y a lo ancho del renglón, en partes de su grosor.
      *  Returns null if degenerate. Caller releases the returned Mat. */
-    fun warpCrop(srcMat: Mat, pts: Array<Point>, targetH: Int): Mat? {
-        val o = orderPoints(pts)
-        val widthTop = dist(o[0], o[1]); val widthBot = dist(o[3], o[2])
-        val heightL = dist(o[0], o[3]); val heightR = dist(o[1], o[2])
-        val boxW = max(widthTop, widthBot)
-        val boxH = max(heightL, heightR)
-        if (boxW < 1 || boxH < 1) return null
+    fun warpCrop(srcMat: Mat, pts: Array<Point>, targetH: Int, ends: Double = 0.0, sides: Double = 0.0): Mat? {
+        val tight = orderPoints(pts)
+        val tightW = max(dist(tight[0], tight[1]), dist(tight[3], tight[2]))
+        val tightH = max(dist(tight[0], tight[3]), dist(tight[1], tight[2]))
+        if (tightW < 1 || tightH < 1) return null
+        val vertical = isVerticalWH(tightW, tightH)
+        val o = if (vertical) grown(tight, sides * tightW, ends * tightW) else grown(tight, ends * tightH, sides * tightH)
+        val boxW = max(dist(o[0], o[1]), dist(o[3], o[2]))
+        val boxH = max(dist(o[0], o[3]), dist(o[1], o[2]))
 
         val src = MatOfPoint2f(o[0], o[1], o[2], o[3])
         val dst = MatOfPoint2f(
@@ -141,7 +144,7 @@ internal object DbNet {
         )
         val m = Imgproc.getPerspectiveTransform(src, dst)
         val warped = Mat()
-        Imgproc.warpPerspective(srcMat, warped, m, Size(boxW, boxH))
+        Imgproc.warpPerspective(srcMat, warped, m, Size(boxW, boxH), Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
         src.release(); dst.release(); m.release()
 
         var cur = warped
@@ -152,7 +155,7 @@ internal object DbNet {
         // hypothesis — it COLLAPSED most vertical columns to empty output, i.e.
         // CW is the wrong orientation for the recognizer. Reverted. Direction is
         // load-bearing for recognition working at all, not a small-kana lever.)
-        if (isVerticalWH(boxW, boxH)) {
+        if (vertical) {
             val rot = Mat()
             Core.rotate(cur, rot, Core.ROTATE_90_COUNTERCLOCKWISE)
             cur.release(); cur = rot
@@ -169,6 +172,15 @@ internal object DbNet {
         Imgproc.resize(cur, out, Size(finalW.toDouble(), targetH.toDouble()), 0.0, 0.0, interp)
         cur.release()
         return out
+    }
+
+    /** Las cuatro esquinas [o] apartadas del centro [x] px a lo ancho y [y] px a lo alto. */
+    private fun grown(o: Array<Point>, x: Double, y: Double): Array<Point> {
+        fun unit(a: Point, b: Point) = dist(a, b).coerceAtLeast(1.0).let { Point((b.x - a.x) / it, (b.y - a.y) / it) }
+        val u = unit(o[0], o[1])
+        val v = unit(o[0], o[3])
+        fun moved(p: Point, sx: Int, sy: Int) = Point(p.x + sx * x * u.x + sy * y * v.x, p.y + sx * x * u.y + sy * y * v.y)
+        return arrayOf(moved(o[0], -1, -1), moved(o[1], 1, -1), moved(o[2], 1, 1), moved(o[3], -1, 1))
     }
 
     /** Whether [warpCrop] rotates a quad of these deskewed dims as a vertical column. */

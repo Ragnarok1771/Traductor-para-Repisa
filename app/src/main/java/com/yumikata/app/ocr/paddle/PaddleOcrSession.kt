@@ -81,6 +81,8 @@ class PaddleOcrSession private constructor(
         val confidence: Float,
         val chars: List<DecodedChar> = emptyList(),
         val stripVertical: Boolean = false,
+        /** La letra menos segura: en un renglón largo la media la esconde. */
+        val weakest: Float = 1f,
     )
 
     // ── Config 2/3: full PaddleOCR pipeline ──────────────────────────────────
@@ -147,12 +149,31 @@ class PaddleOcrSession private constructor(
      *  [recognizeCrops] uses — and recognize it. Returns null on a degenerate
      *  quad. [srcMat] is an RGBA Mat (Utils.bitmapToMat); the caller owns it. */
     internal fun recognizeQuad(srcMat: Mat, quad: Array<Point>): CropResult? {
-        val crop = DbNet.warpCrop(srcMat, quad, Cfg.REC_HEIGHT) ?: return null
+        // El detector ajusta la caja a la tinta y la última letra o el punto se quedaban en el borde: «Pretty Shel».
+        val vertical = DbNet.isVerticalQuad(quad)
+        val ends = if (vertical) COLUMN_ENDS else LINE_ENDS
+        val once = recognizeStrip(srcMat, quad, ends, 0.0) ?: return null
+        if (once.weakest >= DOUBTFUL) return once
+        LiveStats.linesTwice++
+        val again = recognizeStrip(srcMat, quad, LINE_ENDS, SIDES) ?: return once
+        return if (isBetter(again, once)) again else once
+    }
+
+    /** [quad] recortado con esos márgenes y leído. */
+    private fun recognizeStrip(srcMat: Mat, quad: Array<Point>, ends: Double, sides: Double): CropResult? {
+        val crop = DbNet.warpCrop(srcMat, quad, Cfg.REC_HEIGHT, ends, sides) ?: return null
         return try {
+            // Sin el margen, para que cada letra caiga en su sitio de la caja: el alto de la tira es el grosor más los lados.
+            val margin = ends * Cfg.REC_HEIGHT / (1 + 2 * sides) / crop.cols()
             // Stamp the axis the CTC firing fractions run along with warpCrop's OWN
             // rotation decision (same quad), so the recognizer's char-box geometry can't
             // transpose against the strip it actually read.
-            recognizeMat(crop).copy(stripVertical = DbNet.isVerticalQuad(quad))
+            recognizeMat(crop).let { r ->
+                r.copy(
+                    stripVertical = DbNet.isVerticalQuad(quad),
+                    chars = r.chars.map { it.copy(firingFraction = ((it.firingFraction - margin) / (1 - 2 * margin)).toFloat().coerceIn(0f, 1f)) },
+                )
+            }
         } finally {
             crop.release()
         }
@@ -363,6 +384,17 @@ class PaddleOcrSession private constructor(
             return good + small.filter { s -> new.none { it.aabb.holds(s.aabb) } } + new
         }
 
+        /** Márgenes de la lectura, medidos en docs/0.4.9/INFORME_TECNICO.md. */
+        private const val LINE_ENDS = 0.15
+        private const val COLUMN_ENDS = 0.3
+        private const val SIDES = 0.1
+        /** Con una letra menos segura que esto el renglón se lee otra vez, con otro recorte y una sola vez. */
+        private const val DOUBTFUL = 0.8f
+
+        /** La segunda lectura solo vale si es más segura en todo y no ha perdido letras. */
+        internal fun isBetter(again: CropResult, once: CropResult) =
+            again.confidence > once.confidence && again.weakest > once.weakest && again.text.length >= once.text.length
+
         /** Solo la comparación de motores lo pone, y vale para las sesiones que se abran después. */
         @Volatile var trialThreads: Int? = null
 
@@ -384,6 +416,7 @@ class PaddleOcrSession private constructor(
             val chars = ArrayList<DecodedChar>()
             var prev = -1
             var probSum = 0f
+            var weakest = 1f
             var probCount = 0
             for (ti in 0 until t) {
                 val off = ti * c
@@ -397,11 +430,12 @@ class PaddleOcrSession private constructor(
                     chars += DecodedChar(text = label, charOffset = sb.length, firingFraction = (ti + 0.5f) / t)
                     sb.append(label)
                     probSum += bestV; probCount++
+                    weakest = minOf(weakest, bestV)
                 }
                 prev = best
             }
             val conf = if (probCount > 0) probSum / probCount else 0f
-            return CropResult(sb.toString(), conf, chars)
+            return CropResult(sb.toString(), conf, chars, weakest = weakest)
         }
 
         @Volatile private var cvLoaded = false
