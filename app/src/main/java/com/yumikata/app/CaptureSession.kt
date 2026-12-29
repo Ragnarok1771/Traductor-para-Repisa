@@ -42,6 +42,9 @@ sealed class PanelState {
         val ocrProvenance: OcrProvenance? = null,
     ) : PanelState()
 
+    /** Algo que la persona ha de saber y que no es un fallo: Android cerró la captura. */
+    data class Notice(val message: String) : PanelState()
+
     /** Most recent successful background result. */
     data class Result(val result: TranslationResult) : PanelState()
 

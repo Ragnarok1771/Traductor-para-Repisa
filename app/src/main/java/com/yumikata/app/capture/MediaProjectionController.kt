@@ -729,7 +729,7 @@ class MediaProjectionController(private val service: CaptureService) {
             // still reads as hasConsent == true. getMediaProjection returns
             // nullable on API 35+ (the signature was annotated nullable in
             // compileSdk 35); pre-35 it only signaled failure via exception.
-            onProjectionLost()
+            onProjectionLost(failed = true)
             return false
         }
         // The callback must be registered before createVirtualDisplay. The
@@ -1251,7 +1251,7 @@ class MediaProjectionController(private val service: CaptureService) {
             // — close it explicitly so a failed setup doesn't leak the reader.
             currentReaderDeliveries.value = ReaderDeliveries(oldReader, 0L)
             newReader.close()
-            onProjectionLost()
+            onProjectionLost(failed = true)
             return null
         }
         imageReader = newReader
@@ -1377,11 +1377,13 @@ class MediaProjectionController(private val service: CaptureService) {
 
     /** El sistema o la persona cortaron la proyección (indicador de la barra de
      *  estado, bloqueo de pantalla) o no se pudo crear. Siempre es una parada
-     *  completa: sin proyección no hay sesión que mostrar como activa. */
-    private fun onProjectionLost() {
+     *  completa: sin proyección no hay sesión que mostrar como activa. Android no dice
+     *  quién la cortó, y casi siempre es la persona: solo es un error si no se pudo crear ([failed]). */
+    private fun onProjectionLost(failed: Boolean = false) {
         teardown()
         service.stopCaptureSession("projection_lost")
-        service.emitError("Android ha cerrado el permiso de captura y la sesión se ha detenido. Pulsa Iniciar para seguir.")
+        if (failed) service.emitError("Android no permitió abrir la captura. Pulsa Iniciar para volver a intentarlo.")
+        else service.emitNotice("La captura se ha cerrado desde Android. Pulsa Iniciar para continuar")
         PlayTranslateTileService.TileSync.refresh(service.applicationContext)
     }
 

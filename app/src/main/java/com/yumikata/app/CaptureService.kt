@@ -254,7 +254,14 @@ class CaptureService : Service() {
 
     internal fun emitError(message: String) {
         LiveStats.error(message)
-        _panelState.value = PanelState.Error(message)
+        show(PanelState.Error(message))
+    }
+
+    /** Un aviso que no es un fallo: ni en rojo ni entre los errores del diagnóstico. */
+    internal fun emitNotice(message: String) = show(PanelState.Notice(message))
+
+    private fun show(state: PanelState) {
+        _panelState.value = state
         livePanelRecord.clear()
         panelEmissions.clear()
     }

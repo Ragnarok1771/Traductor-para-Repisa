@@ -347,6 +347,7 @@ class MainActivity : AppCompatActivity() {
             PanelState.Searching -> Triple("Leyendo la pantalla…", "", "")
             is PanelState.NoText -> Triple("No se ha encontrado texto para traducir.", "", "")
             is PanelState.Error -> Triple(state.message, "", "")
+            is PanelState.Notice -> Triple(state.message, "", "")
             is PanelState.Result -> Triple(
                 state.result.translatedText, state.result.originalText,
                 listOfNotNull(state.result.backendDisplayName, state.result.note, state.result.timestamp).joinToString(" · ") +
