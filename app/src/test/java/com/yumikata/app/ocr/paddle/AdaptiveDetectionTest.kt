@@ -1,14 +1,13 @@
 package com.yumikata.app.ocr.paddle
 
 import android.graphics.Rect
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.opencv.core.Point
 import org.robolectric.RobolectricTestRunner
 
-/** Cuándo la búsqueda rápida no basta y hay que buscar texto a tamaño completo. */
+/** Qué zonas de una búsqueda a dos tercios hay que mirar otra vez a tamaño completo, y cómo se juntan las dos. */
 @RunWith(RobolectricTestRunner::class)
 class AdaptiveDetectionTest {
 
@@ -21,17 +20,28 @@ class AdaptiveDetectionTest {
     )
 
     @Test fun `letra grande y nada dudoso basta con la rapida`() {
-        assertFalse(PaddleOcrSession.doubtful(emptyList(), emptyList()))
-        assertFalse(PaddleOcrSession.doubtful(listOf(line(100, 40), line(200, 24)), emptyList()))
+        assertEquals(emptyList<Rect>(), doubts())
+        assertEquals(emptyList<Rect>(), doubts(line(100, 40), line(200, 24)))
     }
 
-    @Test fun `letra pequena o algo descartado fuera de los textos pide la completa`() {
-        assertTrue(PaddleOcrSession.doubtful(listOf(line(100, 40), line(200, 18)), emptyList()))
-        assertTrue(PaddleOcrSession.doubtful(listOf(line(100, 40)), listOf(Point(900.0, 1000.0))))
+    @Test fun `letra pequena o algo descartado fuera de los textos se mira otra vez, y solo eso`() {
+        assertEquals(listOf(Rect(76, 176, 524, 236)), doubts(line(100, 40), line(200, 12)))
+        assertEquals(listOf(Rect(876, 976, 964, 1034)), doubts(line(100, 40), rejected = listOf(Rect(900, 1000, 940, 1010))))
     }
 
     @Test fun `una columna vertical cuenta por su ancho, y el hueco de una letra no es otro texto`() {
-        assertFalse(PaddleOcrSession.doubtful(listOf(line(100, 600, width = 36)), listOf(Point(110.0, 300.0))))
-        assertTrue(PaddleOcrSession.doubtful(listOf(line(100, 600, width = 18)), emptyList()))
+        assertEquals(emptyList<Rect>(), doubts(line(100, 600, width = 36), rejected = listOf(Rect(108, 298, 112, 302))))
+        assertEquals(1, doubts(line(100, 600, width = 12)).size)
     }
+
+    @Test fun `lo que se busca otra vez sustituye a la letra diminuta y no repite lo que ya estaba`() {
+        val big = line(100, 40)
+        val tiny = line(200, 12, width = 90)
+        val lost = line(300, 12)
+        val whole = line(199, 14, width = 420)
+        val again = line(101, 40)
+        assertEquals(listOf(big, lost, whole), PaddleOcrSession.refined(listOf(big, tiny, lost), listOf(whole, again)))
+    }
+
+    private fun doubts(vararg boxes: DbNet.Box, rejected: List<Rect> = emptyList()) = PaddleOcrSession.doubts(boxes.toList(), rejected, 1920, 1080)
 }

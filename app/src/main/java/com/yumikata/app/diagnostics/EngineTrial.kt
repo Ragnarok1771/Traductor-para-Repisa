@@ -77,14 +77,14 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
                 if (OcrModelManager.selectedBackend(ctx, source) != engine) return@mapNotNull null // sin descargar
                 val name = engine.ocrLabel(ctx)
                 // Con menos hilos cada lectura tarda más, pero puede gastar menos.
-                if (engine is OcrBackend.Paddle) listOf(PaddleOcrSession.THREADS, 2).map { n ->
-                    PaddleOcrSession.threads = n
+                if (engine is OcrBackend.Paddle) listOf(4, 3, 2).map { n ->
+                    PaddleOcrSession.trialThreads = n
                     reader("$name, $n hilos", progress)
                 } else listOf(reader(name, progress))
             }.flatten()
         } finally {
             OcrModelManager.trialToken = null
-            PaddleOcrSession.threads = PaddleOcrSession.THREADS
+            PaddleOcrSession.trialThreads = null
             OcrManager.instance.releaseAll()
         }
     }

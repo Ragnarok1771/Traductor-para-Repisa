@@ -2,6 +2,7 @@ package com.yumikata.app.ocr.paddle
 
 import android.graphics.Bitmap
 import android.util.LruCache
+import com.yumikata.app.Zones
 import com.yumikata.app.diagnostics.LiveStats
 import androidx.core.graphics.scale
 import android.graphics.Rect
@@ -17,6 +18,7 @@ import org.opencv.imgproc.Imgproc
 import java.io.Closeable
 import java.io.File
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 //
@@ -93,20 +95,41 @@ class PaddleOcrSession private constructor(
      *  [detectAndRecognize]; exposed so the engine layer can compose detection
      *  with a separate recognizer. */
     internal fun detect(bitmap: Bitmap): List<DbNet.Box> {
-        if (!adaptive || max(bitmap.width, bitmap.height) <= QUICK_SIDE) return detect(bitmap, detLimitSide, null)
-        // Buscar en pequeño cuesta la cuarta parte, pero pierde la letra diminuta sin avisar. Si aparece letra pequeña o
-        // algo que podría serlo, se busca a tamaño completo, y se sigue así hasta que deje de haberla.
-        if (!smallText) {
-            val rejected = ArrayList<Point>()
-            val boxes = detect(bitmap, QUICK_SIDE, rejected)
-            if (!doubtful(boxes, rejected)) return boxes
+        val size = bitmap.width * bitmap.height
+        if (!adaptive || size < QUICK_FROM || tinyLeft > 0 && size == tinySize) {
+            if (size == tinySize && tinyLeft > 0) tinyLeft--
+            LiveStats.preciseSearches++
+            return detect(bitmap, detLimitSide, null)
         }
-        return detect(bitmap, detLimitSide, null).also { smallText = doubtful(it, emptyList()) }
+        // Buscar a dos tercios cuesta menos de la mitad y casi no pierde nada; a la mitad se escapa la letra diminuta sin dejar rastro.
+        // Lo que sale tan pequeño que se leería mal, o no llega a parecer texto, se busca otra vez a tamaño completo, y solo eso.
+        val rejected = ArrayList<Rect>()
+        val quick = detect(bitmap, min(max(bitmap.width, bitmap.height), detLimitSide) * 2 / 3, rejected)
+        LiveStats.quickSearches++
+        val zones = doubts(quick, rejected, bitmap.width, bitmap.height)
+        if (zones.isEmpty()) return quick
+        if (zones.sumOf { it.width() * it.height() } > size * TINY_SHARE) {
+            // Casi todo es letra diminuta: las siguientes de esta pantalla van directas a tamaño completo.
+            tinySize = size
+            tinyLeft = TINY_READS
+            LiveStats.preciseSearches++
+            return detect(bitmap, detLimitSide, null)
+        }
+        LiveStats.zonesRepeated += zones.size
+        return refined(quick, zones.flatMap { z ->
+            val piece = Bitmap.createBitmap(bitmap, z.left, z.top, z.width(), z.height())
+            try {
+                detect(piece, detLimitSide, null).map { it.movedBy(z.left, z.top) }
+            } finally {
+                piece.recycle()
+            }
+        })
     }
 
-    private var smallText = false
+    private var tinySize = 0
+    private var tinyLeft = 0
 
-    private fun detect(bitmap: Bitmap, side: Int, rejected: MutableList<Point>?): List<DbNet.Box> {
+    private fun detect(bitmap: Bitmap, side: Int, rejected: MutableList<Rect>?): List<DbNet.Box> {
         val dp = detPreprocess(bitmap, side)
         val detOut = det.run(dp.data, intArrayOf(1, 3, dp.resizedH, dp.resizedW))
         val (probH, probW) = probMapHW(detOut.shape, dp.resizedH, dp.resizedW)
@@ -173,6 +196,9 @@ class PaddleOcrSession private constructor(
 
     // ── Detector preprocessing ───────────────────────────────────────────────
 
+    private var pixels = IntArray(0)
+    private var input = FloatArray(0)
+
     private class DetInput(val data: FloatArray, val resizedW: Int, val resizedH: Int)
 
     /** Resize so the longest side stays within [detLimitSide], both dims
@@ -188,21 +214,23 @@ class PaddleOcrSession private constructor(
         val rh = round32((oh * ratio).roundToInt())
 
         val scaled = bitmap.scale(rw, rh)
-        val px = IntArray(rw * rh)
+        // Una pantalla entera son 32 MB entre los dos: se guardan para la siguiente del mismo tamaño.
+        if (pixels.size != rw * rh) {
+            pixels = IntArray(rw * rh)
+            input = FloatArray(3 * rw * rh)
+        }
+        val px = pixels
         scaled.getPixels(px, 0, rw, 0, 0, rw, rh)
         if (scaled != bitmap) scaled.recycle()
 
         // NCHW, RGB, normalized as (v/255 - mean) / std
-        val out = FloatArray(3 * rw * rh)
+        val out = input
         val plane = rw * rh
         for (i in 0 until plane) {
             val p = px[i]
-            val r = ((p ushr 16) and 0xff) / 255f
-            val g = ((p ushr 8) and 0xff) / 255f
-            val b = (p and 0xff) / 255f
-            out[i] = (r - Cfg.DET_MEAN[0]) / Cfg.DET_STD[0]
-            out[plane + i] = (g - Cfg.DET_MEAN[1]) / Cfg.DET_STD[1]
-            out[2 * plane + i] = (b - Cfg.DET_MEAN[2]) / Cfg.DET_STD[2]
+            out[i] = RED[p ushr 16 and 0xff]
+            out[plane + i] = GREEN[p ushr 8 and 0xff]
+            out[2 * plane + i] = BLUE[p and 0xff]
         }
         return DetInput(out, rw, rh)
     }
@@ -304,16 +332,39 @@ class PaddleOcrSession private constructor(
             pixels.fold(-0x340d631b7bdddcdbL xor width.toLong()) { h, b -> (h xor (b.toLong() and 0xff)) * 0x100000001b3L }
 
         private const val TAG = "PaddleOcrSession"
+        /** (v/255 - media) / desviación, ya calculado para cada nivel de color. */
+        private val levels = List(3) { c -> FloatArray(256) { (it / 255f - Cfg.DET_MEAN[c]) / Cfg.DET_STD[c] } }
+        private val RED = levels[0]
+        private val GREEN = levels[1]
+        private val BLUE = levels[2]
         const val THREADS = 4
-        private const val QUICK_SIDE = 960
-        /** Letra de unos 20 px en la captura: por debajo, buscar en pequeño empieza a fallar. */
-        private const val SMALL_PX = 24
+        /** El adaptativo trabaja menos, así que con un hilo menos tarda parecido y deja un núcleo más al juego. */
+        const val ADAPTIVE_THREADS = 3
 
-        internal fun doubtful(boxes: List<DbNet.Box>, rejected: List<Point>) = boxes.any { it.thickness < SMALL_PX } ||
-            rejected.any { p -> boxes.none { it.aabb.contains(p.x.toInt(), p.y.toInt()) } }
+        /** Una zona más pequeña que esto se busca siempre a tamaño completo: cuesta muy poco. */
+        private const val QUICK_FROM = 300_000
+        /** Letra de unos 13 px en la captura: por debajo, buscar a dos tercios la recorta mal. */
+        private const val SMALL_PX = 15
+        private const val TINY_SHARE = 0.4
+        private const val TINY_READS = 10
+        private const val AROUND_PX = 24
 
-        /** Solo la comparación de motores lo cambia, y vale para las sesiones que se abran después. */
-        @Volatile var threads = THREADS
+        /** Dónde hay que mirar otra vez a tamaño completo: letra diminuta, y lo descartado que no es parte de otro texto. */
+        internal fun doubts(boxes: List<DbNet.Box>, rejected: List<Rect>, w: Int, h: Int): List<Rect> = Zones.reads(
+            (boxes.filter { it.thickness < SMALL_PX }.map { it.aabb } + rejected.filter { r -> boxes.none { it.aabb.contains(r.centerX(), r.centerY()) } })
+                .map { Rect(it).apply { inset(-AROUND_PX, -AROUND_PX); intersect(0, 0, w, h) } },
+        )
+
+        /** [quick] con lo [found] a tamaño completo en lugar de su letra diminuta. Lo que ya estaba bien no se toca ni se repite. */
+        internal fun refined(quick: List<DbNet.Box>, found: List<DbNet.Box>): List<DbNet.Box> {
+            fun Rect.holds(r: Rect) = contains(r.centerX(), r.centerY())
+            val (small, good) = quick.partition { it.thickness < SMALL_PX }
+            val new = found.filter { n -> good.none { it.aabb.holds(n.aabb) || n.aabb.holds(it.aabb) } }
+            return good + small.filter { s -> new.none { it.aabb.holds(s.aabb) } } + new
+        }
+
+        /** Solo la comparación de motores lo pone, y vale para las sesiones que se abran después. */
+        @Volatile var trialThreads: Int? = null
 
         /** Pure CTC greedy decode (no session state; [labels] is the resolved table,
          *  index 0 = blank). [logits] is shape 1,T,C (softmax already applied for
@@ -377,7 +428,6 @@ class PaddleOcrSession private constructor(
             detModelPath: String,
             recModelPath: String,
             keysPath: String,
-            numThread: Int = threads,
             precision: Int = 0,
             recPrecision: Int = precision,
             detLimitSide: Int = Cfg.DET_LIMIT_SIDE,
@@ -385,6 +435,7 @@ class PaddleOcrSession private constructor(
         ): PaddleOcrSession {
             ensureOpenCv()
             val keys = File(keysPath).readLines()
+            val numThread = trialThreads ?: if (adaptive) ADAPTIVE_THREADS else THREADS
             val det = MnnInterpreter.fromFile(detModelPath, numThread, precision)
             val rec = MnnInterpreter.fromFile(recModelPath, numThread, recPrecision)
             Log.i(TAG, "PaddleOcrSession: det=$detModelPath rec=$recModelPath keys=${keys.size}")

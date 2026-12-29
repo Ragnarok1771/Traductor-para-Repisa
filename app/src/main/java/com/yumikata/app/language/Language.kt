@@ -301,10 +301,13 @@ data class SourceLanguageProfile(
             // pack: accurate (fp32, full-res detection — the default tier, first)
             // and fast (fp16 + reduced detector input; opt-in, may miss very small
             // text). Same pack key, so download/dedup/delete see one pack.
+            // El adaptativo va primero donde se ha medido que lee lo mismo que el preciso (docs/0.4.8/INFORME_TECNICO.md).
             fun addPaddleTiers(recPackKey: String) {
+                val measured = id == SourceLangId.EN || id == SourceLangId.JA
+                if (measured) add(OcrBackend.Paddle(recPackKey, adaptive = true))
                 add(OcrBackend.Paddle(recPackKey))
                 add(OcrBackend.Paddle(recPackKey, fast = true))
-                add(OcrBackend.Paddle(recPackKey, adaptive = true))
+                if (!measured) add(OcrBackend.Paddle(recPackKey, adaptive = true))
             }
             when (scriptFamily) {
                 // PP-OCRv6 unified recognizer: one pack for Simp/Trad Chinese +

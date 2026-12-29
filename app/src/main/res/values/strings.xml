@@ -61,7 +61,7 @@
     <string name="cd_close">Cerrar</string>
     <string name="ocr_label_paddle_accurate">PaddleOCR (Preciso)</string>
     <string name="ocr_label_paddle_fast">PaddleOCR (Rápido)</string>
-    <string name="ocr_label_paddle_adaptive">PaddleOCR (Adaptativo, en prueba)</string>
+    <string name="ocr_label_paddle_adaptive">PaddleOCR (Adaptativo)</string>
     <string name="capture_failed">No se pudo leer la pantalla. Vuelve a intentarlo.</string>
     <string name="check_no_model">Falta el modelo de traducción para este par de idiomas.</string>
     <string name="check_ocr_failed">La lectura de prueba falló: %1$s</string>

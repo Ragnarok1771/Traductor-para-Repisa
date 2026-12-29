@@ -42,7 +42,11 @@ class OcrBackendsDefaultTest {
 
     @Test fun japaneseDefaultsToPaddleAndOffersMeiki() {
         assertTrue(backends(SourceLangId.JA).any { it.selectionToken == "meiki" })
-        assertEquals("paddle", backends(SourceLangId.JA).first().selectionToken)
+        // Solo donde se ha medido que no pierde texto frente al preciso, que sigue en la lista.
+        for (id in listOf(SourceLangId.JA, SourceLangId.EN)) {
+            assertEquals("paddle-adaptive", backends(id).first().selectionToken)
+            assertTrue(backends(id).any { it.selectionToken == "paddle" })
+        }
     }
 
     // ── Paddle speed tiers ────────────────────────────────────────────────

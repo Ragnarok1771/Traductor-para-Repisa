@@ -62,19 +62,22 @@ internal object DbNet {
     class Box(val points: Array<Point>, val aabb: Rect, val score: Float) {
         /** El lado corto: la altura de un renglón o el ancho de una columna. */
         val thickness get() = min(dist(points[0], points[1]), dist(points[1], points[2]))
+
+        fun movedBy(dx: Int, dy: Int) =
+            Box(Array(4) { Point(points[it].x + dx, points[it].y + dy) }, Rect(aabb).apply { offset(dx, dy) }, score)
     }
 
     /**
      * @param prob   detector output, row-major [h*w], values 0..1
      * @param h,w    probability-map dims (== det-resized dims)
-     * @param rejected  recibe el centro de lo que parecía texto y se descartó, en la captura original
+     * @param rejected  recibe el sitio de lo que parecía texto y se descartó, en la captura original
      * @param scaleX,scaleY  det-resized / original ratio (prob_coord / scale = original_coord)
      */
     fun boxesFromProbMap(
         prob: FloatArray, h: Int, w: Int,
         scaleX: Float, scaleY: Float,
         origW: Int, origH: Int,
-        rejected: MutableList<Point>? = null,
+        rejected: MutableList<Rect>? = null,
     ): List<Box> {
         if (h * w > prob.size) return emptyList()
         val probMat = Mat(h, w, CvType.CV_32F)
@@ -94,7 +97,11 @@ internal object DbNet {
             if (count++ >= MAX_CANDIDATES) break
             val c2f = MatOfPoint2f(*contour.toArray())
             val rect = Imgproc.minAreaRect(c2f)
-            fun reject() { rejected?.add(Point(rect.center.x / scaleX, rect.center.y / scaleY)); c2f.release() }
+            fun reject() { 
+                val at = Imgproc.boundingRect(contour)
+                rejected?.add(Rect((at.x / scaleX).toInt(), (at.y / scaleY).toInt(), ((at.x + at.width) / scaleX).toInt(), ((at.y + at.height) / scaleY).toInt()))
+                c2f.release()
+            }
             val shortSide = min(rect.size.width, rect.size.height)
             if (shortSide < MIN_SIZE) { reject(); continue }
 
