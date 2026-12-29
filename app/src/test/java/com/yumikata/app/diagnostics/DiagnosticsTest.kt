@@ -14,6 +14,24 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 class DiagnosticsTest {
 
+    /** El 28 de diciembre un botón pulsado un minuto después de parar aparecía como lo último que ocultó los cuadros. */
+    @Test fun `manda el primer motivo de parada, y despues de parar no se oculta nada`() {
+        LiveStats.reset()
+        assertNull(LiveStats.lastStop)
+        LiveStats.stopped("projection_lost")
+        LiveStats.stopped("service_destroyed")
+        LiveStats.hidden("un botón del juego (BUTTON_A)")
+        assertTrue(LiveStats.lastStop!!.second, LiveStats.lastStop!!.second.startsWith("la captura se cerró desde Android"))
+        assertEquals("se cerró Traductor", LiveStats.laterStop!!.second)
+        assertNull(LiveStats.lastHidden)
+        LiveStats.reset()
+        assertNull(LiveStats.lastStop)
+        assertNull(LiveStats.laterStop)
+        LiveStats.stopped("user")
+        assertEquals("se pulsó Detener", LiveStats.lastStop!!.second)
+        LiveStats.reset()
+    }
+
     @Test fun `media y percentil 95`() {
         assertNull(LiveStats.Summary.of(emptyList()))
         val s = LiveStats.Summary.of((1L..100L).toList())!!
@@ -25,7 +43,8 @@ class DiagnosticsTest {
         LiveStats.reset()
         repeat(500) { LiveStats.add(LiveStats.Stage.READ, it.toLong()); LiveStats.error("fallo $it") }
         assertTrue(LiveStats.of(LiveStats.Stage.READ)!!, LiveStats.of(LiveStats.Stage.READ)!!.startsWith("primera 0 ms · última 499 ms"))
-        assertTrue("solo las últimas cien", LiveStats.of(LiveStats.Stage.READ)!!.endsWith("(100)"))
+        assertTrue("solo las últimas", LiveStats.of(LiveStats.Stage.READ)!!.endsWith("(300)"))
+        assertEquals("lo acumulado sí las cuenta todas", (0L..499L).sum(), LiveStats.total(LiveStats.Stage.READ))
         assertEquals(10, LiveStats.errors.size)
         LiveStats.reset()
         assertNull(LiveStats.of(LiveStats.Stage.READ))

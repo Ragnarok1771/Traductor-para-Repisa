@@ -14,6 +14,9 @@ import com.yumikata.app.diagnostics.LiveStats
  *    ya no cuenta, así que un menú o un diálogo quietos sobre una escena animada se leen sin esperar a la escena.
  *  - Cambió y hay algo nuevo y quieto: se lee ([Look.READ]). Si solo se mueve el fondo no hay texto que leer, y se
  *    repasa de tarde en tarde.
+ *  - Van varias pantallas seguidas (alguien baja por un menú o pasa hojas): se espera a que se detenga en una, que es la
+ *    que quiere leer, en lugar de leer las de paso. Un diálogo que avanza solo o que se escribe letra a letra no cuenta
+ *    como pantalla nueva tan seguida, y la espera tiene tope ([BURST_MAX_MS]).
  */
 internal class LookGate {
 
@@ -45,9 +48,14 @@ internal class LookGate {
     /** Bloques que llevan un buen rato moviéndose sin parar: el fondo del juego. */
     var background = BooleanArray(0)
         private set
-    /** La lectura pedida es un repaso de seguridad de toda la pantalla. */
-    var fullRead = false
-        private set
+
+    /** Lo que era fondo en la última lectura, y por eso no se leyó: si se para, puede ser el final de una frase. */
+    private var unread = BooleanArray(0)
+
+    /** Cuándo cambió de golpe la pantalla las últimas veces, de más antigua a más nueva. */
+    private val turns = ArrayDeque<Long>()
+    private var wasMoving = false
+    private var lastMoveAt = 0L
 
     /** Hasta cuándo no se vuelve a esperar a que se pare: acaba de no pararse en todo el plazo. */
     private var restlessUntil = 0L
@@ -80,6 +88,7 @@ internal class LookGate {
         val moved = before?.let { now.changed(it, mask) }
         val new = seen?.let { now.changed(it, mask) }
         var moving = 0
+        var stirred = 0
         changed = 0
         fresh = 0
         for (b in 0 until now.blocks) {
@@ -88,15 +97,23 @@ internal class LookGate {
                 if (movingSince[b] == 0L) movingSince[b] = nowMs
                 movedAt[b] = nowMs
                 if (nowMs - movingSince[b] < BACKGROUND_MS) moving++
+                if (movingSince[b] == nowMs) stirred++
             } else if (nowMs - movedAt[b] >= CALM_MS) movingSince[b] = 0
             background[b] = movingSince[b] != 0L && nowMs - movingSince[b] >= BACKGROUND_MS && moves
-            if (new == null || new[b]) {
+            val halted = movingSince[b] == 0L && unread.getOrNull(b) == true
+            if (new == null || new[b] || halted) {
                 changed++
                 if (moved != null && !moves && now.hasInk(b, mask)) fresh++
             }
         }
+        if (stirred >= SCREEN_BLOCKS) {
+            if (!wasMoving) turns.addLast(nowMs)
+            if (turns.size > BURST_TURNS) turns.removeFirst()
+        }
+        wasMoving = moving >= MOVING_BLOCKS
+        if (wasMoving) lastMoveAt = nowMs
         val net = skips >= PinholeCalibration.GATE_RECONCILE_EVERY_SKIPS
-        if (!forced && !net && changed == 0) return skip()
+        if (!forced && !net && changed == 0) return skip().also { if (unread.any { it }) deadlineMs = nowMs + CALM_MS }
         if (waitingSince == 0L) waitingSince = nowMs
         // Una sola captura no dice si la pantalla está quieta.
         if (moved == null) return Look.SETTLING
@@ -106,7 +123,11 @@ internal class LookGate {
             if (nowMs - waitingSince < if (fresh == 0) BACKGROUND_MS else pace.settleMs) return Look.SETTLING
             restlessUntil = nowMs + RESTLESS_MS
         }
-        fullRead = net
+        // Lo que se tarda entre una y otra dice cuánto hay que esperar para saber que se ha detenido.
+        val rhythm = turns.zipWithNext { a, b -> b - a }.maxOrNull()
+        if (turns.size == BURST_TURNS && rhythm != null && rhythm <= BURST_GAP_MS && nowMs - waitingSince < BURST_MAX_MS &&
+            nowMs - lastMoveAt < rhythm + BURST_SLACK_MS
+        ) return Look.SETTLING
         // Un repaso del fondo mira también lo que no para.
         if (!forced && fresh == 0) background.fill(false)
         if (!forced && !net) {
@@ -132,10 +153,12 @@ internal class LookGate {
     /** Se leyó la última captura mirada. */
     fun read(foundNew: Boolean, atMs: Long) {
         seen = last
+        unread = background.copyOf()
         readAtMs = atMs
         idleReads = if (foundNew) 0 else idleReads + 1
         skips = 0
-        deadlineMs = null
+        // Si todo se para no llega otra imagen que avise.
+        deadlineMs = if (unread.any { it }) atMs + CALM_MS else null
     }
 
     /** Si lo que hay en cada zona de [rects] ya no es lo de la última lectura. */
@@ -161,6 +184,9 @@ internal class LookGate {
         restlessUntil = 0
         livelyUntil = 0
         deadlineMs = null
+        turns.clear()
+        wasMoving = false
+        unread = BooleanArray(0)
     }
 
     companion object {
@@ -179,6 +205,12 @@ internal class LookGate {
         private const val FRESH_BLOCKS = 2
         /** Un diálogo o un menú ocupan al menos estos; un personaje que se para, menos. */
         private const val SCREEN_BLOCKS = 8
+        /** Tres pantallas nuevas, con menos de esto entre una y otra, son alguien que va de paso. */
+        private const val BURST_TURNS = 3
+        private const val BURST_GAP_MS = 700L
+        private const val BURST_SLACK_MS = 100L
+        /** Aunque no pare, al cabo de esto se lee la que haya. */
+        private const val BURST_MAX_MS = 1_500L
         /** Lecturas seguidas sin nada nuevo a partir de las que los cambios se dan por animación. */
         private const val IDLE_READS = 3
     }

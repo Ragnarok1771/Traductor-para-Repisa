@@ -1,5 +1,6 @@
 package com.yumikata.app.diagnostics
 
+import android.os.Process
 import android.os.SystemClock
 
 /** Medidas de la sesión actual. Solo números en memoria: ni textos ni imágenes, y se pierden al cerrar la app. */
@@ -46,11 +47,13 @@ object LiveStats {
     @Volatile var restarts = 0
     @Volatile var regionChanges = 0
 
-    private const val KEEP = 100
+    private const val KEEP = 300
     /** Un cambio que llega después de esto ya no se le atribuye al botón. */
     private const val INPUT_REACH_MS = 2_500L
     private val times = HashMap<Stage, ArrayDeque<Long>>()
     private val first = HashMap<Stage, Long>()
+    /** Lo que suma cada etapa en toda la sesión, también la primera vez. */
+    private val sums = HashMap<Stage, Long>()
     private val recentErrors = ArrayDeque<Pair<Long, String>>()
     private var waitingSince = 0L
 
@@ -72,6 +75,35 @@ object LiveStats {
     /** Lecturas de solo una parte, y lo que sumaron todas en superficie: 1 es la pantalla entera. */
     @Volatile var partialReads = 0
     @Volatile var linesReused = 0
+    /** Renglones cortados por el borde de una zona que se volvieron a leer alargándola, y las veces que no bastó. */
+    @Volatile var widened = 0
+    @Volatile var partialToFull = 0
+    @Volatile var fullReads = 0
+        private set
+    /** Por qué hizo falta cada lectura entera. */
+    private val reasons = LinkedHashMap<String, Int>()
+
+    @Synchronized fun fullRead(why: String) {
+        fullReads++
+        reasons.merge(why, 1, Int::plus)
+    }
+
+    val fullReasons: String @Synchronized get() = reasons.entries.sortedByDescending { it.value }.joinToString { "${it.key} (${it.value})" }.ifEmpty { "ninguna" }
+
+    /** Búsquedas de texto en pequeño y a tamaño completo, y las zonas que se repasaron a tamaño completo por traer letra diminuta. */
+    @Volatile var quickSearches = 0
+    @Volatile var preciseSearches = 0
+    @Volatile var zonesRepeated = 0
+    /** Lecturas dejadas a medias, antes de reconocer, porque la pantalla ya era otra. */
+    @Volatile var droppedReads = 0
+
+    /** Procesador usado por toda la app, sumando todos los núcleos: es trabajo, no tiempo de espera ni grados. */
+    private var cpuStart = 0L
+    private var cpuEnd = 0L
+    val cpuMs: Long get() = if (startedAt == 0L) 0 else (if (endedAt != 0L) cpuEnd else Process.getElapsedCpuTime()) - cpuStart
+
+    /** Lo que ha sumado [stage] en la sesión, en milisegundos de reloj. */
+    @Synchronized fun total(stage: Stage): Long = sums[stage] ?: 0
     @Volatile var inputs = 0
 
     /** De las reutilizadas, las que resolvió el glosario o el vocabulario sin motor. */
@@ -160,15 +192,18 @@ object LiveStats {
     /** Qué ocultó la traducción por última vez y qué cerró la última sesión, para distinguir una cosa de la otra. */
     @Volatile var lastHidden: Pair<Long, String>? = null
         private set
+    /** Lo primero que acabó con la sesión; lo que se cierra después es consecuencia o ya no importa, y va en [laterStop]. */
     @Volatile var lastStop: Pair<Long, String>? = null
         private set
+    @Volatile var laterStop: Pair<Long, String>? = null
+        private set
 
-    fun hidden(why: String) { lastHidden = System.currentTimeMillis() to why }
+    /** Con la sesión acabada ya no hay cuadros que ocultar. */
+    fun hidden(why: String) { if (endedAt == 0L) lastHidden = System.currentTimeMillis() to why }
 
-    fun stopped(reason: String) {
-        if (endedAt == 0L) endedAt = SystemClock.elapsedRealtime()
-        lastStop = System.currentTimeMillis() to when (reason) {
-            "projection_lost" -> "Android cerró el permiso de captura"
+    @Synchronized fun stopped(reason: String) {
+        val event = System.currentTimeMillis() to when (reason) {
+            "projection_lost" -> "la captura se cerró desde Android: el aviso de la barra de estado, el bloqueo o el propio sistema"
             "screen_off" -> "se apagó o bloqueó la pantalla"
             "display_disconnected" -> "se desconectó la pantalla del juego"
             "sin_notificacion" -> "faltaba la notificación"
@@ -177,11 +212,28 @@ object LiveStats {
             "free_memory" -> "se liberó la memoria"
             else -> "se pulsó Detener"
         }
+        if (endedAt == 0L) {
+            cpuEnd = Process.getElapsedCpuTime()
+            endedAt = SystemClock.elapsedRealtime()
+            lastStop = event
+        } else laterStop = event
     }
 
     @Synchronized fun reset() {
         startedAt = SystemClock.elapsedRealtime()
         endedAt = 0
+        cpuStart = Process.getElapsedCpuTime()
+        lastStop = null
+        laterStop = null
+        sums.clear()
+        reasons.clear()
+        fullReads = 0
+        widened = 0
+        partialToFull = 0
+        quickSearches = 0
+        preciseSearches = 0
+        zonesRepeated = 0
+        droppedReads = 0
         lookedAt = 0
         frames = 0
         withheldGone = 0
@@ -214,6 +266,7 @@ object LiveStats {
 
     /** La primera medida va aparte: paga la carga de los modelos y falsearía las demás. */
     @Synchronized fun add(stage: Stage, ms: Long) {
+        sums.merge(stage, ms, Long::plus)
         if (first.putIfAbsent(stage, ms) == null) return
         val list = times.getOrPut(stage) { ArrayDeque() }
         if (list.size == KEEP) list.removeFirst()

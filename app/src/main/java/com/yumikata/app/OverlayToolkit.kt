@@ -1,5 +1,9 @@
 package com.yumikata.app
 
+import com.yumikata.app.ocr.core.StillThere
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.EmptyCoroutineContext
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -362,7 +366,9 @@ object OverlayToolkit {
         try {
             val inCrop = zones.map { Rect(it).apply { offset(-crop.left, -crop.top) } }
                 .filter { it.intersect(0, 0, bitmap.width, bitmap.height) }
-            val reading = readZones(bitmap, only?.map { Rect(it).apply { offset(-crop.left, -crop.top) } }, inCrop, reader, request)
+            val reading = withContext(currentCoroutineContext()[StillThere]?.at(crop.left, crop.top) ?: EmptyCoroutineContext) {
+                readZones(bitmap, only?.map { Rect(it).apply { offset(-crop.left, -crop.top) } }, inCrop, reader, request)
+            }
 
             var ocrResult = reading.ocr
             if (exCropped != null && ocrResult != null) {
@@ -402,7 +408,7 @@ object OverlayToolkit {
         for (at in reads) {
             val piece = Bitmap.createBitmap(bitmap, at.left, at.top, at.width(), at.height())
             try {
-                val reading = reader.read(piece, request)
+                val reading = withContext(currentCoroutineContext()[StillThere]?.at(at.left, at.top) ?: EmptyCoroutineContext) { reader.read(piece, request) }
                 attribution = attribution ?: reading.attribution
                 reading.ocr?.let { parts += at to it }
             } finally {

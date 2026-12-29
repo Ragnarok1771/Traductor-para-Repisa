@@ -269,6 +269,32 @@ class TransitionTest(private val name: String, clean: Boolean) {
         assertTrue("$done", done.all { it in 1..1_600 })
     }
 
+    /**
+     * Un inventario usado como lo usa una persona: baja por la lista cada vez a un ritmo, se para, cambia de pestaña varias
+     * veces seguidas y habla con alguien. Lo que cuenta es el trabajo de OCR de todo el recorrido y que al pararse salga todo.
+     */
+    @Test fun `un rato en el inventario`() {
+        val tab = menu(7)
+        var info = menu(2, left = 560, top = 90)
+        begin(tab + info)
+        val reads = game.reads.size
+        val work = game.work
+        val done = ArrayList<Int>()
+        val each = ArrayList<String>()
+        fun moves(n: Int, every: Int, rest: Int, next: () -> List<LiveGame.Word>) {
+            val (r, w) = game.reads.size to game.work
+            val o = watch(n * every + rest) { at -> if (at % every == 0 && at / every < n) { game.press(); swap(game.words.toList(), next()) } }
+            done += o.doneMs - (n - 1) * every
+            each += "$n cada $every ms: ${game.reads.size - r} lecturas, %.1f".format(java.util.Locale.ROOT, game.work - w)
+            assertEquals(game.words.map { it.text }.toSet(), seen().keys)
+        }
+        var list = tab
+        for (every in listOf(250, 400, 600, 900)) moves(8, every, 3_000) { info = menu(2, left = 560, top = 90); list + info }
+        for (every in listOf(300, 500, 700)) moves(4, every, 3_000) { list = menu(7); info = menu(2, left = 560, top = 90); list + info }
+        println("TRANSICION [$name] un rato en el inventario: desde que se para $done ms · lecturas ${game.reads.size - reads} · trabajo ${"%.1f".format(game.work - work)} enteras · $each")
+        assertTrue("$done", done.all { it in 1..2_400 })
+    }
+
     /** Una sesión larga: cien menús nuevos después, la memoria es la de los primeros. */
     @Test fun `la memoria no crece con la sesion`() {
         begin(menu())

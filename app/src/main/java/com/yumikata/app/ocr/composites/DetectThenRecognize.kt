@@ -11,6 +11,7 @@ import com.yumikata.app.ocr.core.OcrEngine
 import com.yumikata.app.ocr.core.OcrImage
 import com.yumikata.app.ocr.core.RecognizedRegion
 import com.yumikata.app.ocr.core.RtlReorder
+import com.yumikata.app.ocr.core.StillThere
 import com.yumikata.app.ocr.core.TextDetector
 import com.yumikata.app.ocr.core.TextRecognizer
 import kotlinx.coroutines.ensureActive
@@ -33,7 +34,8 @@ import kotlin.coroutines.coroutineContext
  *
  * Cancellation is checked after detection and before each per-region recognize,
  * so a superseded frame stops issuing recognizer calls promptly (the underlying
- * native calls are themselves non-interruptible).
+ * native calls are themselves non-interruptible), and so is whether the text just
+ * found is still on screen ([StillThere]).
  */
 class DetectThenRecognize(
     private val detector: TextDetector,
@@ -65,6 +67,7 @@ class DetectThenRecognize(
         val detMs = (System.nanoTime() - detStart) / 1_000_000
         coroutineContext.ensureActive()
         image.regionPreFilter?.let { detected = it.filter(detected, image.bitmap.width, image.bitmap.height) }
+        StillThere.check(detected.map { it.box.bounds })
         val recognized = ArrayList<RecognizedRegion>(detected.size)
         val recStart = System.nanoTime()
         for (region in detected) {

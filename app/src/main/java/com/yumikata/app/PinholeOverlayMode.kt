@@ -1,5 +1,10 @@
 package com.yumikata.app
 
+import com.yumikata.app.ocr.core.StaleRead
+import com.yumikata.app.ocr.core.StillThere
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.ContinuationInterceptor
 import com.yumikata.app.ocr.FrameReaders
 import com.yumikata.app.capture.CaptureBackendResolver
 import com.yumikata.app.capture.LiveCaptureSource
@@ -193,6 +198,9 @@ class PinholeOverlayMode(
     /** La primera lectura tras quitar lo nuestro (los cuadros, el editor de regiones) puede llevarlo aún: tapa texto del juego sin que
      *  después cambie nada que avise. Se confirma con otra. */
     private var lookTwice = false
+
+    /** Lecturas seguidas dejadas a medias porque la pantalla ya era otra. */
+    private var dropped = 0
 
     override fun getCachedState(): CachedOverlayState? {
         val boxes = cachedBoxes ?: return null
@@ -558,20 +566,42 @@ class PinholeOverlayMode(
                 ocrImage = raw
             }
 
+            // Una escena que no para confunde a la comprobación, y dos lecturas dejadas seguidas ya son bastantes: la siguiente acaba.
+            val main = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
+            val relevance = if (screen == null || dropped >= MAX_DROPPED || lookGate.background.count { it } * 10 > screen.blocks) EmptyCoroutineContext
+            else StillThere { texts ->
+                withContext(main) {
+                    engine.recheckNext()
+                    presence.leaving(texts, screen, frame.capturedAtMs, mgr, displayId)
+                }
+            }
+
             // 6. OCR — try/finally ensures the copy is recycled even if the read throws (e.g.
             // CancellationException from resetState).
             val read = try {
                 memory.read(
                     screen, chromeRects + unread, covered = drawn, lookGate.background,
-                    full = lookGate.fullRead || lookTwice || service.languageCheckDue(),
+                    full = when {
+                        lookTwice -> "confirmar tras quitar los cuadros"
+                        service.languageCheckDue() -> "confirmar el idioma"
+                        else -> null
+                    },
                 ) { areas, around ->
-                    service.runOcrRead(
-                        ocrImage, displayId, frameIncludesOwnOverlays = frame.includesOwnOverlays, only = areas, around = around,
-                    )
+                    withContext(relevance) {
+                        service.runOcrRead(
+                            ocrImage, displayId, frameIncludesOwnOverlays = frame.includesOwnOverlays, only = areas, around = around,
+                        )
+                    }
                 }
+            } catch (_: StaleRead) {
+                dropped++
+                LiveStats.droppedReads++
+                engine.forceNext()
+                return LookGate.STEP_MS
             } finally {
                 if (ocrImage !== raw && !ocrImage.isRecycled) ocrImage.recycle()
             }
+            dropped = 0
             if (read.underCard || lookTwice) engine.forceNext()
             lookTwice = false
             val shownUndrawn = undrawn
@@ -1149,6 +1179,8 @@ class PinholeOverlayMode(
     }
 
     private companion object {
+        /** Con dos lecturas dejadas seguidas, la siguiente acaba: nunca se deja de traducir porque la pantalla no pare. */
+        const val MAX_DROPPED = 2
         /** Margen alrededor de cada caja que no se mira: sus bordes suavizados y lo que alcanza el relieve. */
         const val GATE_INSET_PX = 6
     }

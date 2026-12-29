@@ -1,6 +1,7 @@
 package com.yumikata.app
 
 import android.graphics.Rect
+import android.os.SystemClock
 import com.yumikata.app.diagnostics.LiveStats
 import kotlin.math.max
 import kotlin.math.min
@@ -9,6 +10,9 @@ import kotlin.math.min
  * Las últimas pantallas leídas, para leer solo lo que no es igual en ninguna de ellas: nada si se vuelve a un menú
  * conocido, y solo la descripción si es lo único que cambió. Cada una guarda la pantalla sin nuestras cajas: lo que
  * tapan sigue siendo lo que se leyó antes de taparlo, y de que siga ahí se ocupa [PinholeCheck].
+ *
+ * Un texto que sale cortado por el borde de una zona no obliga a leer toda la pantalla: se lee otra vez solo ese renglón,
+ * con la zona alargada por donde se cortó.
  *
  * Los ajustes que cambian lo que se lee obligan a [forget].
  */
@@ -25,44 +29,74 @@ internal class ReadMemory {
 
     private val known = ArrayDeque<Known>()
 
+    /** Lo que tarda de verdad una lectura parcial frente a lo calculado, y una entera, en este aparato. */
+    private var correction = 1.0
+    private var fullMs = 0.0
+
     fun forget() = known.clear()
 
     /**
      * Lo que se lee en [screen]. [key]: lo que no se mira; con otras zonas excluidas lo leído antes no sirve. [covered]: lo que tapan nuestras cajas. [background]: los bloques que no paran, donde no
-     * se busca texto nuevo. [readAreas] lee esas zonas, o todo si es nulo; recibe también los textos de alrededor.
+     * se busca texto nuevo. [full]: por qué hay que leerlo todo, o nulo si no hace falta. [readAreas] lee esas zonas, o todo si es nulo; recibe también los textos de alrededor.
      */
     suspend fun read(
-        screen: Relief?, key: List<Rect>, covered: List<Rect>, background: BooleanArray, full: Boolean,
+        screen: Relief?, key: List<Rect>, covered: List<Rect>, background: BooleanArray, full: String?,
         readAreas: suspend (areas: List<Rect>?, around: List<String>) -> OverlayToolkit.OcrPipelineRead,
     ): OverlayToolkit.OcrPipelineRead {
-        if (screen == null) return readAreas(null, emptyList())
+        if (screen == null) return readAreas(null, emptyList()).also { LiveStats.fullRead("sin nada con que comparar") }
+        var why = full
         val last = known.lastOrNull()?.takeIf { it.key == key && it.screen.fits(screen) }
         var base: Known? = null
         var areas = emptyList<Rect>()
-        if (!full) {
+        if (full == null) {
             val mask = screen.mask(covered + key)
             // Bajo el aviso de inicio quedó algo sin leer.
             val near = known.filter { it.key == key && it.screen.fits(screen) && !it.read.underCard }
                 .map { it to screen.differing(it.screen, mask) }.minByOrNull { (_, d) -> d.count { it } }
             if (near != null) {
                 areas = areas(near.first, screen, near.second, covered, background)
-                if (areas.sumOf { it.width() * it.height() } <= screen.crop.width() * screen.crop.height() * MOST) base = near.first
-            }
+                if (worth(near.first, areas, screen)) base = near.first else why = "había cambiado casi todo"
+            } else why = if (known.isEmpty()) "primera pantalla" else "región o zonas distintas"
         }
         var fresh: OverlayToolkit.OcrPipelineRead? = null
         if (base != null && areas.isNotEmpty()) {
             val around = base.groups.filter { g -> areas.none { hits(it, g.bounds, screen) } }.map { it.text }
+            val expected = cost(base, areas, screen) * fullMs
+            val began = SystemClock.uptimeMillis()
             fresh = readAreas(areas, around)
-            // Un texto pegado a un borde interior de la zona está cortado: la referencia no valía.
-            if (fresh.result?.ocrResult?.groups.orEmpty().any { cut(it.bounds, areas, screen.crop) }) base = null
-            else LiveStats.partialReads++
+            if (expected > 0 && part(areas, screen) >= 0.1f) {
+                correction = (correction * 0.8 + (SystemClock.uptimeMillis() - began) / expected * 0.2).coerceIn(0.7, 1.4)
+            }
+            for (tries in 1..WIDENINGS) {
+                val cut = cuts(fresh!!, areas, screen).map { widened(it, areas, screen, all = tries == WIDENINGS) }.ifEmpty { break }
+                val wider = whole(cut.map { it ?: Rect(screen.crop) }, base, fresh, screen)
+                // Alargar varios renglones puede acabar costando lo que la pantalla.
+                if (part(areas + wider, screen) > 1f) break
+                LiveStats.widened++
+                val more = readAreas(wider, around)
+                fresh = join(Known(screen, key, fresh, emptyList()), more, wider, screen)
+                areas = areas + wider
+            }
+            if (cuts(fresh!!, areas, screen).isNotEmpty()) {
+                base = null
+                LiveStats.partialToFull++
+                why = "un texto seguía cortado"
+            } else LiveStats.partialReads++
         }
         val complete = when {
-            base == null -> readAreas(null, emptyList())
+            base == null -> {
+                val began = SystemClock.uptimeMillis()
+                readAreas(null, emptyList()).also {
+                    val ms = (SystemClock.uptimeMillis() - began).toDouble()
+                    // La primera carga los modelos.
+                    if (LiveStats.fullReads > 0) fullMs = if (fullMs == 0.0) ms else fullMs * 0.7 + ms * 0.3
+                    LiveStats.fullRead(why.orEmpty())
+                }
+            }
             fresh == null -> { LiveStats.reusedReads++; base.read }
             else -> join(base, fresh, areas, screen)
         }
-        LiveStats.surface(if (base == null) 1f else areas.sumOf { it.width() * it.height() }.toFloat() / max(1, screen.crop.width() * screen.crop.height()))
+        LiveStats.surface(if (base == null) 1f else part(areas, screen))
         // Lo tapado no se ha visto: se arrastra de la última pantalla, que es la que se tapó.
         val hidden = if (covered.isEmpty()) emptyList() else last?.groups.orEmpty().filter { under(it.bounds, covered, screen) }
         if (covered.isEmpty() || last != null && hidden.isNotEmpty()) {
@@ -89,7 +123,12 @@ internal class ReadMemory {
             differs[b] && (!background[b] || now.rectOf(b).let { r -> texts.any { Rect.intersects(it, r) } })
         }.map(now::rectOf)
         // Un texto que apenas se distingue del fondo no se puede dar por bueno comparando relieves.
-        var out = (dirty + texts.filter { !now.vouches(it) }).map { Rect(it).apply { inset(-MARGIN, -MARGIN) } }
+        return grow((dirty + texts.filter { !now.vouches(it) }).map { Rect(it).apply { inset(-MARGIN, -MARGIN) } }, old, now)
+    }
+
+    /** [zones] alargadas hasta que ninguno de los textos [old] quede a medias, y juntas las que compensa. */
+    private fun grow(zones: List<Rect>, old: List<Rect>, now: Relief): List<Rect> {
+        var out = zones
         while (true) {
             val before = out
             out = Zones.reads(out.map { a ->
@@ -111,6 +150,51 @@ internal class ReadMemory {
             }
         }
     }
+
+    private fun part(areas: List<Rect>, screen: Relief) =
+        areas.sumOf { it.width() * it.height() }.toFloat() / max(1, screen.crop.width() * screen.crop.height())
+
+    /**
+     * Lo que cuesta leer [areas] frente a leerlo todo, que vale 1: buscar el texto va con la superficie, y reconocerlo, con los
+     * renglones que caen dentro.
+     */
+    private fun cost(base: Known, areas: List<Rect>, screen: Relief): Double {
+        val lines = base.groups.sumOf { max(1, it.lines.size) }
+        val inside = base.groups.filter { g -> areas.any { hits(it, g.bounds, screen) } }.sumOf { max(1, it.lines.size) }
+        val share = if (lines == 0) 1.0 else inside.toDouble() / lines
+        return part(areas, screen) * SEARCH_SHARE + share * (1 - SEARCH_SHARE)
+    }
+
+    /** Si compensa leer solo [areas]: ha de ahorrar algo que se note, contando lo que este aparato tarda de verdad. */
+    private fun worth(base: Known, areas: List<Rect>, screen: Relief) =
+        part(areas, screen).let { it <= ALWAYS || it <= MOST && cost(base, areas, screen) * correction <= WORTH }
+
+    /** Los textos de [read] cortados por un borde interior de su zona. */
+    private fun cuts(read: OverlayToolkit.OcrPipelineRead, areas: List<Rect>, screen: Relief): List<Rect> =
+        read.result?.ocrResult?.groups.orEmpty().map { it.bounds }.filter { cut(it, areas, screen.crop) }
+
+    /** El sitio de [bounds], alargado solo por donde su zona lo corta; [all]: hasta el borde de la pantalla. Nulo si cae fuera de todas. */
+    private fun widened(bounds: Rect, areas: List<Rect>, screen: Relief, all: Boolean): Rect? {
+        val b = Rect(bounds).apply { offset(screen.crop.left, screen.crop.top) }
+        val crop = screen.crop
+        val a = areas.filter { it.contains(b.centerX(), b.centerY()) }.maxByOrNull { it.width() * it.height() } ?: return null
+        val out = Rect(b).apply { inset(-MARGIN, -MARGIN) }
+        // Lo que falta de un renglón no se sabe: primero otro tanto, y si no, hasta el final.
+        val long = if (all) max(crop.width(), crop.height()) else max(b.width(), b.height()).coerceIn(MIN_SIDE * 2, max(crop.width(), crop.height()) / 2)
+        val short = if (all) long else min(b.width(), b.height()).coerceAtLeast(MIN_SIDE)
+        val (across, down) = if (b.width() >= b.height()) long to short else short to long
+        if (b.left <= a.left + EDGE) out.left -= across
+        if (b.right >= a.right - EDGE) out.right += across
+        if (b.top <= a.top + EDGE) out.top -= down
+        if (b.bottom >= a.bottom - EDGE) out.bottom += down
+        out.intersect(crop)
+        return out
+    }
+
+    /** [zones] con los textos ya conocidos que tocan, enteros. */
+    private fun whole(zones: List<Rect>, base: Known, fresh: OverlayToolkit.OcrPipelineRead, screen: Relief): List<Rect> = grow(
+        zones, (base.groups + fresh.result?.ocrResult?.groups.orEmpty()).map { Rect(it.bounds).apply { offset(screen.crop.left, screen.crop.top) } }, screen,
+    )
 
     /** [base] con lo leído ahora en [areas] en lugar de lo que había en ellas. */
     private fun join(base: Known, fresh: OverlayToolkit.OcrPipelineRead, areas: List<Rect>, screen: Relief): OverlayToolkit.OcrPipelineRead {
@@ -146,15 +230,27 @@ internal class ReadMemory {
     /** Si [bounds], leído en una de [areas], toca un borde de ella que no es el de la pantalla. */
     private fun cut(bounds: Rect, areas: List<Rect>, crop: Rect): Boolean {
         val b = Rect(bounds).apply { offset(crop.left, crop.top) }
-        val a = areas.firstOrNull { it.contains(b.centerX(), b.centerY()) } ?: return true
+        // Si dos zonas se pisan vale la que lo tiene entero.
+        val inside = areas.filter { it.contains(b.centerX(), b.centerY()) }
+        return inside.none { !cut(b, it, crop) }
+    }
+
+    private fun cut(b: Rect, a: Rect, crop: Rect): Boolean {
         return b.left <= a.left + EDGE && a.left > crop.left || b.top <= a.top + EDGE && a.top > crop.top ||
             b.right >= a.right - EDGE && a.right < crop.right || b.bottom >= a.bottom - EDGE && a.bottom < crop.bottom
     }
 
     private companion object {
         const val SCREENS = 12
-        /** Por encima de esta parte de la pantalla sale mejor leerla entera. */
-        const val MOST = 0.55
+        /** Hasta esta parte de la pantalla siempre se lee solo lo que cambió, y por encima de esta otra, nunca. */
+        const val ALWAYS = 0.5f
+        const val MOST = 0.8f
+        /** Una lectura parcial ha de costar como mucho esto de una entera. */
+        const val WORTH = 0.85
+        /** La parte de una lectura entera que se va en buscar dónde hay texto. Medida con los modelos reales. */
+        const val SEARCH_SHARE = 0.55
+        /** Veces que se alarga un renglón cortado antes de leerlo todo. */
+        const val WIDENINGS = 2
         const val MARGIN = 24
         const val MIN_SIDE = 96
         const val EDGE = 2

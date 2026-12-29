@@ -31,6 +31,7 @@ import com.yumikata.app.ocr.FrameReader
 import com.yumikata.app.ocr.FrameReaders
 import com.yumikata.app.ocr.FrameReading
 import com.yumikata.app.ocr.ReadRequest
+import com.yumikata.app.ocr.core.StillThere
 import com.yumikata.app.overlay.OverlayHost
 import com.yumikata.app.translation.TranslationBackend
 import com.yumikata.app.translation.TranslationBackendRegistry
@@ -89,6 +90,8 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     val reads = ArrayList<List<String>>()
     /** Qué parte de la pantalla miró cada lectura. */
     val surfaces = ArrayList<Float>()
+    /** Trabajo de OCR, en lecturas enteras de ocho renglones: buscar va con la superficie y reconocer, con los renglones. */
+    var work = 0.0
     var readsNow = 0
     var mostReadsAtOnce = 0
     val translated = ArrayList<String>()
@@ -203,7 +206,11 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
                 }
                 // Lo que hay en la imagen es lo que había al hacerla, no al acabar de leerla.
                 val words = words.toList()
-                delay(ocrMs)
+                // La mitad es buscar el texto y la otra, reconocerlo; en medio se pregunta si sigue ahí.
+                delay(ocrMs / 2)
+                work += 0.55 * bitmap.width * bitmap.height / (width * height)
+                StillThere.check(words.mapNotNull { find(bitmap, it.color) })
+                delay(ocrMs - ocrMs / 2)
                 check(!bitmap.isRecycled) { "la imagen se liberó mientras se leía" }
                 val groups = words.mapNotNull { w ->
                     val at = find(bitmap, w.color) ?: return@mapNotNull null
@@ -211,6 +218,7 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
                     else OcrManager.OcrGroup(w.text, at, lines = listOf(OcrManager.LineBox(w.text, at, 0)))
                 }
                 reads += groups.map { it.text }
+                work += 0.45 * groups.size / 8
                 surfaces += bitmap.width * bitmap.height / (width * height).toFloat()
                 if (groups.isEmpty()) return FrameReading(null, null)
                 return FrameReading(

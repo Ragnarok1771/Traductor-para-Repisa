@@ -205,13 +205,13 @@ class LookGateTest {
 
     private fun shownTexts() = mode!!.getCachedState()?.boxes?.map { it.sourceText }.orEmpty()
 
-    @Test fun `una pantalla quieta sin texto se lee una vez, y de nuevo cada mucho por seguridad`() = eachTier {
+    @Test fun `una pantalla quieta sin texto se lee una vez, y el repaso de seguridad no encuentra que leer`() = eachTier {
         val grabs = source.grabs
         repeat(PinholeCalibration.GATE_RECONCILE_EVERY_SKIPS / 2 - 2) { cycle() } // en cada pausa se mira dos veces
         assertEquals(1, reader.reads)
         assertTrue("se sigue mirando", source.grabs >= grabs + 20)
         repeat(5) { cycle() }
-        assertEquals("la lectura de seguridad", 2, reader.reads)
+        assertEquals("el repaso compara y no lee", 1, reader.reads)
     }
 
     @Test fun `un cambio del tamano de un texto se lee, un punto suelto no`() = eachTier {

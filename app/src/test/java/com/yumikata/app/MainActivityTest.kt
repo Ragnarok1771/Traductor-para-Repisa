@@ -116,7 +116,7 @@ class MainActivityTest {
         ).setup().get()
         page.snapshot("rendimiento")
         val diagnosis = Robolectric.buildActivity(com.yumikata.app.ui.DiagnosticsActivity::class.java).setup().get()
-        waitFor { texts(diagnosis.window.decorView).any { it.text.contains("Capturas miradas") } }
+        waitFor { texts(diagnosis.window.decorView).any { it.text.contains("Imágenes copiadas y comparadas") } }
         diagnosis.snapshot("diagnostico")
         assertTrue(diagnosis.find("Comparar ahora").isShown)
     }

@@ -95,6 +95,22 @@ internal class Presence {
         }
     }
 
+    /**
+     * Si la mayoría de [texts], hallados en la captura [then] tomada en [takenAtMs], ya no están: reconocerlos sería trabajo
+     * perdido. No cuesta nada si no ha llegado otra imagen. Con uno o dos, un diálogo que se escribe, sale más a cuenta acabar.
+     */
+    suspend fun leaving(texts: List<Rect>, then: Relief, takenAtMs: Long, source: LiveCaptureSource, displayId: Int): Boolean {
+        if (texts.size < 3 || SystemClock.uptimeMillis() - takenAtMs < JUST_NOW_MS) return false
+        val signal = source.deliverySignal ?: return false
+        if (signal.seqNow() <= signal.lastServedSeq) return false
+        return LiveStats.timed(LiveStats.Stage.VERIFY) {
+            val shot = source.requestRaw(displayId)?.bitmap ?: return false
+            val now = sampler.sample(shot, then.crop)
+            shot.recycle()
+            !now.fits(then) || texts.count { now.difference(then, it) > Relief.GONE } * 2 > texts.size
+        }
+    }
+
     private val sampler = Relief.Sampler()
 
     private companion object {
