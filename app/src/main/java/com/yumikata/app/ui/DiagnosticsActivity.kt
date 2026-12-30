@@ -34,9 +34,12 @@ class DiagnosticsActivity : PageActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
+                    // Medir la memoria recorre todo el proceso: con el juego en marcha, de tarde en tarde.
                     val memory = withContext(Dispatchers.Default) { EngineTrial.memoryMb() }
-                    numbers?.text = SessionReport.current(this@DiagnosticsActivity, memory)
-                    delay(2_000)
+                    repeat(5) {
+                        numbers?.text = SessionReport.current(this@DiagnosticsActivity, memory)
+                        delay(2_000)
+                    }
                 }
             }
         }
