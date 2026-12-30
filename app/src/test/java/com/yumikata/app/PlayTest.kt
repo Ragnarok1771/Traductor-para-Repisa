@@ -248,6 +248,16 @@ class PlayTalkTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
         }.within(4.5, 1800, 5)
     }
 
+    @Test fun `opciones con tiempo limitado`() {
+        begin()
+        speed = 3f
+        var choice = emptyList<LiveGame.Word>()
+        run("opciones con tiempo", 25) { at ->
+            if (at % 5_000 == 1_000) { choice = listOf(text("Trust the stranger ${"abcde"[at / 5_000]}", 340, 200), text("Walk away now ${"abcde"[at / 5_000]}", 340, 260)); game.words += choice }
+            if (at % 5_000 == 4_000) game.words -= choice.toSet()
+        }.within(5.0, 1_300, 2)
+    }
+
     @Test fun `abrir y cerrar el inventario en plena marcha`() {
         begin()
         var menu = emptyList<LiveGame.Word>()
@@ -329,8 +339,22 @@ class PlayTypingTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
     @Test fun `letra a letra con punto final y la escena quieta`() { typed("letra a letra, con punto", 0f, 30, 2_500, ended) }
     @Test fun `letra a letra sin punto final y la escena quieta`() { typed("letra a letra, sin punto", 0f, 30, 2_500, open) }
     @Test fun `letra a letra con la camara en marcha`() { typed("letra a letra, en marcha", 4f, 30, 2_500, open) }
-    @Test fun `letra a letra con pausas a mitad de la frase`() {
-        typed("letra a letra lenta", 0f, 12, 2_500, open)
+    @Test fun `letra a letra despacio`() { typed("letra a letra lenta", 0f, 12, 2_500, open) }
+
+    @Test fun `letra a letra con una pausa en la coma`() {
+        begin()
+        val whole = "Wait for me, I will be right back."
+        var now: LiveGame.Word? = null
+        val shown = ArrayList<String>()
+        run("letra a letra, con pausa", 6) { at ->
+            // 33 ms por letra y 700 ms parado tras la coma.
+            val letters = if (at < 400) at / 33 + 1 else if (at < 1_100) 12 else (12 + (at - 1_100) / 33).coerceAtMost(whole.length)
+            val text = whole.take(letters).trimEnd()
+            if (now?.text != text) { now?.let { game.words -= it }; now = LiveGame.Word(text, Rect(200, 440, 200 + text.length * 11, 462), Color.WHITE, Color.rgb(20, 24, 40)).also { game.words += it } }
+            seen().keys.filter { whole.startsWith(it) && it !in shown }.forEach { shown += it }
+        }.within(2.0, 1_300, 1)
+        // La mitad que se queda parada puede verse, pero nunca una palabra cortada, y al final está entera.
+        assertTrue("$shown", shown.last() == whole && shown.all { it == whole || it == "Wait for me," })
     }
 }
 
