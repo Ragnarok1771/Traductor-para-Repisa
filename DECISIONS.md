@@ -3,6 +3,24 @@
 ## D-084. Leer una parte se decide por lo que cuesta (0.4.8)
 Sustituye el límite fijo del 55 % de D-077. Hasta media pantalla se lee solo lo que cambió; entre el 50 y el 80 %, solo si el coste calculado (55 % por superficie y 45 % por renglones, corregido con lo que tarda de verdad cada aparato) no pasa del 85 % de una lectura entera; por encima, entera. Un renglón cortado por el borde se vuelve a leer solo él, alargando la zona por donde se cortó, dos veces como mucho; si sigue cortado, se lee todo. El repaso completo periódico desaparece: con la pantalla quieta solo se compara.
 
+## D-095. PaddleOCR Rápido, automático solo en inglés (0.4.10)
+Cambia D-085 para el inglés. En la consola, el comparador dio 118 ms y 352 ms de procesador por lectura, frente a 310 y 918 de Adaptativo, y leyó bien 258 de 268 palabras frente a 254. El japonés sigue con Adaptativo y los demás idiomas con Preciso: no hay medidas que justifiquen cambiarlos. Un lector solo queda guardado si alguien lo eligió, así que toda elección guardada, general o de un perfil de juego, se respeta.
+
+## D-096. Tres hilos para todos los lectores (0.4.10)
+Cambia D-086. El motor tiene un solo grupo de hilos por proceso, del tamaño que pidió el primer lector que se cargó, y todos esperan ocupando procesador mientras se lee. Pedir tres en uno y cuatro en otro no servía de nada. Diagnóstico enseña los que hay de verdad. No garantiza un núcleo libre para el juego: eso lo reparte Android.
+
+## D-097. El servicio se sigue creando al abrir la app (0.4.10)
+De él dependen los atajos del mando, el editor de regiones y el permiso de captura. Se comprobó que sin sesión no captura, no carga modelos y no deja ninguna tarea repitiéndose. Retrasarlo rompería los atajos sin ahorrar trabajo.
+
+## D-098. Los modelos trabajan en hilos propios y ceden el paso (0.4.10)
+Prioridad 5: por debajo del juego, sin llegar a 10, que en Android aparta el hilo a los núcleos lentos. Solo cambia la prioridad de los hilos de Traductor. Se lee y se cierra en el mismo hilo, así que un lector no se puede cerrar a media lectura. Al detener esperan un minuto por si se vuelve a empezar.
+
+## D-099. Un cambio de luz no cuenta como texto nuevo (0.4.10)
+Si casi toda la pantalla cambia un poco y casi nada cambia de verdad, solo se lee lo segundo. Lo demás se sigue comparando con lo que se leyó, y el repaso del fondo lo mira todo. Límite: un cambio de texto muy leve justo durante un cambio de luz puede esperar a ese repaso.
+
+## D-100. Una frase corta no es un trozo de la anterior (0.4.10)
+Para saber si una lectura es un trozo de la frase conocida se miraban solo las letras sueltas, y las de casi cualquier frase corta están en una larga. Ahora hace falta que un tramo seguido coincida. Si no, es otra frase: se quita la anterior y se espera a leerla dos veces igual, o a su signo final.
+
 ## D-090. Con la escena en marcha se lee solo lo que está escrito encima (0.4.9)
 Un paisaje que se mueve cambia toda la pantalla y obligaba a leerla entera. Los trazos que no se mueven con la escena son la interfaz: se leen esos y nada más. Se hace comparando los mismos puntos que ya se miraban, sin modelo ni permiso nuevos. Un repaso completo cada cierto tiempo cubre lo que esa regla no vea, y se espacia mientras no encuentre nada. No depende de ningún juego ni del aviso de calor de Android.
 

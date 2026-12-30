@@ -1,5 +1,31 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.10 — 2026-12-30
+Dejar sitio al juego. versionCode 113. Comparación con la 0.4.9 y límites en `docs/0.4.10/INFORME_TECNICO.md`.
+
+**Que el juego vaya primero**
+- Traductor abierto sin traducir no captura, no lee, no carga modelos y no se queda dando vueltas.
+- Leer y traducir ceden el paso al juego cuando los dos quieren el procesador, y todos los lectores usan tres hilos.
+- Al detener, los modelos se sueltan al minuto. Si vuelves a empezar antes, no se recargan. Al cambiar de lector, el anterior se suelta.
+- La pantalla de Traductor ya no se redibuja si no hay nada nuevo o si está tapada.
+
+**Leer menos**
+- PaddleOCR (Rápido) pasa a ser el automático en inglés. Si habías elegido un lector, también en un perfil de juego, se respeta.
+- Pararse un momento y seguir andando ya no lee la pantalla entera cada vez.
+- Donde ya se vio que no hay texto no se vuelve a leer enseguida, zona por zona.
+- Quitar una traducción o un cambio de brillo ya no obligan a leerlo todo.
+- Un renglón dudoso solo se lee dos veces si parece texto de verdad, y no se repite si ya se sabe el resultado.
+
+**Diálogos**
+- Una frase corta después de una larga ya no espera hasta dos segundos.
+
+**Menús de Traductor**
+- Los selectores muestran cada opción en su tarjeta, con letra más pequeña, una descripción corta y la opción activa marcada.
+
+**Diagnóstico**
+- Horas de apertura, inicio y fin, memoria antes y después, lector e hilos usados de verdad, imágenes por segundo mientras se lee y mientras no, y por qué se hizo cada lectura.
+- Guarda las cinco últimas sesiones en la consola. Se copian y se borran por separado.
+
 ## 0.4.9 — 2026-12-30
 Leer menos y antes mientras se juega. versionCode 112. Comparación con la 0.4.8 y límites en
 `docs/0.4.9/INFORME_TECNICO.md`.
