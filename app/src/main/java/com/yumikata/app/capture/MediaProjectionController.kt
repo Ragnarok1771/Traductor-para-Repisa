@@ -282,7 +282,7 @@ class MediaProjectionController(private val service: CaptureService) {
             null
         } ?: return@OnImageAvailableListener
         val seq = deliverySeq.updateAndGet { it + 1 }
-        LiveStats.frames++
+        LiveStats.frame()
         currentReaderDeliveries.update { s ->
             if (s.reader === reader) ReaderDeliveries(s.reader, s.count + 1) else s
         }

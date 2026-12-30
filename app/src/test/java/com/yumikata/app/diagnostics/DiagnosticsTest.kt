@@ -41,6 +41,29 @@ class DiagnosticsTest {
         LiveStats.reset()
     }
 
+    /** Guardadas en la consola, las últimas nada más, y sin nada de lo que se leyó. */
+    @Test fun `cada sesion se guarda al detenerla y solo quedan las ultimas`() {
+        val ctx = RuntimeEnvironment.getApplication()
+        SessionReport.saved(ctx).forEach { it.delete() }
+        for (i in 1..SessionReport.KEEP + 2) {
+            LiveStats.reset()
+            val start = LiveStats.startedAtMs
+            LiveStats.readBy("PaddleOCR (Rápido)")
+            LiveStats.stopped("user")
+            SessionReport.save(ctx)
+            val end = System.nanoTime() + 5_000_000_000
+            while (SessionReport.saved(ctx).none { it.name == "$start.txt" && "se pulsó Detener" in it.readText() } && System.nanoTime() < end) Thread.sleep(10)
+            Thread.sleep(20)
+        }
+        val saved = SessionReport.saved(ctx)
+        assertEquals(SessionReport.KEEP, saved.size)
+        assertEquals("la más reciente primero", "${LiveStats.startedAtMs}.txt", saved.first().name)
+        val text = saved.first().readText()
+        assertTrue(text, "han leído de verdad: PaddleOCR (Rápido) (1)" in text && "se pulsó Detener" in text)
+        saved.forEach { it.delete() }
+        LiveStats.reset()
+    }
+
     @Test fun `media y percentil 95`() {
         assertNull(LiveStats.Summary.of(emptyList()))
         val s = LiveStats.Summary.of((1L..100L).toList())!!

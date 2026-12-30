@@ -13,10 +13,8 @@ import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
 import com.yumikata.app.OcrManager
-import com.yumikata.app.language.OcrBackend
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.translationCode
-import com.yumikata.app.ocr.paddle.PaddleOcrSession
 import com.yumikata.app.ocr.registry.OcrModelManager
 import com.yumikata.app.ocr.registry.ocrLabel
 import com.yumikata.app.ocr.registry.selectionToken
@@ -79,16 +77,11 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
             val engines = OcrModelManager.availableBackends(ctx, source).filter { engine ->
                 OcrModelManager.trialToken = engine.selectionToken
                 OcrModelManager.selectedBackend(ctx, source) == engine // si no, está sin descargar
-            }.flatMap { engine ->
-                // Dos hilos ya se descartaron para jugar: se dejan en uno solo, como referencia.
-                val threads = if (engine !is OcrBackend.Paddle) listOf(null) else if (engine.adaptive) listOf(4, 3, 2) else listOf(4, 3)
-                threads.map { engine to it }
-            }.filter { (engine, threads) -> only(name(engine, threads)) }
+            }.filter { only(it.ocrLabel(ctx)) }
             val scenes = scenes()
-            val halves = (engines + engines.asReversed()).mapIndexed { i, (engine, threads) ->
-                val name = name(engine, threads)
+            val halves = (engines + engines.asReversed()).mapIndexed { i, engine ->
+                val name = engine.ocrLabel(ctx)
                 OcrModelManager.trialToken = engine.selectionToken
-                PaddleOcrSession.trialThreads = threads
                 reader(name, scenes) { progress("$name · ${i + 1} de ${engines.size * 2}") }
             }
             return engines.indices.map { i ->
@@ -99,12 +92,9 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
             }
         } finally {
             OcrModelManager.trialToken = null
-            PaddleOcrSession.trialThreads = null
             OcrManager.instance.releaseAll()
         }
     }
-
-    private fun name(engine: OcrBackend, threads: Int?) = engine.ocrLabel(ctx) + (threads?.let { ", $it hilos" } ?: "")
 
     private fun scenes(): List<Scene> {
         val ja = source == SourceLangId.JA

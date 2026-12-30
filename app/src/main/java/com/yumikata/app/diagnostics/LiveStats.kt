@@ -4,7 +4,7 @@ import android.os.Process
 import android.os.SystemClock
 import com.yumikata.app.ocr.core.StaleRead
 
-/** Medidas de la sesión actual. Solo números en memoria: ni textos ni imágenes, y se pierden al cerrar la app. */
+/** Medidas de la sesión actual. Solo números: ni textos ni imágenes. Al detenerla las guarda [SessionReport]. */
 object LiveStats {
 
     /** Las etapas de una lectura, en el orden en que ocurren; las sangradas son parte de la de encima. */
@@ -64,6 +64,16 @@ object LiveStats {
 
     /** Imágenes que Android entregó, las haya mirado alguien o no: es lo que cuesta tener la captura abierta. */
     @Volatile var frames = 0
+        private set
+    /** De ellas, las que llegaron mientras se leía: frente a las demás dicen si leer frena al juego. */
+    @Volatile var framesReading = 0
+        private set
+    @Volatile var recognizing = false
+
+    fun frame() {
+        frames++
+        if (recognizing) framesReading++
+    }
     @Volatile var frameSize = ""
     @Volatile var captures = 0
     @Volatile var unchanged = 0
@@ -72,6 +82,8 @@ object LiveStats {
 
     /** Traducciones quitadas porque el texto cambió, no enseñadas porque ya no estaba, y pantallas conocidas sin releer. */
     @Volatile var lifted = 0
+    /** De las quitadas, las que volvieron iguales a su sitio en unos segundos: no había que quitarlas. */
+    @Volatile var liftedWrong = 0
     @Volatile var withheld = 0
     /** De las no enseñadas, las que ya no tenían texto debajo y las que la lectura siguiente encontró en el mismo sitio. */
     @Volatile var withheldGone = 0
@@ -82,6 +94,15 @@ object LiveStats {
     @Volatile var linesReused = 0
     /** Renglones con alguna letra dudosa que se leyeron una segunda vez. */
     @Volatile var linesTwice = 0
+    /** De ellos: los que cambiaron a mejor, los que dieron lo mismo y los que dieron otra cosa menos segura. */
+    @Volatile var twiceBetter = 0
+    @Volatile var twiceSame = 0
+    @Volatile var twiceDiscarded = 0
+    /** Los dudosos que no se repitieron: por no parecer texto, y por saberse ya qué daba la segunda lectura. */
+    @Volatile var twiceSpared = 0
+    @Volatile var twiceRemembered = 0
+    @Volatile var twiceMs = 0L
+    @Volatile var twiceCpuMs = 0L
     /** Renglones cortados por el borde de una zona que se volvieron a leer alargándola, y las veces que no bastó. */
     @Volatile var widened = 0
     @Volatile var partialToFull = 0
@@ -93,11 +114,18 @@ object LiveStats {
         private set
     @Volatile var partialInMotion = 0
         private set
-    /** Lecturas que no hallaron ningún texto, y las que hallaron solo el que ya se conocía. */
+    /** Lecturas que no trajeron nada nuevo, y de ellas las que no hallaron ningún texto. */
     @Volatile var readsEmpty = 0
     @Volatile var readsNothingNew = 0
     /** Por qué hizo falta cada lectura entera. */
     private val reasons = LinkedHashMap<String, Int>()
+
+    /** Qué llevó a cada lectura terminada, entera o en parte. */
+    private val causes = LinkedHashMap<String, Int>()
+
+    @Synchronized fun readFor(why: String) { causes.merge(why, 1, Int::plus) }
+
+    val readCauses: String @Synchronized get() = causes.entries.sortedByDescending { it.value }.joinToString { "${it.key} (${it.value})" }.ifEmpty { "ninguna" }
 
     @Synchronized fun fullRead(why: String) {
         fullReads++
@@ -154,8 +182,40 @@ object LiveStats {
 
     val engines: String @Synchronized get() = answered.entries.joinToString { "${it.key} (${it.value})" }.ifEmpty { "ninguno todavía" }
 
+    /** Qué lectores leyeron de verdad y cuántas veces. */
+    private val readBy = LinkedHashMap<String, Int>()
+
+    @Synchronized fun readBy(reader: String) { readBy.merge(reader, 1, Int::plus) }
+
+    val readers: String @Synchronized get() = readBy.entries.joinToString { "${it.key} (${it.value})" }.ifEmpty { "ninguno todavía" }
+
     private var startedAt = 0L
     private var endedAt = 0L
+    /** Horas de reloj: cuándo se abrió la pantalla de Traductor, y cuándo empezó y acabó la traducción. */
+    var openedAt = 0L
+        private set
+    var startedAtMs = 0L
+        private set
+    var endedAtMs = 0L
+        private set
+    val running: Boolean get() = startedAt != 0L && endedAt == 0L
+
+    /** Lo que Traductor llevaba abierto sin traducir, y lo que trabajó el procesador en ese rato. */
+    var idleMs = 0L
+        private set
+    var idleCpuMs = 0L
+        private set
+    private var idleFrom = 0L
+    private var idleCpuFrom = 0L
+
+    @Volatile var memoryBefore: Long? = null
+    @Volatile var memoryAtStop: Long? = null
+
+    fun opened() {
+        openedAt = System.currentTimeMillis()
+        idleFrom = SystemClock.elapsedRealtime()
+        idleCpuFrom = Process.getElapsedCpuTime()
+    }
     /** Lo que lleva la sesión, o lo que duró. */
     val durationMs: Long get() = if (startedAt == 0L) 0 else (if (endedAt != 0L) endedAt else SystemClock.elapsedRealtime()) - startedAt
 
@@ -252,6 +312,9 @@ object LiveStats {
         if (endedAt == 0L) {
             cpuEnd = Process.getElapsedCpuTime()
             endedAt = SystemClock.elapsedRealtime()
+            endedAtMs = System.currentTimeMillis()
+            idleFrom = endedAt
+            idleCpuFrom = cpuEnd
             lastStop = event
         } else laterStop = event
     }
@@ -260,6 +323,14 @@ object LiveStats {
         startedAt = SystemClock.elapsedRealtime()
         endedAt = 0
         cpuStart = Process.getElapsedCpuTime()
+        startedAtMs = System.currentTimeMillis()
+        endedAtMs = 0
+        idleMs = if (idleFrom == 0L) 0 else startedAt - idleFrom
+        idleCpuMs = if (idleFrom == 0L) 0 else cpuStart - idleCpuFrom
+        memoryBefore = null
+        memoryAtStop = null
+        framesReading = 0
+        readBy.clear()
         lastStop = null
         laterStop = null
         sums.clear()
@@ -277,6 +348,8 @@ object LiveStats {
         frames = 0
         withheldGone = 0
         withheldWrong = 0
+        liftedWrong = 0
+        causes.clear()
         fromGlossary = 0
         answered.clear()
         lastButton = null
@@ -300,6 +373,13 @@ object LiveStats {
         surface = 0.0
         linesReused = 0
         linesTwice = 0
+        twiceBetter = 0
+        twiceSame = 0
+        twiceDiscarded = 0
+        twiceSpared = 0
+        twiceRemembered = 0
+        twiceMs = 0
+        twiceCpuMs = 0
         inputs = 0
         captures = 0
         unchanged = 0
