@@ -9,17 +9,17 @@ Versión centrada en jugar de verdad: andar, pelear, recoger objetos y hablar. *
 ## 1. Objetivos
 | Objetivo | Resultado | Estado |
 |---|---|---|
-| De 46 a 23 lecturas enteras por minuto o menos | Partida simulada de 4 minutos: de 13,8 a @@FULLMIN@@ | Baja a menos de la mitad. Falta la consola |
-| Tiempo de OCR del 42 % al 20–25 % | Trabajo de lectura simulado: @@WORK@@ | Si la consola repite esa proporción, quedaría cerca del 17 %. Es un cálculo, no una medida |
-| Superficie media del 92 % a menos del 50 % | Partida simulada: del 76 al @@SURF@@ | Cumplido en simulación, salvo al explorar sin texto (74–90 %): ahí apenas se lee, pero lo poco que se lee es entero |
-| Traducciones obsoletas, la mitad por minuto | Texto a la vista sin su original: de 4.550 a @@STALE@@ ms en 4 minutos | Cumplido en simulación con otra medida; Diagnóstico ya da la de la consola |
+| De 46 a 23 lecturas enteras por minuto o menos | Partida simulada de 4 minutos: de 13,8 a 6,3 | Baja a menos de la mitad. Falta la consola |
+| Tiempo de OCR del 42 % al 20–25 % | Trabajo de lectura simulado: de 42,1 a 17,6 pantallas en 4 minutos, un 58 % menos | Si la consola repite esa proporción, quedaría cerca del 18 %. Es un cálculo, no una medida |
+| Superficie media del 92 % a menos del 50 % | Partida simulada: del 76 al 45 % | Cumplido en simulación, salvo al explorar sin texto (74–90 %): ahí apenas se lee, pero lo poco que se lee es entero |
+| Traducciones obsoletas, la mitad por minuto | Texto a la vista sin su original: de 4.550 a 2.550 ms en 4 minutos | **Se queda en un 44 %**, y con otra medida. Diagnóstico da ya la de la consola |
 | Mucho menos procesador | **Sin dato** | Falta la consola |
 | 10–15 °C más, como máximo | **Sin dato** | Falta la consola |
 | OCR de 250 ms de mediana | **Sin dato.** El motor no es más rápido; lee menos superficie | Falta la consola |
 | Primera traducción en 500–750 ms | Avisos, combate, subtítulos y opciones: 300–750 ms de costumbre; menús nuevos, 750–900 | Casi siempre en simulación |
 | Diálogo sencillo completo en 300–500 ms | Escena quieta: 350–850 ms. En marcha: 350–1.000 | **No cumplido del todo** |
 | Menú conocido en 100–200 ms | 250 ms | **No cumplido.** Igual que en la 0.4.8 |
-| p95 menor de 2 s | @@P95@@ | Cumplido por poco en simulación |
+| p95 menor de 2 s | Partida de 4 minutos: de 3.000 a 1.700 ms | Cumplido por poco en simulación |
 
 ## 2. Qué gastaba al jugar
 Al andar cambia toda la pantalla, y para la 0.4.8 eso era «había cambiado casi todo»: 208 de las 209 lecturas enteras de tu sesión.
@@ -35,18 +35,41 @@ Al andar cambia toda la pantalla, y para la 0.4.8 eso era «había cambiado casi
 La clasificación por contenido del encargo (diálogo, misión, objeto…) no se hizo con nombres. La prioridad sale de tres señales: texto nuevo y quieto primero, menús después, paisaje al final. Una etiqueta equivocada podría esconder un aviso; estas señales, no.
 
 ## 3. Mismas escenas, 0.4.8 y 0.4.9 (simulación, pantalla entera)
-«Trabajo» son lecturas equivalentes a una pantalla entera. «En verse», de cuando aparece el texto a cuando se ve su traducción.
+«Trabajo» son lecturas equivalentes a una pantalla entera. «En verse» va de cuando aparece el texto a cuando se ve su traducción.
 
-@@TABLE@@
+| Escena | Lecturas (enteras) | Trabajo | En verse | Parpadeos |
+|---|---|---|---|---|
+| **Partida de 4 minutos, todo mezclado** | 95 (55) → 62 (25) | 42,1 → 17,6 | 800 / 3.000 → 900 / 1.950 | 8 → 5 |
+| Explorar girando la cámara, 60 s | 21 (13) → 9 (8) | 9,8 → 4,5 | — | 0 → 2 |
+| Andar y saltar, 40 s | 20 (10) → 7 (5) | 8,3 → 2,9 | — | 2 → 1 |
+| Combate con efectos, 40 s | 45 (9) → 13 (3) | 9,4 → 2,5 | 1.250 / 2.250 → 550 / 900 | 8 → 1 |
+| Recoger objetos, 40 s | 28 (12) → 22 (3) | 11,5 → 2,8 | 650 / 1.800 → 300 / 1.200 | 7 → 0 |
+| Avisos que aparecen y se van poco a poco, 72 s | 39 (9) → 33 (5) | 15,0 → 4,8 | 1.500 / 2.400 → 700 / 1.150 | 2 → 1 |
+| Luz que cambia, 40 s | 28 (14) → 19 (5) | 10,1 → 3,2 | 1.100 / 1.100 → 1.100 / 1.100 | 1 → 0 |
+| Cuadro transparente en marcha, 24 s | 14 (6) → 7 (2) | 4,3 → 1,6 | 850 / 1.550 → 500 / 1.200 | 0 → 1 |
+| Conversación en marcha, 25 s | 19 (7) → 9 (2) | 6,5 → 2,0 | 2.450 / 2.800 → 750 / 1.250 | 5 → 1 |
+| Subtítulos en marcha, 36 s | 18 (12) → 15 (4) | 8,0 → 3,1 | 1.300 / 1.450 → 700 / 1.350 | 0 → 0 |
+| Opciones que duran 3 s, 25 s | 15 (2) → 12 (2) | 6,0 → 2,3 | 1.100 / 1.750 → 600 / 650 | 4 → 0 |
+| Abrir y cerrar inventario, 30 s | 9 (6) → 5 (3) | 5,5 → 2,8 | 2.050 / 3.450 → 750 / 750 | 1 → 0 |
+| Letra a letra, quieto, 14 s | 7 (0) → 7 (0) | 0,5 → 0,5 | 1.750 / 1.800 → 800 / 850 | 0 → 0 |
+| Igual, sin punto final | 6 (0) → 6 (0) | 0,5 → 0,5 | 450 / 1.800 → 450 / 850 | 0 → 0 |
+| Igual, con una pausa en la coma, 6 s | 2 (0) → 2 (0) | 0,2 → 0,2 | 350 / 350 → 350 / 350 | 0 → 0 |
+| Letra a letra en marcha, 14 s | 13 (5) → 14 (1) | 4,3 → 1,8 | 1.050 / 2.450 → 800 / 1.000 | 0 → 0 |
+| Letra a letra despacio, 19 s | 15 (0) → 31 (0) | 1,2 → 2,8 | 450 / 1.600 → 450 / 500 | 0 → 0 |
+
+«En verse» es mediana / peor, en milisegundos.
 
 Ningún texto que estuviera 1,5 s o más se perdió en ninguna de las dos versiones.
-- Peor que antes: el diálogo que se escribe despacio (más lecturas, siempre de un 5 % de la pantalla).
+Lo que no mejora o empeora:
+- El diálogo que se escribe despacio se lee el doble de veces, siempre un 5 % de la pantalla.
+- En la partida larga la mediana sube de 800 a 900 ms: es el menú que se abre justo después de un combate. La peor espera baja un tercio.
+- Al explorar sin texto nuevo, un rótulo fijo parpadeó dos veces en un minuto; en la 0.4.8, ninguna.
 
 ## 4. Parpadeo
 Causas encontradas y corregidas:
 - Letras sueltas sobre una escena en marcha: se daban por idas al cambiar el paisaje de detrás. Ahora se miran los trazos fijos.
 - El nombre de quien habla se quitaba en cada frase por si la frase era su continuación. Ahora se comprueba una vez y se recuerda.
-- Un aviso en un sitio donde antes no había nada que leer podía no leerse. Encontrado con las pruebas nuevas.
+- Encontrados con las pruebas nuevas y corregidos antes de entregar: un aviso en un sitio que se había dado por vacío, o leído cuando apenas asomaba, podía quedarse sin traducir.
 
 ## 5. Menús
 - Las opciones que se leyeron por separado siguen separadas al releer solo una parte.
@@ -76,15 +99,27 @@ Causas encontradas y corregidas:
 ## 8. Lectores
 **Híbrido.** Busca a tamaño completo y a media precisión donde el procesador puede; reconoce a precisión completa. Probado con el procesador de la consola imitado en el servidor, en pantallas inventadas de 18 textos:
 
-| Búsqueda / reconocimiento | Textos exactos en inglés (6 pantallas) | Cajas |
+| Búsqueda / reconocimiento | Textos exactos en inglés | Cajas |
 |---|---|---|
-| Completa / completa | 101 de 108 | 107 |
-| Media / completa | 103 de 108 | 107 |
-| Media / media | @@HH@@ | 107 |
+| Completa / completa | 83 de 90 | 89 |
+| Media / completa | 85 de 90 | 89 |
+| Media / media | 68 de 72 (la completa, 66 en esas mismas) | 71 |
 
 En japonés, 54 de 54 con completa y 36 de 36 con media en las pantallas que acabaron. La media precisión no pierde nada en esta muestra. **Su tiempo no se sabe**: solo «Comparar motores» en la consola lo dirá. Por eso no es el automático.
 
-**ML Kit.** @@MLKIT@@
+**ML Kit.** Probado con el comparador nuevo en el emulador, dos vueltas:
+
+| Pantalla | Inglés | Japonés |
+|---|---|---|
+| Diálogos y menús normales | 100 % | 96–100 % |
+| Letra pequeña y de fantasía | 100 % | 100 % |
+| Cuadro transparente y subtítulo sobre paisaje | 100 % | 95–100 % |
+| Menú de dos columnas | 99 % | 71 %: se deja las cifras |
+| Retro ampliado | **72 %** | **83 %** |
+| Vertical | — | 89 % |
+| Letras bien en total | 98 % | 89 % |
+
+En textos retro parecidos, PaddleOCR acertó el 98 % de las letras en el servidor (4 mal de 212). ML Kit es rápido (108 ms en tu consola) y sirve como opción en inglés con letra normal. **No se hace automático**: pierde en retro y en japonés. La comparación con PaddleOCR es orientativa: las imágenes retro las dibujaron dos programas distintos.
 
 **Lector según la pantalla.** No se hace. Tener dos abiertos gasta memoria y abrir otro cuesta más que leer. Adaptativo sigue siendo el mejor equilibrio demostrado.
 
@@ -106,8 +141,8 @@ En japonés, 54 de 54 con completa y 36 de 36 con media en las pantallas que aca
 | Menú de dos columnas, cuadro transparente, retro con ML Kit | Emulador |
 | Modo avión, sesión larga de verdad, temperatura, FPS | **Pendiente en la consola** |
 
-- **Automáticas:** @@N@@, 0 fallos, 1 omitida.
-- **Emulador:** @@EMU@@
+- **Automáticas:** 1.595, 0 fallos, 1 omitida.
+- **Emulador:** una compilación de prueba (x86_64) se instaló y «Comparar motores» terminó las dos vueltas con ML Kit en inglés y japonés. Con PaddleOCR no llegó a terminar: el procesador simulado es demasiado lento. **Sin juego ni traducción en pantalla**, y la actualización sobre la 0.4.8 no se ensayó ahí.
 - **AYN Thor:** ninguna.
 
 ## 11. Límites

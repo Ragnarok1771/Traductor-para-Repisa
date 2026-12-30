@@ -1,5 +1,13 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.9 — 2026-12-30 (entrega para revisión)
+- Prueba física de la 0.4.8: aprobación parcial. Lenta al explorar, parpadeos al recoger objetos y calor. Esta versión lee menos mientras se juega. Informes en `docs/0.4.9/`.
+- **Verificado con pruebas unitarias y simulación (JVM):** 1.595 pruebas, 0 fallos, 1 omitida. Diecisiete escenas de partida comparadas con la 0.4.8.
+- **Medido en servidor con los modelos reales:** márgenes, segunda lectura, media precisión y letra retro.
+- **Verificado en emulador (compilación de prueba):** «Comparar motores» completo con ML Kit. Sin juego ni traducción en pantalla.
+- **Abierto:** cuánto bajan calor y procesador en la consola, tiempo del lector híbrido, y «Kurken».
+- **No verificado en ningún aparato real:** `docs/0.4.9/PRUEBAS_AYN_THOR.md`.
+
 ## 0.4.8 — 2026-12-29 (entrega para revisión)
 - Prueba física de la 0.4.7: aprobada salvo el calor. Esta versión reduce el trabajo de OCR. Informes en `docs/0.4.8/`.
 - **Verificado con pruebas unitarias y simulación (JVM):** 1.552 pruebas, 0 fallos, 1 omitida. Comparadas con la 0.4.7 en las mismas situaciones.

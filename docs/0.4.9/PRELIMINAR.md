@@ -37,7 +37,7 @@ Para descargarla, toca `Traductor-0.4.9-arm64.apk` en «Assets». Los archivos �
 - «Kurken» sigue abierto.
 
 ## Estado de las pruebas
-- **Automáticas:** @@N@@, 0 fallos, 1 omitida.
-- **Emulador:** @@EMU@@
+- **Automáticas:** 1.595, 0 fallos, 1 omitida.
+- **Emulador:** una compilación de prueba (x86_64) se instaló y «Comparar motores» terminó las dos vueltas con ML Kit en inglés y japonés. Con PaddleOCR no llegó a terminar: el procesador simulado es demasiado lento. **Sin juego ni traducción en pantalla**, y la actualización sobre la 0.4.8 no se ensayó ahí.
 - **AYN Thor:** pendiente. Guía: [`PRUEBAS_AYN_THOR.md`](https://github.com/Ragnarok1771/Traductor-para-Repisa/blob/claude/gifted-bardeen-hcnz8w/docs/0.4.9/PRUEBAS_AYN_THOR.md).
 - [Informe técnico y comparación con la 0.4.8](https://github.com/Ragnarok1771/Traductor-para-Repisa/blob/claude/gifted-bardeen-hcnz8w/docs/0.4.9/INFORME_TECNICO.md).
