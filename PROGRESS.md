@@ -1,5 +1,13 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.10 — 2026-12-30 (entrega para revisión)
+- Prueba física de la 0.4.9: aprobación parcial. Menos FPS si Traductor se abre antes que el juego, y selectores apretados. Informes en `docs/0.4.10/`.
+- **Verificado con pruebas unitarias y simulación (JVM):** 1.610 pruebas, 0 fallos, 1 omitida. Veinte escenas de partida comparadas con la 0.4.9.
+- **Medido en servidor con los modelos reales:** japonés con los tres lectores en 14 estilos de letra, y segundas lecturas.
+- **Verificado en emulador (compilación de prueba):** Una compilación de prueba (x86_64) se instaló sobre la anterior y conservó ajustes, glosario y modelos. Lectura con Rápido, Adaptativo y ML Kit, cambio de lector, soltar los modelos y lectura en modo avión. Selectores abiertos y recorridos con la cruceta. **Sin juego, sin captura y sin traducción en pantalla.**
+- **Abierto:** si el orden de apertura ya da igual, cuánto bajan procesador y calor en la consola, Rápido como automático en japonés, y «Kurken».
+- **No verificado en ningún aparato real:** `docs/0.4.10/PRUEBAS_AYN_THOR.md`.
+
 ## 0.4.9 — 2026-12-30 (entrega para revisión)
 - Prueba física de la 0.4.8: aprobación parcial. Lenta al explorar, parpadeos al recoger objetos y calor. Esta versión lee menos mientras se juega. Informes en `docs/0.4.9/`.
 - **Verificado con pruebas unitarias y simulación (JVM):** 1.595 pruebas, 0 fallos, 1 omitida. Diecisiete escenas de partida comparadas con la 0.4.8.

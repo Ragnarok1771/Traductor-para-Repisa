@@ -425,7 +425,11 @@ fun <T> Context.pick(
     dialog = MaterialAlertDialogBuilder(this)
         .setCustomTitle(head)
         // La barra, siempre a la vista cuando no caben todas las opciones.
-        .setView(ScrollView(this).apply { isScrollbarFadingEnabled = false; setPadding(0, 0, 0, dp(14)); addView(cards) })
+        .setView(FrameLayout(this).apply {
+            // El margen, fuera de la lista: dentro, al bajar con el mando cortaba la última tarjeta.
+            setPadding(0, 0, 0, dp(14))
+            addView(ScrollView(context).apply { isScrollbarFadingEnabled = false; addView(cards) })
+        })
         .setBackgroundInsetTop(dp(8))
         .setBackgroundInsetBottom(dp(8))
         .show()
