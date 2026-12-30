@@ -36,6 +36,9 @@ class MainActivityTest {
             .declareComponentUnbindable(android.content.ComponentName(RuntimeEnvironment.getApplication(), CaptureService::class.java))
     }
 
+    /** Aquí no hay pantalla de verdad y la actividad no llega a reanudarse: se le pide lo que hace entonces. */
+    private fun MainActivity.filled() = apply { MainActivity::class.java.getDeclaredMethod("refresh").apply { isAccessible = true }.invoke(this) }
+
     private fun texts(v: View): List<TextView> = when (v) {
         is TextView -> listOf(v)
         is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
@@ -85,6 +88,52 @@ class MainActivityTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         assertTrue(prefs.translationZones(0).isEmpty())
         assertEquals("la otra categoría no se toca", listOf("f"), prefs.exclusionZones(0).map { it.id })
+    }
+
+    /** La pantalla inferior de la Thor, con la letra normal y con la más grande de Android. */
+    @Test fun `los selectores separan sus opciones y dicen cual esta activa`() {
+        // Con el mando, no con los dedos.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        for (scale in listOf(1f, 1.3f)) {
+            org.robolectric.RuntimeEnvironment.setFontScale(scale)
+            val activity = open().filled()
+            for (tile in listOf("Rendimiento", "Modo de lectura", "Lectura (OCR)", "Traducción", "Pantalla", "Se muestra")) {
+                var row = texts(activity.window.decorView).first { it.text.startsWith("$tile\n") } as View
+                while (!row.isClickable) row = row.parent as View
+                row.performClick()
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                val decor = dialog.window!!.decorView
+                fun cards(v: View): List<View> = when {
+                    v is TextView -> emptyList()
+                    v.isClickable && v is android.widget.LinearLayout -> listOf(v)
+                    v is ViewGroup -> (0 until v.childCount).flatMap { cards(v.getChildAt(it)) }
+                    else -> emptyList()
+                }
+                val options = cards(decor)
+                assertTrue(tile, options.isNotEmpty())
+                assertEquals("una sola activa en $tile", 1, options.count { it.createAccessibilityNodeInfo().isChecked })
+                assertTrue("el foco empieza en la activa de $tile", options.single { it.createAccessibilityNodeInfo().isChecked }.isFocused)
+                assertTrue("se pueden tocar en $tile", options.all { it.height >= 48 * activity.resources.displayMetrics.density && it.width <= decor.width })
+                assertTrue("separadas en $tile", options.zipWithNext().all { (a, b) -> b.top - a.bottom >= 6 * activity.resources.displayMetrics.density })
+                if (scale == 1f) Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888).let { image ->
+                    decor.draw(Canvas(image))
+                    File("build/sintetico").apply { mkdirs() }.resolve("selector-$tile.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 90, it) }
+                }
+                dialog.dismiss()
+            }
+        }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        val activity = open().filled()
+        var row = activity.find("Rendimiento\n") as View
+        while (!row.isClickable) row = row.parent as View
+        row.performClick()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        var option = texts(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView).first { it.text.toString() == "Ahorro de batería" } as View
+        while (!option.isClickable) option = option.parent as View
+        option.performClick()
+        assertEquals(Performance.BATTERY, prefs.performance)
+        prefs.performance = Performance.BALANCED
     }
 
     @Test fun `los recursos se ordenan por idioma y cada uno explica sus dos sentidos`() {

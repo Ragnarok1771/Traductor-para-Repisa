@@ -28,7 +28,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.yumikata.app.CaptureService.SessionState
 import com.yumikata.app.capture.CaptureBackendResolver
@@ -103,13 +105,14 @@ class MainActivity : AppCompatActivity() {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             val connected = (binder as CaptureService.LocalBinder).getService()
             service = connected
-            observing = lifecycleScope.launch {
+            // Con esta pantalla tapada no hay nada que redibujar, aunque la traducción siga.
+            observing = lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { connected.panelState.collect { updateResult(it) } }
                 combine(connected.sessionState, ResourceManager.states, connected.liveProblem, connected.regionEdit) { s, _, _, _ -> s }.collect {
                     session = it
                     refresh()
                 }
-            }
+            } }
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -135,6 +138,7 @@ class MainActivity : AppCompatActivity() {
         applyTheme(this)
         applyEdgeToEdge(this)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) com.yumikata.app.diagnostics.LiveStats.opened()
         prefs = Prefs(this)
         choices = Choices(this)
         buildLayout()
@@ -325,11 +329,13 @@ class MainActivity : AppCompatActivity() {
     private fun updateResult(state: PanelState, force: Boolean = false) {
         val open = prefs.resultsOpen
         val note = (state as? PanelState.Result)?.result?.note
-        resultToggle.text = when {
+        val toggle = when {
             open -> "Ocultar resultados  ▴"
             note != null -> "Mostrar resultados  ▾\n$note"
             else -> "Mostrar resultados  ▾"
         }
+        // Poner el mismo texto vuelve a medir y pintar la pantalla con cada lectura del juego.
+        if (toggle != resultToggle.text.toString()) resultToggle.text = toggle
         resultBody.visibility = if (open) View.VISIBLE else View.GONE
         if (!open || state === shown && !force) return
         // Quien está leyendo más abajo o seleccionando texto no pierde el sitio.
@@ -374,7 +380,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun choose(tile: Tile) {
         when (tile) {
-            Tile.OCR -> pick(tile.title, choices.ocrEngines(), choices.ocrEngine) { changed { choices.setOcrEngine(it) } }
+            Tile.OCR -> pick(tile.title, choices.ocrEngines(), choices.ocrEngine, choices::ocrSummary) { changed { choices.setOcrEngine(it) } }
             Tile.ENGINE -> choices.pickEngine(this) {
                 changed {}
                 lifecycleScope.launch {
@@ -383,21 +389,21 @@ class MainActivity : AppCompatActivity() {
                     ) { open<ResourcesActivity>() }
                 }
             }
-            Tile.DISPLAY -> pick(tile.title, choices.displays(), choices.display) { changed { choices.setDisplay(it) } }
+            Tile.DISPLAY -> pick(tile.title, choices.displays(), choices.display, choices::displaySummary) { changed { choices.setDisplay(it) } }
             Tile.REGION -> open<RegionsActivity>()
             Tile.PRESENTATION ->
-                pick(tile.title, listOf(false to "Sobre el juego", true to "Solo en este panel"), prefs.hideGameOverlays) {
+                pick(tile.title, Choices.PRESENTATIONS, prefs.hideGameOverlays, Choices::presentationSummary) {
                     changed { choices.setPanelOnly(it) }
                     updateResult(currentPanel(), force = true)
                 }
             Tile.GAME -> choices.pickGame(this) { changed {} }
             Tile.MODE ->
-                pick(tile.title, ReadingMode.entries.map { it to "${it.title}\n${it.summary}" }, ReadingMode.of(prefs)) { mode ->
+                pick(tile.title, ReadingMode.entries.map { it to it.title }, ReadingMode.of(prefs), { it.summary }) { mode ->
                     changed { choices.setMode(mode) }
                     if (mode == ReadingMode.CUSTOM) startActivity(SettingsActivity.intent(this, SettingsActivity.Category.OVERLAY))
                 }
             Tile.PERFORMANCE ->
-                pick(tile.title, Performance.entries.map { it to "${it.title}\n${it.summary}" }, prefs.performance) { changed { prefs.performance = it } }
+                pick(tile.title, Performance.entries.map { it to it.title }, prefs.performance, { it.summary }) { changed { prefs.performance = it } }
         }
     }
 

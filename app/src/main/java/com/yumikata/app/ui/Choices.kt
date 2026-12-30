@@ -13,6 +13,7 @@ import com.yumikata.app.language.ChineseScriptVariant
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.ocr.registry.OcrModelManager
 import com.yumikata.app.ocr.registry.ocrLabel
+import com.yumikata.app.ocr.registry.ocrSummary
 import com.yumikata.app.ocr.registry.selectionToken
 import com.yumikata.app.reachableDisplays
 import com.yumikata.app.translation.GroupTranslator
@@ -84,6 +85,9 @@ class Choices(private val ctx: Context) {
     val ocrEngine: String?
         get() = OcrModelManager.selectedBackend(ctx, prefs.sourceLangId)?.selectionToken
 
+    fun ocrSummary(token: String): String? =
+        OcrModelManager.availableBackends(ctx, prefs.sourceLangId).firstOrNull { it.selectionToken == token }?.ocrSummary()
+
     fun setOcrEngine(token: String) {
         prefs.setOcrBackendToken(prefs.sourceLangId, token)
         service?.refreshLiveOverlay()
@@ -98,7 +102,7 @@ class Choices(private val ctx: Context) {
     /** Elegir el motor en línea es también el permiso para enviar el texto; por eso se pregunta. */
     fun pickEngine(activity: AppCompatActivity, then: () -> Unit) {
         val set = { id: String -> setTranslationEngine(id); then() }
-        activity.pick("Motor de traducción", ENGINES, prefs.translationEngine) { id ->
+        activity.pick("Motor de traducción", ENGINES, prefs.translationEngine, ::engineSummary) { id ->
             if (id != LingvaBackend.ID) set(id)
             else activity.confirm(
                 "¿Traducir en línea?",
@@ -126,8 +130,11 @@ class Choices(private val ctx: Context) {
 
     fun displays(): List<Pair<Int, String>> =
         ctx.getSystemService(DisplayManager::class.java).reachableDisplays().map { d ->
-            d.displayId to if (d.displayId == 0) "Pantalla principal (superior)" else "Pantalla ${d.displayId} (${d.name})"
+            d.displayId to if (d.displayId == 0) "Pantalla principal (superior)" else "Pantalla ${d.displayId}"
         }
+
+    fun displaySummary(id: Int): String? =
+        if (id == 0) "Donde se muestra el juego en las consolas de dos pantallas." else ctx.getSystemService(DisplayManager::class.java).getDisplay(id)?.name
 
     val display: Int get() = prefs.captureDisplayIds.first()
 
@@ -205,15 +212,28 @@ class Choices(private val ctx: Context) {
         private val FIRST_SOURCES = listOf(SourceLangId.JA, SourceLangId.EN)
         private val FIRST_TARGETS = listOf(TranslateLanguage.SPANISH, TranslateLanguage.ENGLISH)
 
+        val PRESENTATIONS = listOf(false to "Sobre el juego", true to "Solo en este panel")
+
+        fun presentationSummary(panelOnly: Boolean): String =
+            if (panelOnly) "El juego queda limpio y la traducción se lee en este panel." else "La traducción tapa el texto original, en su mismo sitio."
+
         val ENGINES = listOf(
-            Prefs.ENGINE_AUTO to "Recomendado (sin conexión)",
-            "bergamot" to "Bergamot (sin conexión)",
-            MlKitBackend.ID to "ML Kit (sin conexión)",
-            "hymt2_mnn" to "HY-MT2 1.8B (avanzado)",
-            "qwen35_mnn_2b" to "Qwen 3.5 2B (avanzado)",
-            "gemma_e2b_mnn" to "Gemma 4 E2B (avanzado)",
-            LingvaBackend.ID to "Google (en línea, gratuito)",
+            Prefs.ENGINE_AUTO to "Recomendado",
+            "bergamot" to "Bergamot",
+            MlKitBackend.ID to "ML Kit",
+            "hymt2_mnn" to "HY-MT2 1.8B",
+            "qwen35_mnn_2b" to "Qwen 3.5 2B",
+            "gemma_e2b_mnn" to "Gemma 4 E2B",
+            LingvaBackend.ID to "Google (en línea)",
         )
+
+        fun engineSummary(id: String): String = when (id) {
+            Prefs.ENGINE_AUTO -> "Sin conexión. Usa Bergamot y, si no conoce tus idiomas, ML Kit."
+            "bergamot" -> "Sin conexión. Frases naturales y rápidas."
+            MlKitBackend.ID -> "Sin conexión. Muy ligero y con más idiomas; traduce de forma más literal."
+            LingvaBackend.ID -> "Gratuito, no oficial. Envía a Google el texto leído; nunca las imágenes."
+            else -> "Sin conexión, avanzado. Más natural, pero lento y con mucha memoria: para «Una captura»."
+        }
 
         fun languageName(code: String): String =
             Locale.forLanguageTag(code).getDisplayLanguage(UI_LOCALE).replaceFirstChar { it.uppercase() }

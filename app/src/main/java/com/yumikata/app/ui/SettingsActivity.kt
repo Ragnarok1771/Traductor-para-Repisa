@@ -13,10 +13,11 @@ import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.yumikata.app.BuildConfig
 import com.yumikata.app.CaptureService
-import com.yumikata.app.OcrManager
 import com.yumikata.app.Performance
 import com.yumikata.app.PlayTranslateAccessibilityService
 import com.yumikata.app.Grouping
+import com.yumikata.app.Models
+import com.yumikata.app.OcrManager
 import com.yumikata.app.Prefs
 import com.yumikata.app.ReadingMode
 import com.yumikata.app.R
@@ -90,7 +91,7 @@ class SettingsActivity : PageActivity() {
         section("Qué se captura")
         choice(
             "Pantalla del juego", "La pantalla que Traductor lee. En la AYN Thor, la superior es la principal.",
-            choices.displays(), choices.display,
+            choices.displays(), choices.display, choices::displaySummary,
         ) { choices.setDisplay(it); redraw() }
         row("Regiones", "Qué partes de la pantalla se leen y cuáles no se leen nunca.", choices.regionSummary) {
             open<RegionsActivity>()
@@ -115,8 +116,8 @@ class SettingsActivity : PageActivity() {
         section("Motor de lectura")
         choice(
             "Motor para ${prefs.sourceLangId.displayName()}",
-            "ML Kit es el más ligero. PaddleOCR es el más preciso en general. Meiki solo lee japonés y es más rápido: pruébalo si Paddle falla en tu juego.",
-            choices.ocrEngines(), choices.ocrEngine,
+            "Con qué se leen las letras del juego. Cada idioma recuerda el suyo.",
+            choices.ocrEngines(), choices.ocrEngine, { it?.let(choices::ocrSummary) },
         ) { token ->
             token ?: return@choice
             choices.setOcrEngine(token)
@@ -246,12 +247,12 @@ class SettingsActivity : PageActivity() {
         }
         note("Los cambios se ven al momento sobre la traducción que esté en pantalla.")
         choice(
-            "Modo de lectura", ReadingMode.of(prefs).summary, ReadingMode.entries.map { it to it.title }, ReadingMode.of(prefs),
+            "Modo de lectura", ReadingMode.of(prefs).summary, ReadingMode.entries.map { it to it.title }, ReadingMode.of(prefs), { it.summary },
         ) { choices.setMode(it); redraw() }
         section("Dónde se muestra")
         choice(
             "Presentación", "«Solo en este panel» deja la pantalla del juego intacta.",
-            listOf(false to "Sobre el juego", true to "Solo en este panel"), prefs.hideGameOverlays,
+            Choices.PRESENTATIONS, prefs.hideGameOverlays, Choices::presentationSummary,
         ) { choices.setPanelOnly(it); redraw() }
         slider(
             "Duración de «Una captura»", "Cuánto queda en pantalla la traducción de una sola captura.",
@@ -416,9 +417,8 @@ class SettingsActivity : PageActivity() {
         section("Memoria")
         row("Liberar los modelos cargados", "Vacía de la memoria los motores que no se estén usando. Se vuelven a cargar solos.") {
             CaptureService.instance?.stopCaptureSession("free_memory")
-            OcrManager.instance.releaseAll()
             lifecycleScope.launch {
-                com.yumikata.app.translation.mnn.MnnTranslator.getInstance(applicationContext).unloadModel()
+                Models.release(applicationContext)
                 toast("Memoria liberada")
             }
         }

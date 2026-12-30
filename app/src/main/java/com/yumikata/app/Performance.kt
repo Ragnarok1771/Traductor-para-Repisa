@@ -9,9 +9,9 @@ enum class Performance(
     val id: String, val title: String, val summary: String, val intervalSec: Float, val animatedReadMs: Long,
     val restingReadMs: Long, val settleMs: Long,
 ) {
-    BATTERY("bateria", "Ahorro de batería", "Mira la pantalla cada 2 s. Para juegos por turnos, menús y viajes.", 2f, 4_000, 4_000, 1_500),
-    BALANCED("equilibrado", "Equilibrado", "Mira cada segundo y descansa si solo se mueve el fondo.", 1f, 1_500, 3_000, 1_000),
-    DIALOGUE("dialogos", "Diálogos rápidos", "Mira dos veces por segundo. Para diálogos que avanzan solos; gasta más.", 0.5f, 800, 1_200, 600);
+    BATTERY("bateria", "Ahorro de batería", "Reduce el trabajo de reconocimiento para prolongar la autonomía.", 2f, 4_000, 4_000, 1_500),
+    BALANCED("equilibrado", "Equilibrado", "Combina velocidad, precisión y consumo para el uso habitual.", 1f, 1_500, 3_000, 1_000),
+    DIALOGUE("dialogos", "Diálogos rápidos", "Prioriza la traducción de conversaciones y subtítulos automáticos.", 0.5f, 800, 1_200, 600);
 
     companion object {
         fun of(id: String) = entries.firstOrNull { it.id == id } ?: BALANCED

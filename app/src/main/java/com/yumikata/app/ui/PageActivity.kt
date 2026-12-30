@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -18,13 +19,17 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.yumikata.app.R
@@ -182,10 +187,11 @@ class Page(private val ctx: Context, val root: LinearLayout) {
     }
 
     fun <T> choice(
-        title: String, subtitle: String? = null, options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit,
+        title: String, subtitle: String? = null, options: List<Pair<T, String>>, current: T,
+        summary: (T) -> String? = { null }, onPick: (T) -> Unit,
     ) {
         row(title, subtitle, options.firstOrNull { it.first == current }?.second ?: "—") {
-            ctx.pick(title, options, current, onPick)
+            ctx.pick(title, options, current, summary, onPick)
         }
     }
 
@@ -308,7 +314,7 @@ class Page(private val ctx: Context, val root: LinearLayout) {
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
 /** Marco visible al llegar con el mando, onda al tocar. */
-fun focusBackground(ctx: Context, fill: Int = Color.TRANSPARENT, radiusDp: Int = 12): RippleDrawable {
+fun focusBackground(ctx: Context, fill: Int = Color.TRANSPARENT, radiusDp: Int = 12, stroke: Int? = null): RippleDrawable {
     fun shape(stroke: Int?) = GradientDrawable().apply {
         setColor(fill)
         cornerRadius = ctx.dp(radiusDp).toFloat()
@@ -316,7 +322,7 @@ fun focusBackground(ctx: Context, fill: Int = Color.TRANSPARENT, radiusDp: Int =
     }
     val states = StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_focused), shape(ctx.themeColor(R.attr.ptText)))
-        addState(intArrayOf(), shape(null))
+        addState(intArrayOf(), shape(stroke))
     }
     return RippleDrawable(
         ColorStateList.valueOf(ctx.themeColor(R.attr.ptDivider)), states,
@@ -361,17 +367,57 @@ fun padForSystemBars(view: View) {
     }
 }
 
-fun <T> Context.pick(title: String, options: List<Pair<T, String>>, current: T?, onPick: (T) -> Unit) {
-    MaterialAlertDialogBuilder(this)
-        .setTitle(title)
-        .setSingleChoiceItems(
-            options.map { it.second }.toTypedArray(), options.indexOfFirst { it.first == current },
-        ) { dialog, i ->
-            dialog.dismiss()
-            onPick(options[i].first)
+/** Una tarjeta por opción: la activa lleva fondo, borde y marca de acento; la que tiene el foco del mando, borde claro. */
+fun <T> Context.pick(
+    title: String, options: List<Pair<T, String>>, current: T?, summary: (T) -> String? = { null }, onPick: (T) -> Unit,
+) {
+    lateinit var dialog: androidx.appcompat.app.AlertDialog
+    var active: View? = null
+    val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), 0) }
+    for ((i, option) in options.withIndex()) {
+        val (value, name) = option
+        val on = value == current
+        val card = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = focusBackground(
+                this@pick, themeColor(if (on) R.attr.ptAccentTint else R.attr.ptElevated), stroke = if (on) themeColor(R.attr.ptAccent) else null,
+            )
+            isFocusable = true
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label(name, 14.5f, if (on) R.attr.ptAccent else R.attr.ptText, bold = on))
+                summary(value)?.let { addView(label(it, 12.5f, R.attr.ptTextMuted).apply { setPadding(0, dp(2), 0, 0) }) }
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            if (on) addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_check)
+                imageTintList = ColorStateList.valueOf(themeColor(R.attr.ptAccent))
+            }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(10) })
+            // Para el lector de pantalla es una lista de opciones con una elegida, como la de antes.
+            ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = RadioButton::class.java.name
+                    info.isCheckable = current != null
+                    info.isChecked = on
+                }
+            })
+            setOnClickListener { dialog.dismiss(); onPick(value) }
         }
+        if (on) active = card
+        cards.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = dp(7) })
+    }
+    dialog = MaterialAlertDialogBuilder(this)
+        .setCustomTitle(label(title, 17.5f, R.attr.ptText, bold = true).apply {
+            setPadding(dp(20), dp(16), dp(20), dp(8))
+            ViewCompat.setAccessibilityHeading(this, true)
+        })
+        .setView(ScrollView(this).apply { addView(cards) })
         .setNegativeButton("Cancelar", null)
         .show()
+    // Pedir el foco también desplaza hasta la opción activa; al usar los dedos no hay foco y se desplaza aparte.
+    (active ?: cards.getChildAt(0))?.let { it.post { if (!it.requestFocus()) it.requestRectangleOnScreen(Rect(0, 0, it.width, it.height), true) } }
 }
 
 fun Context.confirm(title: String, message: String, action: String, onConfirm: () -> Unit) {
