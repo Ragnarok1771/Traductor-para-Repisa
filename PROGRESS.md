@@ -7,6 +7,7 @@
 - **Verificado en emulador (compilación de prueba):** «Comparar motores» completo con ML Kit. Sin juego ni traducción en pantalla.
 - **Abierto:** cuánto bajan calor y procesador en la consola, tiempo del lector híbrido, y «Kurken».
 - **No verificado en ningún aparato real:** `docs/0.4.9/PRUEBAS_AYN_THOR.md`.
+- **Entrega:** [Pre-release v0.4.9](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.9), `Traductor-0.4.9-arm64.apk`, 70.090.485 bytes, SHA-256 `76a68bc22a95a2dc7b73aebe27f719f32786ac56b98738f7739d6b604e2e1d8a`, confirmación `a6120f6`, [compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/52650710740).
 
 ## 0.4.8 — 2026-12-29 (entrega para revisión)
 - Prueba física de la 0.4.7: aprobada salvo el calor. Esta versión reduce el trabajo de OCR. Informes en `docs/0.4.8/`.

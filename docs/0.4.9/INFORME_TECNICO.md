@@ -150,3 +150,7 @@ En textos retro parecidos, PaddleOCR acertó el 98 % de las letras en el servido
 - La simulación da el texto por bien leído: mide cuándo y cuánto se lee, no el acierto.
 - Modo avión: ninguna parte nueva usa Internet.
 - Sin modelos, permisos ni dependencias nuevos. Firma, identificador, traspaso y secretos: sin cambios.
+
+## 12. Entrega
+[Pre-release v0.4.9](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.9), `Traductor-0.4.9-arm64.apk`, 70.090.485 bytes, SHA-256 `76a68bc22a95a2dc7b73aebe27f719f32786ac56b98738f7739d6b604e2e1d8a`, confirmación `a6120f6`, [compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/52650710740).
+Firma permanente y traspaso comprobados después de descargarlo. 32.768 bytes más que la 0.4.8. Mismos permisos. El primer intento de compilación se detuvo porque GitHub no pudo descargar una pieza de las pruebas; el segundo, con el mismo código, pasó entero.
