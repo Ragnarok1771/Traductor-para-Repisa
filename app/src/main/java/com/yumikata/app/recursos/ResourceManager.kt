@@ -9,6 +9,7 @@ import android.graphics.Paint
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.yumikata.app.OcrManager
 import com.yumikata.app.PlayTranslateApplication
+import com.yumikata.app.Models
 import com.yumikata.app.Prefs
 import com.yumikata.app.R
 import com.yumikata.app.language.LanguagePackCatalogLoader
@@ -259,7 +260,7 @@ object ResourceManager {
                 r.helper.delete(ctx)
                 MangaOcrProvisioning.refresh(ctx)
             }
-            r.kind == Kind.OCR -> OcrModelManager.deleteOcrPack(ctx, r.id)
+            r.kind == Kind.OCR -> Models.betweenReadings { OcrModelManager.deleteOcrPack(ctx, r.id) }
             else -> {
                 val prefs = Prefs(ctx)
                 val backend = llmBackend(r)

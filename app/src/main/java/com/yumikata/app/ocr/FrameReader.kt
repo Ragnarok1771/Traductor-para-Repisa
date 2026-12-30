@@ -1,5 +1,6 @@
 package com.yumikata.app.ocr
 
+import com.yumikata.app.Models
 import com.yumikata.app.diagnostics.LiveStats
 import android.content.Context
 import android.graphics.Bitmap
@@ -12,8 +13,6 @@ import com.yumikata.app.ocr.core.RegionPreFilter
 import com.yumikata.app.ocr.registry.OcrModelManager
 import com.yumikata.app.ocr.registry.ocrLabel
 import com.yumikata.app.ocr.registry.selectionToken
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private const val TAG = "FrameReader"
 
@@ -63,7 +62,7 @@ interface FrameReader {
  * The on-device reader: [OcrManager.recognise] with the engine selected for the
  * request's language. It only reads; translation is the caller's waterfall.
  *
- * The whole read runs on [Dispatchers.Default]. One hop here keeps both off the UI thread for every
+ * The whole read runs on the reading thread ([Models]). One hop here keeps both off the UI thread for every
  * device read.
  */
 class DeviceFrameReader(
@@ -73,7 +72,7 @@ class DeviceFrameReader(
 
     override suspend fun read(bitmap: Bitmap, request: ReadRequest): FrameReading {
         request.beforeDeviceOcr?.invoke()
-        return withContext(Dispatchers.Default) {
+        return Models.reading {
             val prefs = Prefs(context)
             val ocr = ocrManager.recognise(
                 bitmap, request.sourceLangId, screenshotWidth = request.screenshotWidth,
@@ -88,6 +87,7 @@ class DeviceFrameReader(
             // keeps today's null provenance). Nothing found: the engine that looked.
             val attribution = if (ocr != null) attributionOf(ocr, context)
                 else noTextAttribution(context, request.sourceLangId)
+            attribution?.let { LiveStats.readBy(it.label) }
             FrameReading(ocr, attribution)
         }
     }

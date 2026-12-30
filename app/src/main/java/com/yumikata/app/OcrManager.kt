@@ -16,8 +16,6 @@ import com.yumikata.app.ocr.mangaocr.MangaOcrBridge
 import com.yumikata.app.ocr.registry.OcrEngineRegistry
 import com.yumikata.app.ocr.registry.OcrModelManager
 import androidx.core.graphics.get
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Public facade for on-device OCR.
@@ -51,20 +49,12 @@ class OcrManager private constructor() {
     /**
      * Drop every cached engine and close its native resources.
      *
-     * Wired only into [com.yumikata.app.PlayTranslateApplication.onTrimMemory]
-     * at [android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE] — the one
-     * signal that guarantees no foreground service (and therefore no in-flight
-     * OCR) is running. Calling this while [recognise] is mid-call would close an
-     * engine out from under its worker, so do NOT hook it into any UI-driven path.
+     * Waits for any [recognise] in flight, so it is safe from anywhere but inside one.
      */
-    fun releaseAll() {
-        registry.closeAll()
-        // manga-ocr's session lives off the registry (it's a refiner, not a cached
-        // engine); close it on the same quiescent TRIM_MEMORY_COMPLETE signal. This is
-        // the bridge's lock-free teardown — sound only because this path guarantees no
-        // in-flight OCR (the framework's documented quiescent point); interactive teardown
-        // uses the locked MangaOcrBridge.close() instead.
-        MangaOcrBridge.closeForTrim()
+    suspend fun releaseAll() {
+        Models.betweenReadings { registry.closeAll() }
+        // manga-ocr's session lives off the registry (it's a refiner, not a cached engine).
+        MangaOcrBridge.close()
     }
 
     /**
@@ -81,7 +71,7 @@ class OcrManager private constructor() {
      * session.
      */
     suspend fun warmUpEngine(source: SourceLangId) {
-        withContext(Dispatchers.Default) {
+        Models.reading {
             runCatching { registry.engineFor(source) }
         }
     }

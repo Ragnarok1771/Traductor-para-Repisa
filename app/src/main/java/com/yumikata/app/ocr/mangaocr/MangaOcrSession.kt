@@ -158,7 +158,7 @@ class MangaOcrSession private constructor(
             encoderPath: String,
             decoderPath: String,
             vocabPath: String,
-            numThread: Int = 4,
+            numThread: Int = MnnInterpreter.THREADS,
             precision: Int = 0,
         ): MangaOcrSession {
             ensureOpenCv()

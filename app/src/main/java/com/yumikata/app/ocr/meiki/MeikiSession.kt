@@ -330,7 +330,7 @@ class MeikiSession private constructor(
             detPath: String,
             recHorizontalPath: String,
             recVerticalPath: String,
-            numThread: Int = 4,
+            numThread: Int = MnnInterpreter.THREADS,
             precision: Int = 0,
             recPrecision: Int = precision,
         ): MeikiSession {

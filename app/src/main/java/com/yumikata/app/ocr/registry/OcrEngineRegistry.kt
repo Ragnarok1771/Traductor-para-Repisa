@@ -1,5 +1,6 @@
 package com.yumikata.app.ocr.registry
 
+import android.os.SystemClock
 import android.util.Log
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
@@ -43,7 +44,7 @@ class OcrEngineRegistry {
         // This is the single point where the real chosen→floor→empty fallback is
         // observable, so it reports the resolved backend alongside the engine.
         OcrModelManager.engineForSelected(id)?.let { (backend, engine) ->
-            return ResolvedOcr(engine, backend)
+            return ResolvedOcr(engine, backend).also { releaseUnused(backend) }
         }
         val profile = SourceLanguageProfiles[id]
         // A no-floor language (Cyrillic etc.) reaches here only if its mandatory
@@ -55,7 +56,20 @@ class OcrEngineRegistry {
             Log.w(TAG, "no OCR backend for '${id.code}' (no ML Kit floor, pack absent); returning empty engine")
             return ResolvedOcr(EmptyOcrEngine, null)
         }
-        return ResolvedOcr(engines.getOrPut(floor) { create(floor) }, floor)
+        return ResolvedOcr(engines.getOrPut(floor) { create(floor) }, floor).also { releaseUnused(floor) }
+    }
+
+    private val used = HashMap<OcrBackend, Long>()
+
+    /** Al cambiar de lector, el anterior se suelta cuando lleva un rato sin leer: ya no está leyendo y no ocupa memoria por si acaso. */
+    private fun releaseUnused(current: OcrBackend) = synchronized(used) {
+        val now = SystemClock.uptimeMillis()
+        used[current] = now
+        // La comparación de motores va y vuelve entre todos, y los suelta ella.
+        if (OcrModelManager.trialToken == null) for (old in used.filterValues { now - it > UNUSED_MS }.keys) {
+            used.remove(old)
+            engines.remove(old)?.close() ?: OcrModelManager.close(old)
+        }
     }
 
     /** Close + drop every cached engine. Caller must guarantee no in-flight OCR. */
@@ -101,5 +115,6 @@ class OcrEngineRegistry {
 
     private companion object {
         const val TAG = "OcrEngineRegistry"
+        const val UNUSED_MS = 20_000L
     }
 }

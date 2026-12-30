@@ -1,6 +1,8 @@
 package com.yumikata.app.ocr.paddle
 
 import android.graphics.Bitmap
+import android.os.Process
+import android.os.SystemClock
 import android.util.LruCache
 import com.yumikata.app.Zones
 import com.yumikata.app.diagnostics.LiveStats
@@ -83,6 +85,8 @@ class PaddleOcrSession private constructor(
         val stripVertical: Boolean = false,
         /** La letra menos segura: en un renglón largo la media la esconde. */
         val weakest: Float = 1f,
+        /** Cuántas letras no llegan a [DOUBTFUL]. */
+        val doubtful: Int = 0,
     )
 
     // ── Config 2/3: full PaddleOCR pipeline ──────────────────────────────────
@@ -154,10 +158,34 @@ class PaddleOcrSession private constructor(
         val ends = if (vertical) COLUMN_ENDS else LINE_ENDS
         val once = recognizeStrip(srcMat, quad, ends, 0.0) ?: return null
         if (once.weakest >= DOUBTFUL) return once
+        if (!worthAgain(once)) {
+            LiveStats.twiceSpared++
+            return once
+        }
+        // Con el fondo en marcha los píxeles cambian y el renglón es el mismo: lo que dio la segunda lectura sigue valiendo.
+        val key = once.text to (Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y) / Math.hypot(quad[3].x - quad[0].x, quad[3].y - quad[0].y) * 2).roundToInt()
+        settled.get(key)?.let {
+            LiveStats.twiceRemembered++
+            return if (it.confidence > once.confidence) it else once
+        }
         LiveStats.linesTwice++
-        val again = recognizeStrip(srcMat, quad, LINE_ENDS, SIDES) ?: return once
-        return if (isBetter(again, once)) again else once
+        val clock = SystemClock.uptimeMillis()
+        val cpu = Process.getElapsedCpuTime()
+        val again = recognizeStrip(srcMat, quad, LINE_ENDS, SIDES)
+        LiveStats.twiceMs += SystemClock.uptimeMillis() - clock
+        LiveStats.twiceCpuMs += Process.getElapsedCpuTime() - cpu
+        val best = if (again != null && isBetter(again, once)) again else once
+        when {
+            best.text != once.text -> LiveStats.twiceBetter++
+            again?.text == once.text -> LiveStats.twiceSame++
+            else -> LiveStats.twiceDiscarded++
+        }
+        settled.put(key, best)
+        return best
     }
+
+    /** Lo que quedó de cada renglón que ya se leyó dos veces, por su texto y su forma. */
+    private val settled = LruCache<Pair<String, Int>, CropResult>(256)
 
     /** [quad] recortado con esos márgenes y leído. */
     private fun recognizeStrip(srcMat: Mat, quad: Array<Point>, ends: Double, sides: Double): CropResult? {
@@ -358,9 +386,6 @@ class PaddleOcrSession private constructor(
         private val RED = levels[0]
         private val GREEN = levels[1]
         private val BLUE = levels[2]
-        const val THREADS = 4
-        /** El adaptativo trabaja menos, así que con un hilo menos tarda parecido y deja un núcleo más al juego. */
-        const val ADAPTIVE_THREADS = 3
 
         /** Una zona más pequeña que esto se busca siempre a tamaño completo: cuesta muy poco. */
         private const val QUICK_FROM = 300_000
@@ -391,12 +416,18 @@ class PaddleOcrSession private constructor(
         /** Con una letra menos segura que esto el renglón se lee otra vez, con otro recorte y una sola vez. */
         private const val DOUBTFUL = 0.8f
 
+        /** Por debajo de esto no es un renglón con una letra dudosa: son piedras, ramas o adornos, y releerlos no los convierte en texto. */
+        private const val PROMISING = 0.6f
+
+        /** Si una segunda lectura puede servir: parece texto de verdad, con letras que traducir, y solo falla una parte. */
+        internal fun worthAgain(once: CropResult): Boolean {
+            val letters = once.text.count { it.isLetter() }
+            return letters >= 2 && once.confidence >= PROMISING && once.doubtful * 2 <= once.chars.size
+        }
+
         /** La segunda lectura solo vale si es más segura en todo y no ha perdido letras. */
         internal fun isBetter(again: CropResult, once: CropResult) =
             again.confidence > once.confidence && again.weakest > once.weakest && again.text.length >= once.text.length
-
-        /** Solo la comparación de motores lo pone, y vale para las sesiones que se abran después. */
-        @Volatile var trialThreads: Int? = null
 
         /** Pure CTC greedy decode (no session state; [labels] is the resolved table,
          *  index 0 = blank). [logits] is shape 1,T,C (softmax already applied for
@@ -418,6 +449,7 @@ class PaddleOcrSession private constructor(
             var probSum = 0f
             var weakest = 1f
             var probCount = 0
+            var doubtful = 0
             for (ti in 0 until t) {
                 val off = ti * c
                 var best = 0; var bestV = logits[off]
@@ -431,11 +463,12 @@ class PaddleOcrSession private constructor(
                     sb.append(label)
                     probSum += bestV; probCount++
                     weakest = minOf(weakest, bestV)
+                    if (bestV < DOUBTFUL) doubtful++
                 }
                 prev = best
             }
             val conf = if (probCount > 0) probSum / probCount else 0f
-            return CropResult(sb.toString(), conf, chars, weakest = weakest)
+            return CropResult(sb.toString(), conf, chars, weakest = weakest, doubtful = doubtful)
         }
 
         @Volatile private var cvLoaded = false
@@ -469,9 +502,8 @@ class PaddleOcrSession private constructor(
         ): PaddleOcrSession {
             ensureOpenCv()
             val keys = File(keysPath).readLines()
-            val numThread = trialThreads ?: if (adaptive) ADAPTIVE_THREADS else THREADS
-            val det = MnnInterpreter.fromFile(detModelPath, numThread, precision)
-            val rec = MnnInterpreter.fromFile(recModelPath, numThread, recPrecision)
+            val det = MnnInterpreter.fromFile(detModelPath, precision = precision)
+            val rec = MnnInterpreter.fromFile(recModelPath, precision = recPrecision)
             Log.i(TAG, "PaddleOcrSession: det=$detModelPath rec=$recModelPath keys=${keys.size}")
             return PaddleOcrSession(det, rec, keys, detLimitSide, adaptive)
         }

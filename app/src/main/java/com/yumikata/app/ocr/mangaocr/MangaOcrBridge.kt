@@ -27,7 +27,6 @@ object MangaOcrBridge {
     /** Guards both session USE ([withRecognizer]) and interactive teardown ([close]). */
     private val lock = Mutex()
 
-    // @Volatile for visibility of [closeForTrim]'s lock-free writes (the quiescent path).
     @Volatile private var session: MangaOcrSession? = null
     @Volatile private var triedInit = false
 
@@ -37,7 +36,7 @@ object MangaOcrBridge {
      * .ocr.core.TextRecognizer] interface) so the refiner can drive the budgeted decode
      * overload. Returns null (block NOT run) when the model isn't loadable — the caller's
      * base result then stands. The recognizer's per-frame bitmap→BGR cache is released on
-     * exit; the session is reused across frames (closed only by [close] / [closeForTrim]).
+     * exit; the session is reused across frames (closed only by [close]).
      */
     suspend fun <T> withRecognizer(block: suspend (MangaOcrRecognizer) -> T): T? =
         lock.withLock {
@@ -55,30 +54,20 @@ object MangaOcrBridge {
      * [withRecognizer] and can never close the session mid-decode. Suspends — call it
      * from a coroutine.
      */
-    suspend fun close() = lock.withLock { closeLocked() }
-
-    /**
-     * Lock-FREE teardown for [com.yumikata.app.OcrManager.releaseAll] at
-     * TRIM_MEMORY_COMPLETE ONLY — that signal guarantees no foreground service and so no
-     * in-flight OCR (the same quiescence the registry engines rely on). Never call it off
-     * that path.
-     */
-    fun closeForTrim() = closeLocked()
+    suspend fun close() = lock.withLock {
+        session?.close(); session = null; triedInit = false
+    }
 
     /** Re-arm lazy session init after a (re)provision gesture (toggle-on, download, app
      *  start) so a prior transient [MangaOcrSession.create] failure — or a not-yet-present
      *  model — doesn't stay latched for the rest of the process (the latch otherwise only
-     *  clears on [close]/[closeForTrim], i.e. delete or TRIM). Clears only the "already
+     *  clears on [close]). Clears only the "already
      *  tried" flag; a live session is untouched, since [sessionOrNull] returns it before
      *  the latch check. Safe off-lock: [triedInit] is @Volatile and a race with an
      *  in-flight [sessionOrNull] is benign (at worst one extra init attempt). */
     fun rearmInit() { triedInit = false }
 
-    private fun closeLocked() {
-        session?.close(); session = null; triedInit = false
-    }
-
-    /** Caller holds [lock] (or is the quiescent TRIM path). Lazily builds the session and
+    /** Caller holds [lock]. Lazily builds the session and
      *  latches [triedInit] so a missing/broken model isn't retried every frame. */
     private fun sessionOrNull(): MangaOcrSession? {
         session?.let { return it }

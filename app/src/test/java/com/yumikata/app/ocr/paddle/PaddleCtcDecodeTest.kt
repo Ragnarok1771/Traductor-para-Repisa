@@ -41,6 +41,17 @@ class PaddleCtcDecodeTest {
     }
 
     @Test
+    fun `solo se lee dos veces lo que parece texto y falla en parte`() {
+        fun line(text: String, confidence: Float, doubtful: Int) =
+            PaddleOcrSession.CropResult(text, confidence, text.map { PaddleOcrSession.DecodedChar("$it", 0, 0f) }, weakest = .5f, doubtful = doubtful)
+        assertTrue(PaddleOcrSession.worthAgain(line("Amatite Ore", .93f, 1)))
+        assertTrue(PaddleOcrSession.worthAgain(line("戦闘", .75f, 1)))
+        for (scenery in listOf(line("vlI1", .45f, 3), line("Il1vI", .7f, 4), line("12/50", .8f, 1), line("A", .7f, 1))) {
+            assertTrue("$scenery", !PaddleOcrSession.worthAgain(scenery))
+        }
+    }
+
+    @Test
     fun `basic decode carries text, UTF-16 offsets, and monotonic fractions`() {
         val labels = listOf("", "A", "B", "C")          // index 0 = blank
         val r = decode(listOf(1, 2, 3), labels)

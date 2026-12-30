@@ -17,7 +17,6 @@ import com.yumikata.app.translation.BergamotBackend
 import com.yumikata.app.translation.MlKitBackend
 import com.yumikata.app.translation.Qwen35Mnn2bBackend
 import com.yumikata.app.translation.TranslationBackendRegistry
-import com.yumikata.app.translation.mnn.MnnTranslator
 import com.yumikata.app.overlay.OwnWindows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -221,22 +220,7 @@ class PlayTranslateApplication : Application() {
         }
     }
 
-    /**
-     * Drop cached ML Kit OCR recognizers when the system signals the process
-     * is at the top of the background LRU kill list. A foreground service
-     * keeps the process out of that bucket, so this only fires when our
-     * CaptureService has stopped — guaranteeing no recognise() call is in
-     * flight to race with the close. See [OcrManager.releaseAll] for why
-     * uninstall paths can't free recognizers directly.
-     *
-     * Skipped in debug builds because the "Show OCR boxes" debug overlay
-     * (gated to BuildConfig.DEBUG in SettingsRenderer) drives an OCR loop
-     * out of the accessibility service, which has no foreground-service
-     * weight class. With that loop running, the process can hit
-     * TRIM_MEMORY_COMPLETE while OcrManager.recognise() is mid-call. The
-     * cache is bounded at one recognizer per backend (~5 entries); the
-     * dev-only "leak" isn't worth the complexity of refcounting.
-     */
+    /** Last call before the system kills the process: drop every model. */
     // Suppress TRIM_MEMORY_COMPLETE's API-35 deprecation: Android 15+ stopped
     // delivering most TRIM_MEMORY_* levels (the OS reclaims memory itself
     // instead of asking apps). There's no replacement signal for "you're at
@@ -247,25 +231,10 @@ class PlayTranslateApplication : Application() {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (BuildConfig.DEBUG) return
         if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
-            OcrManager.instance.releaseAll()
-            // OCR pack *disk* reclaim is intentionally NOT done here: freeing disk
-            // doesn't relieve RAM pressure, and an unguarded sweep at TRIM can race
-            // a backgrounded in-flight pack download (deleting a just-installed
-            // pack). Orphaned OCR packs are swept at the next launch instead
-            // (MainActivity, post-settle quiescence) — see OcrModelManager.sweepOrphans.
-            // Drop the on-device LLM model + KV cache / scratch (E2B's working
-            // set is ~3.3 GB on Thor; Qwen-MNN's is ~1 GB). At
-            // TRIM_MEMORY_COMPLETE we're at the top of the LRU kill list;
-            // freeing now might defer the kill, and if it doesn't we lose
-            // nothing. Mutex-serialized inside [MnnTranslator.unloadModel]
-            // so it can't race an in-flight translate(). Async because the
-            // engine's cleanUp() does runBlocking on its own dispatcher and
-            // we don't want to ANR the main thread that delivered onTrimMemory.
-            appScope.launch {
-                MnnTranslator.getInstance(this@PlayTranslateApplication).unloadModel()
-            }
+            // OCR pack *disk* reclaim is intentionally NOT done here: orphaned packs are swept at
+            // the next launch instead (MainActivity) — see OcrModelManager.sweepOrphans.
+            appScope.launch { Models.release(this@PlayTranslateApplication) }
         }
     }
 }

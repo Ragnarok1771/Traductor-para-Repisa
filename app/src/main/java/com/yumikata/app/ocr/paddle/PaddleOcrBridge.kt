@@ -2,6 +2,7 @@ package com.yumikata.app.ocr.paddle
 
 import android.content.Context
 import android.util.Log
+import com.yumikata.app.language.OcrBackend
 import com.yumikata.app.language.PackIntegrity
 import com.yumikata.app.ocr.composites.DetectThenRecognize
 import com.yumikata.app.ocr.core.OcrEngine
@@ -14,8 +15,8 @@ import java.io.File
  * session that pairs the **APK-bundled shared detector** with the selected
  * language's **recognizer pack**, caching engine+session by (recognizer pack
  * key, speed tier) — the same pack can be open at both tiers. Construction is
- * lazy + read-only; sessions close ONLY at the quiescent teardown via [close],
- * never on a selection switch.
+ * lazy + read-only; sessions close between readings ([com.yumikata.app.Models]):
+ * when their reader is replaced, some time after stopping, or on delete.
  *
  * Detector: bundled `assets/ocr/paddle_det.mnn`, copied once to
  * `noBackupFilesDir/ocr/`. Recognizer pack (`noBackupFilesDir/models/<recPackKey>/`):
@@ -44,6 +45,9 @@ object PaddleOcrBridge {
         return DetectThenRecognize(PaddleDetector(s), PaddleRecognizer(s)).also { engines[key] = it }
     }
 
+    @Synchronized
+    fun loaded(): List<OcrBackend.Paddle> = sessions.keys.map { OcrBackend.Paddle(it.recPackKey, it.fast, it.adaptive, it.hybrid) }
+
     /** True if ANY tier of [recPackKey] holds a live session (sweep must not
      *  delete its files). */
     @Synchronized
@@ -54,11 +58,15 @@ object PaddleOcrBridge {
      *  No-op if none is held; unlike [close] it leaves every other pack's live
      *  sessions intact. */
     @Synchronized
-    fun close(recPackKey: String) {
-        for (key in sessions.keys.filter { it.recPackKey == recPackKey }) {
-            engines.remove(key)?.let { runCatching { it.close() } }
-            sessions.remove(key)?.let { runCatching { it.close() } }
-        }
+    fun close(recPackKey: String) = sessions.keys.filter { it.recPackKey == recPackKey }.forEach(::close)
+
+    /** Close one speed tier, when another reader has taken its place. */
+    @Synchronized
+    fun close(tier: OcrBackend.Paddle) = close(Key(tier.recPackKey, tier.fast, tier.adaptive, tier.hybrid))
+
+    private fun close(key: Key) {
+        engines.remove(key)?.let { runCatching { it.close() } }
+        sessions.remove(key)?.let { runCatching { it.close() } }
     }
 
     private fun sessionFor(ctx: Context, key: Key): PaddleOcrSession? {

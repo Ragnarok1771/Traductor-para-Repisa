@@ -614,6 +614,7 @@ class CaptureService : Service() {
         }
         if (_sessionState.value == next) return
         _sessionState.value = next
+        Models.inUse(this, next != SessionState.STOPPED && next != SessionState.READY)
         PlayTranslateTileService.TileSync.refresh(this)
     }
 
@@ -794,6 +795,7 @@ class CaptureService : Service() {
         if (!notificationShows()) return
 
         LiveStats.reset()
+        serviceScope.launch(Dispatchers.Default) { LiveStats.memoryBefore = com.yumikata.app.diagnostics.EngineTrial.memoryMb() }
         liveFeedback?.dispose()
         dismissSlowOcrPrompt()
         liveFeedback = LiveSessionFeedback(
@@ -1504,6 +1506,7 @@ class CaptureService : Service() {
         try {
             Log.i(TAG, "stopCaptureSession($reason)")
             LiveStats.stopped(reason)
+            com.yumikata.app.diagnostics.SessionReport.save(this)
             kotlin.concurrent.thread(name = "cache-guardar") { TranslationCache.shared.save() }
             holdActive = false
             hotkeyActive = false

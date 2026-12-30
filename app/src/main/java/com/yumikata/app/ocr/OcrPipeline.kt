@@ -77,7 +77,7 @@ object OcrPipeline {
         darkBackgroundProvider: () -> Boolean,
         regionPreFilter: com.yumikata.app.ocr.core.RegionPreFilter? = null,
         block: suspend (Recognition) -> T,
-    ): T = withContext(Dispatchers.Default) {
+    ): T = com.yumikata.app.Models.reading {
         // Engine + dark-background inputs are resolved HERE, not as eager
         // call-site arguments: building a first-use Meiki/Paddle engine does a
         // native MNN load + OpenCV init, and the dark-bg sample reads bitmap
@@ -90,8 +90,11 @@ object OcrPipeline {
         val scaleFactor =
             if (processed === bitmap) 1f else processed.width.toFloat() / bitmap.width
         try {
-            val recognized = LiveStats.timed(LiveStats.Stage.OCR) {
-                engine.recognize(OcrImage(processed, sourceLang, screenshotWidth, regionPreFilter))
+            LiveStats.recognizing = true
+            val recognized = try {
+                LiveStats.timed(LiveStats.Stage.OCR) { engine.recognize(OcrImage(processed, sourceLang, screenshotWidth, regionPreFilter)) }
+            } finally {
+                LiveStats.recognizing = false
             }
             // Shared text normalization (pipe-trim / UI-decoration / noise) for EVERY
             // engine — folds in passes that used to live only in the ML Kit adapter, so

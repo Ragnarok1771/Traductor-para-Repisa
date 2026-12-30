@@ -12,8 +12,8 @@ import java.io.File
  * Builds a [DetectThenRecognize] (Meiki detector + char-detection recognizer) over
  * a session loaded from an installed OCR pack dir, caching the engine+session by
  * pack key. Construction is lazy + read-only (safe any thread/time); sessions are
- * closed ONLY at the quiescent teardown via [close] — never on a selection switch
- * — so a live capture is never torn out from under itself.
+ * closed only between readings ([com.yumikata.app.Models]), so a live capture is
+ * never torn out from under itself.
  *
  * Pack layout (`noBackupFilesDir/models/<packKey>/`): `det.mnn`,
  * `rec_horizontal.mnn`, `rec_vertical.mnn`. Missing files → null → ML Kit floor.
@@ -32,6 +32,9 @@ object MeikiBridge {
         val s = sessionFor(ctx, packKey) ?: return null
         return DetectThenRecognize(MeikiDetector(s), MeikiRecognizer(s)).also { engines[packKey] = it }
     }
+
+    @Synchronized
+    fun loaded(): Set<String> = sessions.keys.toSet()
 
     /** True if a live session for [packKey] is held (sweep must not delete its files). */
     @Synchronized

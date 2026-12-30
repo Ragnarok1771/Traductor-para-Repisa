@@ -145,19 +145,30 @@ class MnnInterpreter private constructor() : Closeable {
         }
 
         /**
+         * MNN has ONE pool per process, sized by the first session, and every pool thread spins while any
+         * session runs, wanted or not: all sessions ask for the same number.
+         */
+        const val THREADS = 3
+
+        /** Threads the process pool really has; 0 until the first model loads. */
+        @Volatile var pool = 0
+            private set
+
+        /**
          * Load an MNN model (`.mnn`) from [path].
          *
-         * @param numThread CPU threads for the session (default 4).
+         * @param numThread CPU threads for the session (default [THREADS]).
          * @param precision 0 = Normal (spike baseline), 1 = High (force fp32),
          *   2 = Low (fp16 on ARM — faster, typical mobile deployment).
          * @throws IllegalStateException if the model fails to load.
          */
         @JvmStatic
         @JvmOverloads
-        fun fromFile(path: String, numThread: Int = 4, precision: Int = 0): MnnInterpreter {
+        fun fromFile(path: String, numThread: Int = THREADS, precision: Int = 0): MnnInterpreter {
             ensureLib()
             val inst = MnnInterpreter()
             inst.handle = inst.nativeCreate(path, numThread, precision)
+            if (pool == 0 && inst.handle != 0L) pool = numThread
             check(inst.handle != 0L) { "MNN failed to load model: $path (see logcat tag 'mnn-chat')" }
             return inst
         }

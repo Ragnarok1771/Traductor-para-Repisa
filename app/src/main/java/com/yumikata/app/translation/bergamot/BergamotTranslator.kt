@@ -4,11 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.playtranslate.bergamot.BergamotNative
-import kotlinx.coroutines.asCoroutineDispatcher
+import com.yumikata.app.Models
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.concurrent.Executors
 
 /**
  * Process-singleton wrapper around the slimt (Bergamot) engine. One Blocking
@@ -29,9 +28,7 @@ class BergamotTranslator private constructor(private val context: Context) {
     // translate from the main thread, which would jank the UI / risk an ANR.
     // Single-threaded ⇒ inherently serialized; the mutex stays as defense for the
     // evict/close lifecycle paths.
-    private val engineExecutor =
-        Executors.newSingleThreadExecutor { r -> Thread(r, "bergamot-engine") }
-    private val engineDispatcher = engineExecutor.asCoroutineDispatcher()
+    private val engineDispatcher = Models.worker("bergamot-engine")
 
     @Volatile private var serviceHandle: Long = 0L
 
@@ -82,15 +79,8 @@ class BergamotTranslator private constructor(private val context: Context) {
      * the process). The [INSTANCE] reset at the end is only a failsafe.
      */
     fun close() {
-        runCatching {
-            for (h in models.values) BergamotNative.destroyModel(h)
-            models.clear()
-            if (serviceHandle != 0L) {
-                BergamotNative.destroyService(serviceHandle)
-                serviceHandle = 0L
-            }
-        }.onFailure { Log.w(TAG, "close() encountered $it (ignored)") }
-        engineExecutor.shutdown()
+        runCatching { destroy() }.onFailure { Log.w(TAG, "close() encountered $it (ignored)") }
+        engineDispatcher.close()
         // Failsafe only. By design nothing closes the shared singleton —
         // production never does, and tests own their own instance via
         // createForTest (for which INSTANCE !== this, so this is a no-op). But if
@@ -98,6 +88,23 @@ class BergamotTranslator private constructor(private val context: Context) {
         // getInstance() rebuilds instead of returning this shut-down instance.
         synchronized(Companion) {
             if (INSTANCE === this) INSTANCE = null
+        }
+    }
+
+    /** Las direcciones cargadas, para el diagnóstico. */
+    @Volatile var loaded: List<String> = emptyList()
+        private set
+
+    /** Suelta los modelos y el motor; la próxima traducción los vuelve a cargar. */
+    suspend fun release(): Unit = withContext(engineDispatcher) { mutex.withLock { destroy() } }
+
+    private fun destroy() {
+        for (h in models.values) BergamotNative.destroyModel(h)
+        models.clear()
+        loaded = emptyList()
+        if (serviceHandle != 0L) {
+            BergamotNative.destroyService(serviceHandle)
+            serviceHandle = 0L
         }
     }
 
@@ -139,6 +146,7 @@ class BergamotTranslator private constructor(private val context: Context) {
         )
         check(handle != 0L) { "Bergamot loadModel failed for ${files.direction}" }
         models[files.direction] = handle
+        loaded = models.keys.map { "Bergamot $it" }
         return handle
     }
 

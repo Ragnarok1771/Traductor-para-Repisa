@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.yumikata.app.Prefs
 import com.yumikata.app.filter.TextFilter
@@ -26,7 +27,7 @@ import kotlinx.coroutines.withContext
  */
 class AutoLanguage(private val context: Context) {
 
-    private val recognizer by lazy { TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()) }
+    private var recognizer: TextRecognizer? = null
     private var lastProbeAt = 0L
     private var pending: SourceLangId? = null
 
@@ -36,6 +37,8 @@ class AutoLanguage(private val context: Context) {
             else SystemClock.uptimeMillis() + lastProbeAt + PROBE_INTERVAL_MS - SystemClock.elapsedRealtime()
 
     fun reset() {
+        recognizer?.close()
+        recognizer = null
         lastProbeAt = 0L
         pending = null
     }
@@ -67,7 +70,8 @@ class AutoLanguage(private val context: Context) {
     }
 
     private suspend fun read(frame: Bitmap): List<String> = try {
-        recognizer.process(InputImage.fromBitmap(frame, 0)).awaitUninterrupted()
+        val reader = recognizer ?: TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()).also { recognizer = it }
+        reader.process(InputImage.fromBitmap(frame, 0)).awaitUninterrupted()
             .textBlocks.flatMap { b -> b.lines.map { it.text } }
     } catch (e: CancellationException) {
         throw e

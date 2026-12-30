@@ -205,6 +205,17 @@ object OcrModelManager {
         helper(packKey).delete(ctx)
     }
 
+    /** Los lectores nativos cargados, por su nombre. */
+    fun loaded(ctx: Context): List<String> = PaddleOcrBridge.loaded().map { it.ocrLabel(ctx) } + MeikiBridge.loaded().map { "Meiki" }
+
+    fun close(backend: OcrBackend) {
+        when (backend) {
+            is OcrBackend.Meiki -> MeikiBridge.close(backend.packKey)
+            is OcrBackend.Paddle -> PaddleOcrBridge.close(backend)
+            else -> Unit
+        }
+    }
+
     /** Quiescent teardown: close every bridge session + engine cache. Caller must
      *  guarantee no in-flight OCR (wired from OcrManager.releaseAll at TRIM_MEMORY). */
     fun closeAll() {
@@ -239,3 +250,14 @@ fun OcrBackend.ocrLabel(ctx: Context): String = when (this) {
     else -> "ML Kit"
 }
 
+/** Para qué sirve cada lector, en una frase. */
+fun OcrBackend.ocrSummary(): String? = when (this) {
+    is OcrBackend.Meiki -> "Hecho para japonés de videojuegos en horizontal."
+    is OcrBackend.Paddle ->
+        if (fast) "El más ágil y el que menos trabajo da a la consola."
+        else if (adaptive) "Lee rápido y repasa con más cuidado lo dudoso. Gasta más."
+        else if (hybrid) "Experimental: combina dos lectores para comparar resultados."
+        else "El más minucioso y el más lento. Para letra difícil o «Una captura»."
+    is OcrBackend.Tesseract -> null
+    else -> "Alternativa ligera, siempre disponible."
+}
