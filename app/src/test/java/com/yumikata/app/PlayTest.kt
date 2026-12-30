@@ -439,3 +439,60 @@ class PlayLongTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
         assertTrue("$result", result.full <= 23 * 4)
     }
 }
+
+/**
+ * Lo que la consola tenía y las partidas de arriba no: rótulos pegados al mundo, cifras de daño que saltan, piedras y ramas que el
+ * lector toma por letras, un contador en el HUD y andar a tirones. Una mide el gasto; la otra, que los textos de verdad salgan igual.
+ */
+class PlayWildTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
+    private val random = java.util.Random(11)
+    /** Lo que va pegado al mundo: el texto y dónde está en él. */
+    private val world = listOf("Old Miller", "Herb Seller", "Gate Guard", "Fisherman", "Il1vI rl", "vVlI l1", "l1I1 vl", "rlvI1", "IlI1l", "vlr1I v")
+        .mapIndexed { i, t -> Triple(text(t, 0, 0, loose = true), 150f + i * 290f, 180 + i * 67 % 230) }
+    private val hits = ArrayList<Pair<LiveGame.Word, Int>>()
+
+    private fun carry(at: Int) {
+        for ((w, there, top) in world) {
+            val left = ((there - x + 2_880) % 2_880).toInt()
+            w.at = Rect(left, top, left + w.text.length * 11, top + 22)
+            if (left in 0..940 - w.at.width()) { if (w !in game.words) game.words += w } else game.words -= w
+        }
+        hits.removeAll { (w, born) -> (at - born > 700).also { if (it) game.words -= w else w.at = Rect(w.at).apply { offset(0, -3) } } }
+        if (fight && at % 350 == 0) text("${100 + random.nextInt(900)}", 300 + random.nextInt(360), 200 + random.nextInt(140), loose = true).let { hits += it to at; game.words += it }
+    }
+
+    private fun report(what: String) = println("SALVAJE $what: retiradas ${LiveStats.lifted} · nada nuevo ${LiveStats.readsNothingNew} · sin texto ${LiveStats.readsEmpty} · en marcha ${LiveStats.partialInMotion}+${LiveStats.fullInMotion} · por ${LiveStats.fullReasons}")
+
+    @Test fun `andar a tirones por un mundo con rotulos`() {
+        begin()
+        val from = game.words.toList()
+        run("mundo con rótulos", 90) { at ->
+            val t = at % 9_000
+            speed = when { t < 2_200 -> 8f; t < 3_000 -> 0f; t < 4_600 -> 11f; t < 5_200 -> 0f; t < 7_600 -> 5f; else -> 0f }
+            fight = at in 45_000 until 65_000
+            carry(at)
+        }
+        report("mundo con rótulos")
+        assertTrue(game.words.containsAll(from))
+    }
+
+    @Test fun `los avisos y dialogos salen entre rotulos y golpes`() {
+        begin()
+        val says = listOf("The bridge is out again", "Take the forest path", "Mind the wolves tonight", "We rest at the old mill", "Something is moving there")
+        val shown = ArrayList<Int>()
+        var now: LiveGame.Word? = null
+        var since = 0
+        var first = -1
+        run("avisos entre golpes", 60) { at ->
+            speed = if (at % 3_000 < 2_100) 7f else 0f
+            fight = at / 12_000 % 2 == 1
+            carry(at)
+            if (at % 6_000 == 1_000) { now = text(says[at / 6_000 % 5] + " " + "abcdefghij"[at / 6_000], 260, 440, loose = at / 6_000 % 2 == 0).also { game.words += it }; since = at; first = -1 }
+            if (at % 6_000 == 4_800) { now?.let { game.words -= it }; shown += first; now = null }
+            now?.let { if (first < 0 && it.text in seen()) first = at - since }
+        }
+        report("avisos entre golpes")
+        println("SALVAJE avisos: $shown")
+        assertTrue("$shown", shown.none { it < 0 } && shown.count { it > 1_800 } <= 1)
+    }
+}
