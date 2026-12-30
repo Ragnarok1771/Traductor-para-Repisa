@@ -45,6 +45,8 @@ internal class ReadMemory {
         readAreas: suspend (areas: List<Rect>?, around: List<String>) -> OverlayToolkit.OcrPipelineRead,
     ): OverlayToolkit.OcrPipelineRead {
         if (screen == null) return readAreas(null, emptyList()).also { LiveStats.fullRead("sin nada con que comparar") }
+        // Lo que solo cambió de luz: se sigue comparando con lo que se leyó.
+        val dimmed = ArrayList<Rect>()
         var why = full
         val last = known.lastOrNull()?.takeIf { it.key == key && it.screen.fits(screen) }
         var base: Known? = null
@@ -55,6 +57,14 @@ internal class ReadMemory {
             val near = (if (held != null) listOfNotNull(last) else known).filter { it.key == key && it.screen.fits(screen) && !it.read.underCard }
                 .map { it to screen.differing(it.screen, mask) }.minByOrNull { (_, d) -> d.count { it } }
             if (near != null) {
+                // Otra luz lo cambia todo un poco y no escribe nada: se lee lo que cambia de verdad, y el repaso del fondo lo mira todo.
+                if (held == null && cause != LookGate.Why.PERIODIC.title && near.second.count { it } * 2 > screen.blocks) {
+                    val real = screen.changed(near.first.screen, mask, Relief.LIGHT)
+                    if (real.count { it } * 4 < screen.blocks) for (b in real.indices) if (near.second[b] && !real[b]) {
+                        near.second[b] = false
+                        dimmed += screen.rectOf(b)
+                    }
+                }
                 // Con la escena en marcha no se vuelve a leer donde estaba lo que se fue con ella: basta con olvidarlo.
                 val from = if (held == null) near.first else near.first.still(screen)
                 areas = areas(from, screen, near.second, covered, background, held)
@@ -99,7 +109,6 @@ internal class ReadMemory {
             fresh == null -> { LiveStats.reusedReads++; base.read }
             else -> join(base, fresh, areas, screen)
         }
-        if ((base == null || fresh != null) && complete.result == null) LiveStats.readsEmpty++
         LiveStats.surface(if (base == null) 1f else part(areas, screen))
         // Lo tapado no se ha visto: se arrastra de la última pantalla, que es la que se tapó.
         val hidden = if (covered.isEmpty()) emptyList() else last?.groups.orEmpty().filter { under(it.bounds, covered, screen) }
@@ -111,6 +120,7 @@ internal class ReadMemory {
             val found = fresh?.result?.ocrResult?.groups.orEmpty()
             val blank = if (base == null) emptyList() else base.blank.filter { b -> areas.none { Rect.intersects(it, b) } } +
                 areas.filter { a -> found.none { hits(a, it.bounds, screen) } }.map { Rect(it).apply { inset(MARGIN, MARGIN) } }
+            if (base != null) whole.patch(base.screen, dimmed.filter { r -> areas.none { Rect.intersects(it, r) } })
             if (areas.isEmpty()) known.removeAll { it.screen === base?.screen }
             known.addLast(Known(whole, key, complete.with(complete.groupsOutside(covered, screen) + hidden, last?.read?.result), blank))
             if (known.size > SCREENS) known.removeFirst()
@@ -118,9 +128,12 @@ internal class ReadMemory {
         return if (base == null || covered.isEmpty()) complete else complete.with(complete.groupsOutside(covered, screen))
     }
 
-    /** Sin los textos que ya no están en [now]. */
-    private fun Known.still(now: Relief) = groups.filter { !now.left(screen, Rect(it.bounds).apply { offset(now.crop.left, now.crop.top) }) }
-        .let { if (it.size == groups.size) this else Known(screen, key, read.with(it), blank) }
+    /** Sin los textos que ya no están en [now]; si se lee ahí, se lee el sitio entero, que lo que se escribe en él puede ir por la mitad. */
+    private fun Known.still(now: Relief): Known {
+        fun OcrManager.OcrGroup.at() = Rect(bounds).apply { offset(now.crop.left, now.crop.top) }
+        val (left, stay) = groups.partition { now.left(screen, it.at()) }
+        return if (left.isEmpty()) this else Known(screen, key, read.with(stay), blank + left.map { it.at() })
+    }
 
     /** Las zonas que leer para que [base] vuelva a ser lo que hay en la pantalla, en coordenadas de la captura. */
     private fun areas(base: Known, now: Relief, differs: BooleanArray, covered: List<Rect>, background: BooleanArray, held: BooleanArray?): List<Rect> {

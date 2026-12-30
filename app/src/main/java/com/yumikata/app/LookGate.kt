@@ -325,6 +325,8 @@ internal class LookGate {
         // Y algo muy pequeño, si las últimas lecturas no trajeron nada, espera a que se haya descansado lo que costó leer.
         val soonest = if (worthy < SCREEN_BLOCKS && idleReads >= 2) readAtMs + tookMs * WORK_SHARE else 0
         if (!forced && (worthy == 0 || nowMs < soonest)) return skip().also { recheckAtMs = if (worthy == 0) nowMs + CALM_MS else maxOf(soonest, nowMs + STEP_MS) }
+        // Casi todo lo que parece texto acaba de salir y aún no se sabe si está fijo: en la siguiente mirada se lee junto.
+        if (!forced && soon.count { it }.let { it >= SCREEN_BLOCKS && worthy * 2 < it } && ++peeks <= MAX_PEEKS) return Look.SETTLING
         peeks = 0
         val area = spread(due, now)
         for (b in 0 until now.blocks) background[b] = !area[b]
@@ -359,8 +361,8 @@ internal class LookGate {
         unread = BooleanArray(background.size) { background[it] && held?.get(it) != true }
         strokes.learn(background, keep = held)
         if (background.none { it }) sweptAtMs = atMs
-        // Hallar algo en un sitio no dice nada de los demás.
-        if (held != null) last?.let { now -> for (b in background.indices) if (!background[b]) barren[b] = now.around(b).none { a -> texts.any { Rect.intersects(it, now.rectOf(a)) } } }
+        // Hallar algo en un sitio no dice nada de los demás, y donde no había ni un trazo no se ha descartado nada.
+        if (held != null) last?.let { now -> for (b in background.indices) if (!background[b]) barren[b] = strokes.anchored[b] && now.around(b).none { a -> texts.any { Rect.intersects(it, now.rectOf(a)) } } }
         if (halted) {
             haltBefore = haltReadAt
             haltReadAt = atMs
@@ -369,16 +371,33 @@ internal class LookGate {
         halted = false
         if (tookMs > 0) this.tookMs = if (this.tookMs == 0L) tookMs else (this.tookMs * 2 + tookMs) / 3
         readAtMs = atMs
-        if (!foundNew) LiveStats.readsNothingNew++
+        LiveStats.readFor(why.title)
+        if (!foundNew) {
+            LiveStats.readsNothingNew++
+            if (texts.isEmpty()) LiveStats.readsEmpty++
+        }
         idleReads = if (foundNew) idleReads / 2 else minOf(idleReads + 1, MAX_IDLE)
         skips = 0
         deadlineMs = null
         recheckAtMs = if (sceneSince != 0L) atMs + tookMs + STEP_MS else if (unread.any { it }) atMs + CALM_MS else null
     }
 
-    /** Se quitó una traducción porque su texto cambió: lo que salga ahí no espera por lo poco que trajeran las lecturas de antes. */
-    fun lifted() {
+    /**
+     * Se quitaron las traducciones de [rects] porque su texto cambió: ahí queda algo por leer, y si no hay nada escrito no se lee.
+     * Falso con la escena quieta: entonces hay que leer ya, que una pantalla puede cambiar un texto por otro muy parecido.
+     */
+    fun lifted(rects: List<Rect>): Boolean {
+        val now = last ?: return false
         idleReads = minOf(idleReads, 1)
+        if (sceneSince == 0L) return false
+        val there = BooleanArray(now.blocks) { b -> rects.any { Rect.intersects(it, now.rectOf(b)) } }
+        strokes.release(there)
+        for (b in there.indices) if (there[b]) {
+            unread[b] = true
+            barren[b] = false
+            background[b] = false
+        }
+        return true
     }
 
     /** Si lo que hay en cada zona de [rects] ya no es lo de la última lectura. */
@@ -845,6 +864,12 @@ internal class Strokes {
             if (!skipped[b]) known[i] = if (age[i] < 1) 0 else a.toByte()
             else if (keep?.get(b) != true) known[i] = 0
         }
+    }
+
+    /** Lo que se leyó en [blocks] ya no vale: aunque algún trazo coincida, el texto es otro. */
+    fun release(blocks: BooleanArray) {
+        for (b in held.indices) if (blocks[b]) held[b] = false
+        blockOf?.forEachPoint(null) { i, b, _ -> if (blocks[b]) known[i] = 0 }
     }
 
     fun forget() {

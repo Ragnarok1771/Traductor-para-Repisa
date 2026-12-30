@@ -14,7 +14,7 @@ import kotlin.math.abs
  */
 internal class Presence {
 
-    private class Lifted(val box: TextBox, var atMs: Long, var wrong: Int = 0)
+    private class Lifted(val box: TextBox, var atMs: Long, var wrong: Int = 0, var counted: Boolean = false)
 
     private val lifted = ArrayDeque<Lifted>()
     private var doubted: List<TextBox> = emptyList()
@@ -56,7 +56,7 @@ internal class Presence {
         LiveStats.lifted += boxes.size
         for (box in boxes) {
             val past = lifted.firstOrNull { same(it.box, box) }
-            if (past != null) past.atMs = nowMs else lifted.addLast(Lifted(box, nowMs))
+            if (past != null) { past.atMs = nowMs; past.counted = false } else lifted.addLast(Lifted(box, nowMs))
         }
         unsure.removeAll { u -> boxes.any { it === u.box } }
         while (lifted.size > 48) lifted.removeFirst()
@@ -65,7 +65,11 @@ internal class Presence {
     /** Lo que trae una lectura nueva: si es lo mismo que se acaba de quitar, sobraba quitarlo. */
     fun read(boxes: List<TextBox>, nowMs: Long) {
         lifted.removeAll { nowMs - it.atMs > if (it.wrong < 2) 15_000 else 180_000 }
-        for (past in lifted) if (boxes.any { same(it, past.box) }) past.wrong++
+        for (past in lifted) if (boxes.any { same(it, past.box) }) {
+            past.wrong++
+            if (!past.counted && nowMs - past.atMs <= BACK_MS) LiveStats.liftedWrong++
+            past.counted = true
+        }
         LiveStats.withheldWrong += doubted.count { d -> boxes.any { same(it, d) } }
     }
 
@@ -115,6 +119,8 @@ internal class Presence {
 
     private companion object {
         const val SLOP = 12
+        /** Lo que vuelve igual antes de esto no se había ido: después puede ser el mismo menú abierto otra vez. */
+        const val BACK_MS = 3_000L
         /** Lo que se deja en pantalla una traducción que no se puede comprobar. */
         const val DOUBT_MS = 3_000L
         /** Una captura más reciente que esto vale como comprobación. */

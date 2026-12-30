@@ -107,7 +107,7 @@ class ReadMemoryTest {
         list(12, "otra"); for (i in 0 until 12) rows["otra derecha $i"] = Rect(1100, 40 + i * 80, 1800, 76 + i * 80)
         assertEquals(rows.keys, look())
         assertNull(asked.single())
-        assertEquals("primera pantalla (1), había cambiado casi todo (1)", LiveStats.fullReasons)
+        assertEquals("primera pantalla (1), pantalla nueva (1)", LiveStats.fullReasons)
     }
 
     /** Un poco por encima del límite fijo que había (55 %), con la mitad de los renglones fuera de lo que cambia. */

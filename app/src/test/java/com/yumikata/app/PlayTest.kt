@@ -461,7 +461,7 @@ class PlayWildTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
         if (fight && at % 350 == 0) text("${100 + random.nextInt(900)}", 300 + random.nextInt(360), 200 + random.nextInt(140), loose = true).let { hits += it to at; game.words += it }
     }
 
-    private fun report(what: String) = println("SALVAJE $what: retiradas ${LiveStats.lifted} · nada nuevo ${LiveStats.readsNothingNew} · sin texto ${LiveStats.readsEmpty} · en marcha ${LiveStats.partialInMotion}+${LiveStats.fullInMotion} · por ${LiveStats.fullReasons}")
+    private fun report(what: String) = println("SALVAJE $what: retiradas ${LiveStats.lifted} (${LiveStats.liftedWrong} de más) · nada nuevo ${LiveStats.readsNothingNew} · sin texto ${LiveStats.readsEmpty} · en marcha ${LiveStats.partialInMotion}+${LiveStats.fullInMotion} · por ${LiveStats.fullReasons}")
 
     @Test fun `andar a tirones por un mundo con rotulos`() {
         begin()

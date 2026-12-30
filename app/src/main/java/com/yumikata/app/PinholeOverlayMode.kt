@@ -982,9 +982,7 @@ class PinholeOverlayMode(
         if (left.isNotEmpty()) showOverlayAndCapture(left, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(left))
         else CaptureBackendResolver.activeOverlayUi?.translationOverlayForDisplay(displayId)
             ?.setBoxes(emptyList(), cropLeft, cropTop, screenshotW, screenshotH)
-        // Basta con mirar: si ahí hay otro texto se verá, y si no hay nada no hay nada que leer.
-        lookGate.lifted()
-        engine.recheckNext()
+        if (lookGate.lifted(changed.map { Rect(it.bounds).apply { offset(cropLeft, cropTop) } })) engine.recheckNext() else engine.forceNext()
     }
 
     /** Next-cycle delay: [baseMs] normally, the FLOOR while any typewriter

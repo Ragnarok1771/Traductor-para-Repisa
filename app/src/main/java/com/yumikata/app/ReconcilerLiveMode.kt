@@ -720,7 +720,7 @@ class ReconcilerLiveMode(
         val left = boxes.filter { box -> changed.none { it === box } }
         cachedBoxes = left.ifEmpty { null }
         showBoxes(left, lastGroups)
-        engine.forceNext()
+        if (lookGate.lifted(changed.map { Rect(it.bounds).apply { offset(cropLeft, cropTop) } })) engine.recheckNext() else engine.forceNext()
         return true
     }
 
