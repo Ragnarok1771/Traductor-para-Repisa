@@ -297,17 +297,20 @@ data class SourceLanguageProfile(
                 (id == SourceLangId.VI || id == SourceLangId.TR || id == SourceLangId.PL) &&
                     mlKitFloor != null
             if (mlKitDefault) add(mlKitFloor)  // smart-cast non-null via mlKitDefault
-            // Each Paddle recognizer is offered as TWO speed tiers over the same
-            // pack: accurate (fp32, full-res detection — the default tier, first)
-            // and fast (fp16 + reduced detector input; opt-in, may miss very small
-            // text). Same pack key, so download/dedup/delete see one pack.
-            // El adaptativo va primero donde se ha medido que lee lo mismo que el preciso (docs/0.4.8/INFORME_TECNICO.md).
+            // Todos usan el mismo paquete y el primero es el que se usa mientras no se elija otro: el rápido en inglés, que en la
+            // consola lee lo mismo con poco más de un tercio del trabajo (docs/0.4.10/INFORME_TECNICO.md); el adaptativo en japonés, donde la
+            // letra pequeña pesa más; y el preciso donde no se ha medido.
             fun addPaddleTiers(recPackKey: String) {
-                val measured = id == SourceLangId.EN || id == SourceLangId.JA
-                if (measured) add(OcrBackend.Paddle(recPackKey, adaptive = true))
-                add(OcrBackend.Paddle(recPackKey))
-                add(OcrBackend.Paddle(recPackKey, fast = true))
-                if (!measured) add(OcrBackend.Paddle(recPackKey, adaptive = true))
+                val fast = OcrBackend.Paddle(recPackKey, fast = true)
+                val adaptive = OcrBackend.Paddle(recPackKey, adaptive = true)
+                val accurate = OcrBackend.Paddle(recPackKey)
+                addAll(
+                    when (id) {
+                        SourceLangId.EN -> listOf(fast, adaptive, accurate)
+                        SourceLangId.JA -> listOf(adaptive, accurate, fast)
+                        else -> listOf(accurate, fast, adaptive)
+                    },
+                )
                 add(OcrBackend.Paddle(recPackKey, hybrid = true))
             }
             when (scriptFamily) {

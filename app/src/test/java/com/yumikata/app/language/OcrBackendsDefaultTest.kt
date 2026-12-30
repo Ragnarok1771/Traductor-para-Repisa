@@ -43,8 +43,8 @@ class OcrBackendsDefaultTest {
     @Test fun japaneseDefaultsToPaddleAndOffersMeiki() {
         assertTrue(backends(SourceLangId.JA).any { it.selectionToken == "meiki" })
         // Solo donde se ha medido que no pierde texto frente al preciso, que sigue en la lista.
-        for (id in listOf(SourceLangId.JA, SourceLangId.EN)) {
-            assertEquals("paddle-adaptive", backends(id).first().selectionToken)
+        for ((id, default) in listOf(SourceLangId.JA to "paddle-adaptive", SourceLangId.EN to "paddle-fast")) {
+            assertEquals(default, backends(id).first().selectionToken)
             assertTrue(backends(id).any { it.selectionToken == "paddle" })
         }
     }
