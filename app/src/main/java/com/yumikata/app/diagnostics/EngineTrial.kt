@@ -73,7 +73,7 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
     }
 
     /** Cada motor lee dos veces todas las imágenes, la segunda vuelta en orden inverso: así el calor y el turno pesan igual sobre todos. */
-    suspend fun readers(progress: (String) -> Unit): List<Reader> {
+    suspend fun readers(only: (String) -> Boolean = { true }, progress: (String) -> Unit): List<Reader> {
         if (source !in SENTENCES) return emptyList()
         try {
             val engines = OcrModelManager.availableBackends(ctx, source).filter { engine ->
@@ -83,10 +83,10 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
                 // Dos hilos ya se descartaron para jugar: se dejan en uno solo, como referencia.
                 val threads = if (engine !is OcrBackend.Paddle) listOf(null) else if (engine.adaptive) listOf(4, 3, 2) else listOf(4, 3)
                 threads.map { engine to it }
-            }
+            }.filter { (engine, threads) -> only(name(engine, threads)) }
             val scenes = scenes()
             val halves = (engines + engines.asReversed()).mapIndexed { i, (engine, threads) ->
-                val name = engine.ocrLabel(ctx) + (threads?.let { ", $it hilos" } ?: "")
+                val name = name(engine, threads)
                 OcrModelManager.trialToken = engine.selectionToken
                 PaddleOcrSession.trialThreads = threads
                 reader(name, scenes) { progress("$name · ${i + 1} de ${engines.size * 2}") }
@@ -103,6 +103,8 @@ class EngineTrial(private val ctx: Context, private val source: SourceLangId, pr
             OcrManager.instance.releaseAll()
         }
     }
+
+    private fun name(engine: OcrBackend, threads: Int?) = engine.ocrLabel(ctx) + (threads?.let { ", $it hilos" } ?: "")
 
     private fun scenes(): List<Scene> {
         val ja = source == SourceLangId.JA

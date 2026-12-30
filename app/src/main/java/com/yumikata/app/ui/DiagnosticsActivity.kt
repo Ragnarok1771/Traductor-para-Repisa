@@ -87,7 +87,7 @@ class DiagnosticsActivity : PageActivity() {
         val step = { name: String -> runOnUiThread { progress = name; redraw() } }
         trial = lifecycleScope.launch {
             val run = EngineTrial(applicationContext, prefs.sourceLangId, prefs.targetLang)
-            val readers = run.readers(step)
+            val readers = run.readers(progress = step)
             result = EngineTrial.report(run.translators(step), readers)
         }.also { job ->
             job.invokeOnCompletion {

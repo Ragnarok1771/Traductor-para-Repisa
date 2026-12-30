@@ -119,7 +119,7 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
         val strokes = java.util.Random(w.text.hashCode().toLong())
         if (w.gap == Color.TRANSPARENT) {
             // Trazos sueltos con su contorno oscuro, como un subtítulo.
-            val edge = Paint().apply { color = Color.rgb(12, 12, 14) }
+            val edge = Paint().apply { color = Color.argb(Color.alpha(w.color), 12, 12, 14) }
             for (pass in 0..1) for (x in w.at.left until w.at.right - 3 step 8) {
                 val tall = java.util.Random(w.text.hashCode() * 31L + x - w.at.left).nextInt(3)
                 val r = Rect(x, w.at.top + if (tall == 1) 6 else 0, x + 3, w.at.bottom - if (tall == 2) 6 else 0)

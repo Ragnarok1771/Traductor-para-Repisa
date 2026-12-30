@@ -66,6 +66,21 @@ class ClassificationTest {
         lines = List(lineCount) { OcrManager.LineBox(text = text, bounds = bounds, groupIndex = 0) },
     )
 
+    @Test fun `el nombre de quien habla se quita una vez por la frase de debajo y no mas`() {
+        val name = Rect(200, 400, 320, 422)
+        val said = Rect(200, 440, 480, 462)
+        fun read(alone: List<Tombstone>) = classifyOcrResults(
+            ocrResult("You had better hurry then" to said), listOf(box(name, "Old Sailor")), listOf(name), identityCoords, tombstones = alone,
+        )
+        assertEquals("la primera vez puede ser su continuación", setOf(0), read(emptyList()).staleOverlayIndices)
+        val doubted = listOf(Tombstone("Old Sailor", name, Tombstone.Kind.ALONE))
+        assertEquals("si vuelve unido no va suelto", emptyList<Tombstone>(), provenAlone(doubted, listOf(grp("Old Sailor You had better hurry then", Rect(200, 400, 480, 462), 2)), false))
+        assertEquals("sin nadie al lado no se sabe", emptyList<Tombstone>(), provenAlone(doubted, listOf(grp("Old Sailor", name)), false))
+        val alone = provenAlone(doubted, listOf(grp("Old Sailor", name), grp("You had better hurry then", said)), false)
+        assertEquals(doubted, alone)
+        assertEquals("ya se sabe que va suelto", emptySet<Int>(), read(alone).staleOverlayIndices)
+    }
+
     private fun ocrResult(
         vararg groups: Pair<String, Rect>,
         lineCounts: List<Int>? = null,

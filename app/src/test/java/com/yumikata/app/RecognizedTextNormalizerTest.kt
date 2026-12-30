@@ -30,6 +30,12 @@ class RecognizedTextNormalizerTest {
     private val CHAR_W = 20
     private val H = 24
 
+    @Test fun `el uno japones leido como alargamiento se corrige sin tocar los alargamientos`() {
+        for ((read, want) in listOf("クエストー覧" to "クエスト一覧", "第ー章" to "第一章", "ー人旅" to "一人旅", "メニュー画面" to "メニュー画面", "ギルドー" to "ギルドー")) {
+            assertEquals(want, RecognizedTextNormalizer.normalize(listOf(region(read)), "ja").single().text)
+        }
+    }
+
     /** Per-character boxes laid left-to-right, one cell per char, offset == index. */
     private fun charBoxes(text: String, left: Int, top: Int): List<CharBox> =
         text.mapIndexed { i, c ->

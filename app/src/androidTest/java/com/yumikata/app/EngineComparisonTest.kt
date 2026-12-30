@@ -42,7 +42,7 @@ class EngineComparisonTest {
         assumeTrue(args.getString("comparar") != null)
         install()
         val trial = EngineTrial(ctx, source, "es")
-        val readers = trial.readers { log(it) }
+        val readers = trial.readers({ name -> args.getString("lectores")?.let { Regex(it).containsMatchIn(name) } ?: true }) { log(it) }
         EngineTrial.report(trial.translators { log(it) }, readers).lines().forEach(::log)
     }
 

@@ -260,6 +260,50 @@ class PlayTalkTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
     }
 }
 
+class PlayLightTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
+    /** Lo que se pinta sobre el paisaje y bajo las letras. */
+    private fun over(paint: (Canvas) -> Unit) = game.scenery.let { land -> game.scenery = { c -> land(c); paint(c) } }
+
+    @Test fun `la luz de la escena sube y baja`() {
+        begin()
+        var dark = 0
+        over { it.drawColor(Color.argb(dark, 0, 0, 20)) }
+        val say = text("The storm is getting closer", 300, 440, loose = true)
+        run("luz que cambia", 40) { at ->
+            speed = if (at / 8_000 % 2 == 0) 0f else 4f
+            dark = (70 + 70 * kotlin.math.sin(at / 900.0)).toInt()
+            if (at == 4_000) game.words += say
+        }.within(8.0, 1_600, 2)
+    }
+
+    @Test fun `avisos que aparecen y se van fundiendose`() {
+        begin()
+        speed = 5f
+        val names = listOf("Received Sea Salt", "Received Thick Hide", "Gained 120 experience", "New area discovered", "Quest updated", "Received Dry Branch",
+            "Level up", "Received Iron Nugget", "Bridge repaired", "Autosave complete", "Received Blue Flower", "The gate has opened")
+        var note: LiveGame.Word? = null
+        run("avisos fundidos", 72) { at ->
+            speed = listOf(5f, 3f, 8f, 4f, 10f, 6f)[at / 6_000 % 6]
+            val t = at % 6_000
+            note?.let { game.words -= it }
+            val alpha = when { t < 400 -> t * 255 / 400; t < 3_400 -> 255; t < 3_800 -> (3_800 - t) * 255 / 400; else -> 0 }
+            note = if (alpha < 8) null else LiveGame.Word(names[at / 6_000], Rect(40, 300, 40 + names[at / 6_000].length * 11, 322), Color.argb(alpha, 250, 246, 251), Color.TRANSPARENT).also { game.words += it }
+        }.within(6.5, 1_800, 2)
+    }
+
+    @Test fun `un cuadro transparente con la camara en marcha`() {
+        begin()
+        speed = 6f
+        val glass = Paint().apply { color = Color.argb(150, 10, 12, 30) }
+        over { it.drawRect(180f, 420f, 780f, 500f, glass) }
+        val lines = listOf("Have you seen the captain", "He went down to the docks", "Then we have to hurry up", "Wait for me over there")
+        var now: LiveGame.Word? = null
+        run("cuadro transparente", 24) { at ->
+            if (at % 6_000 == 0) { now?.let { game.words -= it }; now = text(lines[at / 6_000], 200, 445, loose = true).also { game.words += it } }
+        }.within(5.0, 1_800, 3)
+    }
+}
+
 class PlayTypingTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
     /** Letra a letra a [perSecond], y cada frase se queda [rest] ms ya completa. */
     private fun typed(what: String, move: Float, perSecond: Int, rest: Int, lines: List<String>) {
@@ -335,5 +379,37 @@ class PlayMenuTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
                 assertTrue("$read", read.size <= if (shift != 0) 9 else if (names === first) 0 else 4)
             }
         }
+    }
+}
+
+class PlayLongTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
+    /** Dos vueltas de lo que es jugar un rato: andar, recoger, hablar, pelear y abrir el inventario. */
+    @Test fun `una partida de cuatro minutos`() {
+        begin()
+        var now = emptyList<LiveGame.Word>()
+        fun put(vararg words: LiveGame.Word) { game.words -= now.toSet(); now = words.toList(); game.words += now }
+        val result = run("partida de cuatro minutos", 240) { at ->
+            val t = at % 120_000
+            val lap = at / 120_000
+            fight = t in 75_000 until 95_000
+            speed = when {
+                t < 60_000 -> if (t / 1_000 % 12 < 9) 8f else 0f
+                t < 75_000 -> 3f
+                t < 95_000 -> if (t / 700 % 2 == 0) 10f else 3f
+                t < 105_000 -> 0f
+                else -> 6f
+            }
+            when {
+                t in 30_000 until 60_000 && t % 6_000 == 0 -> put(text("Received item ${'a' + t / 6_000}$lap", 40, 300, loose = t % 12_000 == 0))
+                t in 30_000 until 60_000 && t % 6_000 == 3_000 -> put()
+                t in 60_000 until 75_000 && t % 5_000 == 0 -> put(text("Old Sailor", 200, 400), text("The boat number ${'a' + t / 5_000}$lap leaves today", 200, 440))
+                t == 75_000 -> put(text("Quick Strike", 760, 440), text("Guard Break", 760, 480))
+                t == 95_000 -> { game.press(); put(*Array(6) { text("Item number ${'a' + it}$lap", 340, 90 + it * 52) }) }
+                t == 105_000 -> put()
+            }
+        }
+        println("PARTIDA por minuto: enteras ${result.full / 4f} · lecturas ${result.reads / 4f}")
+        result.within(28.0, 2_200, 5)
+        assertTrue("$result", result.full <= 23 * 4)
     }
 }

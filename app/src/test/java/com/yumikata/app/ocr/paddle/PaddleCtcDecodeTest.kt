@@ -32,6 +32,15 @@ class PaddleCtcDecodeTest {
     }
 
     @Test
+    fun `la segunda lectura solo vale si es mas segura en todo y no pierde letras`() {
+        val once = PaddleOcrSession.CropResult("Swon", 0.90f, weakest = 0.5f)
+        assertTrue(PaddleOcrSession.isBetter(once.copy(text = "Sword", confidence = 0.95f, weakest = 0.9f), once))
+        for (worse in listOf(once.copy(text = "Swo", confidence = 0.95f, weakest = 0.9f), once.copy(confidence = 0.95f), once.copy(weakest = 0.9f))) {
+            assertTrue("$worse", !PaddleOcrSession.isBetter(worse, once))
+        }
+    }
+
+    @Test
     fun `basic decode carries text, UTF-16 offsets, and monotonic fractions`() {
         val labels = listOf("", "A", "B", "C")          // index 0 = blank
         val r = decode(listOf(1, 2, 3), labels)

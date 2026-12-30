@@ -101,7 +101,19 @@ data class Tombstone(
     val bounds: Rect,
     val kind: Kind = Kind.RELOCATION,
 ) {
-    enum class Kind { RELOCATION, STALE }
+    /** ALONE: ya se quitó una vez por si un texto pegado era su continuación, y no lo era. Vale lo que dure la sesión. */
+    enum class Kind { RELOCATION, STALE, ALONE }
+}
+
+/**
+ * De [doubted], cuadros quitados porque un texto pegado podía ser su continuación, los que [groups] vuelve a traer iguales, en su
+ * sitio y con otro texto aún pegado: el nombre de quien habla sobre su frase no es parte de ella.
+ */
+internal fun provenAlone(doubted: List<Tombstone>, groups: List<OcrManager.OcrGroup>, rtl: Boolean): List<Tombstone> = doubted.filter { d ->
+    val back = groups.firstOrNull { !OverlayToolkit.isSignificantChange(it.text, d.text) && tombstoneSameRegion(d.bounds, it.bounds) }
+    back != null && groups.any {
+        it !== back && LayoutAnalyzer.wouldGroup(back.bounds, it.bounds, back.orientation, mode = LayoutAnalyzer.GroupingMode.CROSS_FRAME_SAME_REGION, rtl = rtl)
+    }
 }
 
 /** The union of a group's own line rects: where the text was READ, before
@@ -447,6 +459,9 @@ fun classifyOcrResults(
             // the pre-fix behavior.
             val boxRect = ocrBitmapRects[boxIdx]
             val boxLineCount = boxes[boxIdx].lineCount
+            val apart = noted || tombstones.any { t ->
+                t.kind == Tombstone.Kind.ALONE && t.text == boxes[boxIdx].sourceText && tombstoneSameRegion(t.bounds, boxes[boxIdx].bounds)
+            }
             // Per-line normalization only applies when orientations agree
             // — TextBox.lineCount is in the wrap-axis sense (rows for
             // horizontal, columns for vertical), so feeding a vertical
@@ -466,7 +481,7 @@ fun classifyOcrResults(
             val aLn = if (growthDirection) boxLineCount else 1
             val bLn = if (growthDirection) ocrLineCount else 1
             val overlapMatched = LayoutAnalyzer.hasSubstantialOverlap(boxRect, ocrFullRect)
-            val wholeBoxMatched = if (noted) overlapMatched else LayoutAnalyzer.wouldGroup(
+            val wholeBoxMatched = if (apart) overlapMatched else LayoutAnalyzer.wouldGroup(
                 boxRect, ocrFullRect, orient,
                 mode = LayoutAnalyzer.GroupingMode.CROSS_FRAME_SAME_REGION,
                 aLineCount = aLn,
@@ -482,11 +497,11 @@ fun classifyOcrResults(
             // reading side only) and next row directly below (block,
             // downward only). Horizontal only; the vertical twins are
             // unobserved (deferred).
-            val lastLineMatched = !noted && !wholeBoxMatched && orientMatch &&
+            val lastLineMatched = !apart && !wholeBoxMatched && orientMatch &&
                 orient == TextOrientation.HORIZONTAL &&
                 boxLineCount > 1 && ocrLineCount == 1 &&
                 LayoutAnalyzer.inlineContinuesLastLine(boxRect, boxLineCount, ocrFullRect, rtl)
-            val belowLineMatched = !noted && !wholeBoxMatched && !lastLineMatched && orientMatch &&
+            val belowLineMatched = !apart && !wholeBoxMatched && !lastLineMatched && orientMatch &&
                 orient == TextOrientation.HORIZONTAL &&
                 boxLineCount > 1 && ocrLineCount == 1 &&
                 LayoutAnalyzer.blockContinuesBelow(boxRect, boxLineCount, ocrFullRect, rtl)

@@ -35,6 +35,9 @@ object RecognizedTextNormalizer {
     private fun isEdgeJunk(c: Char): Boolean =
         c == '|' || c.isWhitespace() || c in ARROW_CURSOR
 
+    /** El alargamiento «ー» solo va tras kana, así que tras un kanji o al empezar es el uno «一»; «一覧» lo es siempre. */
+    private val ONE_READ_AS_DASH = Regex("(?<![\\u3041-\\u30FF])ー(?=[一-鿿])|ー(?=覧)")
+
     /**
      * Normalize one OCR pass. Drops regions that clean away to nothing or read as
      * noise; rebuilds survivors so region text and line text/chars stay consistent.
@@ -96,7 +99,7 @@ object RecognizedTextNormalizer {
             val sourceCount = t.count { LayoutAnalyzer.isSourceLangChar(it, sourceLang) }
             if (sourceCount.toFloat() / t.length < 0.30f) return null
         }
-        return trimmed
+        return if (sourceLang == "ja") trimmed.copy(text = t.replace(ONE_READ_AS_DASH, "一")) else trimmed
     }
 
     /**

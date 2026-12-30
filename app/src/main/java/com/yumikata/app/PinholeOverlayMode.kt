@@ -244,6 +244,8 @@ class PinholeOverlayMode(
         presence.forget()
         engine.resetInputBurst()
         tombstones.clear()
+        doubted = emptyList()
+        alone.clear()
         // Holds only — region memory and ARMING survive. The input path
         // dismisses per message (tap → dismiss → next message types);
         // wiping arming here would disarm every region in exactly the
@@ -295,6 +297,10 @@ class PinholeOverlayMode(
      *  cachedBoxes. Naturally bounded: mints per look ≤ content matches
      *  plus staling groups per look, lifespan 2 looks. */
     private val tombstones = ArrayList<AgedTombstone>()
+
+    /** Cuadros quitados en la última lectura por tener texto nuevo al lado, y los que resultaron ir sueltos (ver [provenAlone]). */
+    private var doubted = emptyList<Tombstone>()
+    private val alone = LinkedHashSet<Tombstone>()
 
     // Removal hysteresis and the pinhole-side photometric fit were removed
     // 2026-07-08 (speed-first product rule): a false REMOVE costs one brief
@@ -703,12 +709,15 @@ class PinholeOverlayMode(
                 ocrBitmapRects = boxes.map { classifyCoords.ocrToBitmap(it.bounds) }
                 classification = classifyOcrResults(
                     ocrResult, boxes, ocrBitmapRects, classifyCoords, sourceIsRtl,
-                    tombstones = tombstones.map { it.stone },
+                    tombstones = tombstones.map { it.stone } + alone,
                 )
                 // Age BEFORE minting so a stone minted by THIS look doesn't
                 // lose a look to its own minting cycle — it must still be
                 // live when the re-read arrives next look (the vacated rect
                 // for a relocation stone, the staling group for a note).
+                alone += provenAlone(doubted, ocrResult.groups, sourceIsRtl)
+                while (alone.size > ALONE_KEPT) alone.remove(alone.first())
+                doubted = emptyList()
                 tombstones.forEach { it.looksLeft-- }
                 tombstones.removeAll { it.looksLeft <= 0 }
                 classification.vacated.mapTo(tombstones) {
@@ -731,6 +740,10 @@ class PinholeOverlayMode(
             //     above: cascade uses unpadded ocrBitmapRects so it agrees
             //     with classification's notion of "neighbor".
             val cascadedRemovals = cascadeStaleRemovals(staleOverlayIndices, boxes, ocrBitmapRects, sourceIsRtl)
+
+            if (cascadedRemovals.isNotEmpty()) {
+                doubted = cascadedRemovals.mapNotNull(boxes::getOrNull).map { Tombstone(it.sourceText, Rect(it.bounds), Tombstone.Kind.ALONE) }
+            }
 
             // 9. Resolve: compute final state from immutable snapshot in one pass
             val allRemovals = cascadedRemovals + contentMatchRemovals
@@ -948,6 +961,8 @@ class PinholeOverlayMode(
         typewriterGate.clear()
         typewriterDeadlineMs = null
         tombstones.clear()
+        doubted = emptyList()
+        alone.clear()
         CaptureBackendResolver.activeOverlayUi?.hideTranslationOverlayForDisplay(displayId)
     }
 
@@ -1193,6 +1208,9 @@ class PinholeOverlayMode(
     }
 
     private companion object {
+        /** Nombres y rótulos sueltos que se recuerdan. */
+        private const val ALONE_KEPT = 32
+
         /** Con dos lecturas dejadas seguidas, la siguiente acaba: nunca se deja de traducir porque la pantalla no pare. */
         const val MAX_DROPPED = 2
         /** Margen alrededor de cada caja que no se mira: sus bordes suavizados y lo que alcanza el relieve. */

@@ -3,6 +3,21 @@
 ## D-084. Leer una parte se decide por lo que cuesta (0.4.8)
 Sustituye el límite fijo del 55 % de D-077. Hasta media pantalla se lee solo lo que cambió; entre el 50 y el 80 %, solo si el coste calculado (55 % por superficie y 45 % por renglones, corregido con lo que tarda de verdad cada aparato) no pasa del 85 % de una lectura entera; por encima, entera. Un renglón cortado por el borde se vuelve a leer solo él, alargando la zona por donde se cortó, dos veces como mucho; si sigue cortado, se lee todo. El repaso completo periódico desaparece: con la pantalla quieta solo se compara.
 
+## D-090. Con la escena en marcha se lee solo lo que está escrito encima (0.4.9)
+Un paisaje que se mueve cambia toda la pantalla y obligaba a leerla entera. Los trazos que no se mueven con la escena son la interfaz: se leen esos y nada más. Se hace comparando los mismos puntos que ya se miraban, sin modelo ni permiso nuevos. Un repaso completo cada cierto tiempo cubre lo que esa regla no vea, y se espacia mientras no encuentre nada. No depende de ningún juego ni del aviso de calor de Android.
+
+## D-091. Una lectura inútil alarga la siguiente espera (0.4.9)
+Cada lectura sin nada nuevo alarga el descanso por 1,5 y una con texto nuevo lo devuelve al principio. Un texto que aparece quieto no espera: el descanso solo afecta al paisaje.
+
+## D-092. Segunda lectura solo de letras dudosas, y corrección solo de una letra perdida (0.4.9)
+Un renglón con alguna letra poco segura se vuelve a leer con más margen, una vez, y solo vale si es más seguro en todo. Con vocabulario se corrige una única letra, en inglés, si la lectura era dudosa y hay un solo candidato. Con varias letras perdidas no se adivina. Nunca en nombres protegidos, cifras, siglas ni palabras cortas.
+
+## D-093. El lector híbrido se ofrece, no se impone (0.4.9)
+Busca como Preciso, a media precisión donde el procesador puede, y reconoce a precisión completa. Queda «en pruebas»: su tiempo y su calor solo se pueden medir en la consola.
+
+## D-094. No se cambia de lector solo según la pantalla (0.4.9)
+Tener dos lectores abiertos gasta memoria, y abrir otro sobre la marcha cuesta más que leer. Se queda uno, Adaptativo, con tres hilos.
+
 ## D-085. PaddleOCR Adaptativo pasa a ser el automático en inglés y japonés (0.4.8)
 Cambia D-082. Busca a dos tercios del tamaño y repasa a tamaño completo solo las zonas de letra diminuta o dudosa; antes buscaba a la mitad, donde un texto pequeño desaparece sin dejar rastro. En las pantallas de prueba acierta lo mismo que Preciso y la búsqueda gasta un 54 % menos de procesador. Pierde cerca de un punto en letra de 11 a 14 px. Preciso sigue disponible, una elección hecha a mano se respeta, y los demás idiomas siguen con Preciso porque no se han medido.
 

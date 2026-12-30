@@ -71,6 +71,7 @@ internal class LookGate {
     private var tookMs = 0L
     /** Bloques leídos en una escena en marcha para nada: un personaje quieto en el centro tiene trazos que tampoco se mueven. */
     private var barren = BooleanArray(0)
+    private var anchoredAt = LongArray(0)
     private var eager = false
 
     /** Con la escena en marcha, o recién parada y sin leer todavía, los textos ya leídos que siguen donde estaban; si no, nulo. */
@@ -115,14 +116,20 @@ internal class LookGate {
         }
         if (background.size != now.blocks) background = BooleanArray(now.blocks)
         if (unread.size != now.blocks) unread = BooleanArray(now.blocks)
-        if (barren.size != now.blocks) barren = BooleanArray(now.blocks)
+        if (barren.size != now.blocks) {
+            barren = BooleanArray(now.blocks)
+            anchoredAt = LongArray(now.blocks)
+        }
         val mask = now.mask(exclude)
         val moved = before?.let { now.changed(it, mask) }
         val new = seen?.let { now.changed(it, mask) }
         strokes.follow(now, before, mask)
         if ((moved?.count { it } ?: 0) >= MOVING_BLOCKS) {
             // Si la pantalla se queda quieta no llegan imágenes ni hay miradas: un hueco largo es que paró.
-            if (sceneSince == 0L || nowMs - sceneAt > pace.intervalSec * 1_000 + tookMs + CALM_MS) sceneSince = nowMs
+            if (sceneSince == 0L || nowMs - sceneAt > pace.intervalSec * 1_000 + tookMs + CALM_MS) {
+                sceneSince = nowMs
+                barren.fill(false)
+            }
             sceneAt = nowMs
             stillLooks = 0
         } else if (++stillLooks >= 2) sceneSince = 0
@@ -214,6 +221,8 @@ internal class LookGate {
         val soon = BooleanArray(now.blocks)
         for (b in 0 until now.blocks) {
             if (moved[b]) movedAt[b] = nowMs
+            // Donde no había nada que leer puede salir luego un aviso: solo cuenta mientras siga lo mismo.
+            if (strokes.anchored[b]) anchoredAt[b] = nowMs else if (nowMs - anchoredAt[b] > CALM_MS) barren[b] = false
             if (strokes.held[b]) continue
             if (moved[b]) unread[b] = true
             if (!unread[b] && new?.get(b) == false) continue
@@ -402,7 +411,24 @@ internal class Relief private constructor(
             }
             i++
         }
-        return BooleanArray(blocks) { diff[it] > MIN_INK && diff[it] > CHANGED * maxOf(mine[it], theirs[it]) }
+        val out = BooleanArray(blocks) { diff[it] > MIN_INK && diff[it] > CHANGED * maxOf(mine[it], theirs[it]) }
+        if (out.none { it }) return out
+        // Lo mismo con otra luz (una nube, un fundido, un menú que oscurece lo de detrás) tiene los mismos bordes, todos más fuertes
+        // o más débiles a la vez. La luz se saca de los que se ven en las dos; donde quedan muy pocos, de la pantalla entera.
+        val a = FloatArray(blocks)
+        val c = FloatArray(blocks)
+        forEachPoint(mask) { at, b, here ->
+            val there = other.slope[at].toInt()
+            if (out[b] && here * there > 0) { a[b] += kotlin.math.abs(here).toFloat(); c[b] += kotlin.math.abs(there).toFloat() }
+        }
+        val whole = c.sum().let { if (it * 2 > out.indices.sumOf { b -> if (out[b]) theirs[b] else 0 } || a.sum() * 2 > out.indices.sumOf { b -> if (out[b]) mine[b] else 0 }) a.sum() / it else 1f }
+        val light = FloatArray(blocks) { if (minOf(a[it], c[it]) > MIN_INK) a[it] / c[it] else whole }
+        for (b in light.indices) if (light[b] !in 1 / LIGHT..LIGHT) light[b] = 1f
+        val left = FloatArray(blocks)
+        // Los bordes que al oscurecer quedan por debajo de lo que se mira no cuentan.
+        forEachPoint(mask) { at, b, here -> if (out[b]) left[b] += maxOf(0f, kotlin.math.abs(here - other.slope[at] * light[b]) - FLAT) }
+        for (b in out.indices) if (out[b] && light[b] != 1f) out[b] = left[b] > MIN_INK && left[b] > SAME_LIT * maxOf(mine[b].toFloat(), theirs[b] * light[b])
+        return out
     }
 
     fun hasInk(b: Int, mask: BooleanArray?): Boolean {
@@ -596,6 +622,10 @@ internal class Relief private constructor(
         private const val FLAT = 6
         private const val MIN_INK = 60
         private const val CHANGED = 0.35f
+        /** Hasta cuántas veces más fuerte puede verse lo mismo con otra luz. */
+        private const val LIGHT = 2.5f
+        /** Con la luz ya descontada tiene que coincidir mucho más: un paisaje que se corre un poco también se parece. */
+        private const val SAME_LIT = 0.15f
         private const val NOISE = 4
         private const val SAME_INK = 40
         /** Lo que ocupa más o menos una letra. */
