@@ -382,7 +382,7 @@ fun <T> Context.pick(
             minimumHeight = dp(48)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = focusBackground(
-                this@pick, themeColor(if (on) R.attr.ptAccentTint else R.attr.ptElevated), stroke = if (on) themeColor(R.attr.ptAccent) else null,
+                this@pick, themeColor(if (on) R.attr.ptAccentTint else R.attr.ptElevated), stroke = themeColor(if (on) R.attr.ptAccent else R.attr.ptOutline),
             )
             isFocusable = true
             addView(LinearLayout(context).apply {
@@ -408,13 +408,26 @@ fun <T> Context.pick(
         if (on) active = card
         cards.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = dp(7) })
     }
-    dialog = MaterialAlertDialogBuilder(this)
-        .setCustomTitle(label(title, 17.5f, R.attr.ptText, bold = true).apply {
-            setPadding(dp(20), dp(16), dp(20), dp(8))
-            ViewCompat.setAccessibilityHeading(this, true)
+    // «Cancelar» va junto al título: la pantalla baja de la consola es corta y debajo quitaba el sitio de una opción.
+    val head = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(20), dp(8), dp(12), dp(4))
+        addView(label(title, 17.5f, R.attr.ptText, bold = true).apply { ViewCompat.setAccessibilityHeading(this, true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(label("Cancelar", 14.5f, R.attr.ptAccent).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = focusBackground(context)
+            isFocusable = true
+            setOnClickListener { dialog.dismiss() }
         })
-        .setView(ScrollView(this).apply { addView(cards) })
-        .setNegativeButton("Cancelar", null)
+    }
+    dialog = MaterialAlertDialogBuilder(this)
+        .setCustomTitle(head)
+        // La barra, siempre a la vista cuando no caben todas las opciones.
+        .setView(ScrollView(this).apply { isScrollbarFadingEnabled = false; setPadding(0, 0, 0, dp(14)); addView(cards) })
+        .setBackgroundInsetTop(dp(8))
+        .setBackgroundInsetBottom(dp(8))
         .show()
     // Pedir el foco también desplaza hasta la opción activa; al usar los dedos no hay foco y se desplaza aparte.
     (active ?: cards.getChildAt(0))?.let { it.post { if (!it.requestFocus()) it.requestRectangleOnScreen(Rect(0, 0, it.width, it.height), true) } }

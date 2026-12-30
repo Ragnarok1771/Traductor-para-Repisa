@@ -321,7 +321,9 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     fun run(ms: Long) {
         repeat((ms / 50).toInt()) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
-            Thread.sleep(1)
+            // El reloj es simulado y los hilos de fondo no: se les espera, o en una máquina cargada su trabajo contaría como tardanza.
+            var turns = 0
+            do Thread.sleep(1) while (busy() && ++turns < 200)
         }
     }
 
@@ -335,4 +337,11 @@ class LiveGame(private val ctx: Context, private val clean: Boolean) {
     fun zone(r: Rect, label: String = "", id: String = label) = RegionEntry(
         label, r.top.toFloat() / height, r.bottom.toFloat() / height, r.left.toFloat() / width, r.right.toFloat() / width, id,
     )
+
+    private val threads = arrayOfNulls<Thread>(256)
+
+    private fun busy(): Boolean {
+        val n = generateSequence(Thread.currentThread().threadGroup) { it.parent }.last().enumerate(threads)
+        return (0 until n).any { threads[it]!!.state == Thread.State.RUNNABLE && threads[it]!!.name.let { t -> t.startsWith("DefaultDispatcher") || t.startsWith("lector") || t.startsWith("bergamot") } }
+    }
 }
