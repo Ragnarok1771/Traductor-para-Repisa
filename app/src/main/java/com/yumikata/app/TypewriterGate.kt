@@ -280,6 +280,12 @@ class TypewriterGate {
         return excess <= maxOf(2, (part.length * SUBSET_TOL_FRAC).toInt())
     }
 
+    /** Si un buen trozo de [part] está tal cual en [whole]: las letras sueltas de casi cualquier frase corta están en una larga. */
+    private fun sharesRun(part: String, whole: String): Boolean {
+        val run = maxOf(1, (part.length * 2 + 4) / 5)
+        return (0..part.length - run).any { whole.contains(part.substring(it, it + run)) }
+    }
+
     /** Ellipsis-family glyphs whose RUNS OCR with unstable inventories —
      *  the へんじがない・・・ field case read ・・・・ / ・・. / ・・… across
      *  passes, blowing every relation tolerance from punctuation alone. */
@@ -586,7 +592,9 @@ class TypewriterGate {
             return fText.length > fo.length && fo.length >= 6 &&
                 OverlayToolkit.isEvolvingText(fo.dropLast(2), fText)
         }
-        fun viewOf(other: String) = bagSubset(fText, foldForCompare(other))
+        fun viewOf(other: String) = foldForCompare(other).let { bagSubset(fText, it) && sharesRun(fText, it) }
+        // Una frase corta tras una larga no es un trozo suyo: es otra, que se espera a leer dos veces igual.
+        fun shorterOther(other: String) = foldForCompare(other).let { bagSubset(fText, it) && !sharesRun(fText, it) }
 
         fun dispatch(t: String): String {
             if (mem.holdOpen) {
@@ -597,6 +605,20 @@ class TypewriterGate {
             mem.lastText = text
             mem.lastDispatched = t
             return t
+        }
+
+        fun holdShorter(): String? {
+            mem.startChain(bounds, orientation, rtl, lineCount, angleDeg, orientedW, orientedH)
+            mem.closeHold()
+            if (SentenceBoundary.endsAtBoundary(text, translationCode)) {
+                stats.boundary++; LiveStats.released("por su signo final")
+                return dispatch(text)
+            }
+            mem.openHold(captureAtMs, growth = true, bounds)
+            mem.lastText = text
+            heldNewLineage = true
+            stats.growHolds++
+            return null
         }
 
         // Arm on evidence: growth in this chain reached a completion
@@ -750,6 +772,7 @@ class TypewriterGate {
                 // Much shorter but bag-close: fall through — likely a
                 // partial view.
             }
+            if (shorterOther(mem.lastText) && !capExpired) return holdShorter()
             if (viewOf(mem.lastText)) {
                 // Partial VIEW of the chain's known text — a split read,
                 // our own box occluding part of the block, or a RE-REVEAL
@@ -774,7 +797,7 @@ class TypewriterGate {
                 if (capExpired) {
                     // The subset sat stable through the cap — a genuine
                     // shrink-advance. Flush it.
-                    stats.shrinkCap++
+                    stats.shrinkCap++; LiveStats.released("por quedar más corto y no cambiar")
                     recordBreakClass()
                     return dispatch(text)
                 }
@@ -784,7 +807,7 @@ class TypewriterGate {
             }
             // Real change mid-hold (advance/garble revert) — Level 0, new
             // lineage. Deliberately NOT arming evidence.
-            stats.breaks++
+            stats.breaks++; LiveStats.released("por pasar a otra frase")
             recordBreakClass()
             mem.startChain(bounds, orientation, rtl, lineCount, angleDeg, orientedW, orientedH)
             return dispatch(text)
@@ -847,6 +870,8 @@ class TypewriterGate {
             stats.replace++
             return dispatch(text)
         }
+
+        if (shorterOther(mem.lastText) && nowMs - captureAtMs < ARMED_NEW_MAX_MS) return holdShorter()
 
         // Partial VIEW of the region's known text, with no hold open (the
         // split-head read after a full dispatch — the c102 class). Suppress

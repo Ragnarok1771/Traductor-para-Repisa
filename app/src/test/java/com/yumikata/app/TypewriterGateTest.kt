@@ -141,6 +141,27 @@ class TypewriterGateTest {
         assertNull(out.nextDeadlineMs)
     }
 
+    /** Las letras de casi cualquier frase corta están en una larga: se tomaba por un trozo de la anterior y esperaba al plazo. */
+    @Test
+    fun `una frase corta tras una larga no espera al plazo, y tampoco sale a medias`() {
+        val gate = TypewriterGate()
+        val long = "The merchant said the road north is closed until the storm passes over"
+        gate.reconcile(verdicts(region(long)), 0, 100, lang = "en")
+        val shown = box(long)
+        var out = gate.reconcile(verdicts(region("I see, th", shown)), 1000, 1100, lang = "en")
+        assertTrue("aún se escribe", out.toTranslate.isEmpty())
+        assertEquals("y la anterior ya no se ve", listOf(shown), out.dropNow)
+        out = gate.reconcile(verdicts(region("I see, then so be it")), 1300, 1400, lang = "en")
+        assertTrue(out.toTranslate.isEmpty())
+        out = gate.reconcile(verdicts(region("I see, then so be it")), 1600, 1700, lang = "en")
+        assertEquals(listOf("I see, then so be it"), out.toTranslate.map { it.text })
+        // Un trozo de verdad de lo que se conocía sigue esperando.
+        val again = TypewriterGate()
+        again.reconcile(verdicts(region(long)), 0, 100, lang = "en")
+        assertTrue(again.reconcile(verdicts(region("the road north is closed", shown)), 1000, 1100, lang = "en").toTranslate.isEmpty())
+        assertTrue(again.reconcile(verdicts(region("the road north is closed", shown)), 1300, 1400, lang = "en").toTranslate.isEmpty())
+    }
+
     @Test
     fun punctlessEnding_releasesOnTwoStableReads() {
         val gate = TypewriterGate()
