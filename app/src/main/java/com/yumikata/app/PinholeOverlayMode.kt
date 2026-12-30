@@ -397,6 +397,7 @@ class PinholeOverlayMode(
         )
         /** Si la lectura trajo algo nuevo; nulo mientras no se haya completado. */
         var found: Boolean? = null
+        var readTexts = emptyList<Rect>()
 
         try {
             // Mid-cycle dimension changes (rotation, display resize) invalidate cleanRef and the
@@ -613,6 +614,7 @@ class PinholeOverlayMode(
             }
             dropped = 0
             readMs = SystemClock.uptimeMillis() - readFrom
+            readTexts = read.textsAt(crop)
             if (read.underCard || lookTwice) engine.forceNext()
             lookTwice = false
             val shownUndrawn = undrawn
@@ -944,7 +946,7 @@ class PinholeOverlayMode(
         } finally {
             val complete = found.takeIf { currentCoroutineContext().isActive }
             if (complete != null) {
-                lookGate.read(complete, frame.capturedAtMs, readMs)
+                lookGate.read(complete, frame.capturedAtMs, readMs, readTexts)
                 if (typewriterDeadlineMs == null) LiveStats.changeOver()
             }
             if (!raw.isRecycled) raw.recycle()
@@ -980,7 +982,9 @@ class PinholeOverlayMode(
         if (left.isNotEmpty()) showOverlayAndCapture(left, cropLeft, cropTop, screenshotW, screenshotH, growthLimitsFor(left))
         else CaptureBackendResolver.activeOverlayUi?.translationOverlayForDisplay(displayId)
             ?.setBoxes(emptyList(), cropLeft, cropTop, screenshotW, screenshotH)
-        engine.forceNext()
+        // Basta con mirar: si ahí hay otro texto se verá, y si no hay nada no hay nada que leer.
+        lookGate.lifted()
+        engine.recheckNext()
     }
 
     /** Next-cycle delay: [baseMs] normally, the FLOOR while any typewriter

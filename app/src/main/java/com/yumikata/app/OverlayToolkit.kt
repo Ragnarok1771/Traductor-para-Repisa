@@ -281,7 +281,11 @@ object OverlayToolkit {
         val attribution: ReaderAttribution?,
         /** El aviso de inicio tapaba parte de la pantalla: queda por leer lo que hubiera debajo. */
         val underCard: Boolean = false,
-    )
+    ) {
+        /** Dónde hay texto, también el que no se traduce, en la captura de la que se recortó [crop]. */
+        fun textsAt(crop: Rect): List<Rect> = result?.ocrResult?.let { r -> r.groups.map { it.bounds } + r.keptBounds }.orEmpty()
+            .map { Rect(it).apply { offset(crop.left, crop.top) } }
+    }
 
     /**
      * Compute the OCR input crop bounds for a raw screenshot. Single source of

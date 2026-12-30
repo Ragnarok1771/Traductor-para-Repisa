@@ -424,6 +424,7 @@ class ReconcilerLiveMode(
         )
         /** Si la lectura trajo algo nuevo; nulo mientras no se haya completado. */
         var found: Boolean? = null
+        var readTexts = emptyList<Rect>()
 
         try {
             // Rotation / display reconfig: crop-space bounds are void.
@@ -495,6 +496,7 @@ class ReconcilerLiveMode(
             val pipeline = read.result
             val ocrMs = SystemClock.uptimeMillis() - ocrStartMs
             readMs = ocrMs
+            readTexts = read.textsAt(crop)
 
             // A hold gesture (or the rescue alert) may have started during
             // the OCR suspension, or the user opened something from the
@@ -700,7 +702,7 @@ class ReconcilerLiveMode(
         } finally {
             val complete = found.takeIf { currentCoroutineContext().isActive }
             if (complete != null) {
-                lookGate.read(complete, captureAtMs, readMs)
+                lookGate.read(complete, captureAtMs, readMs, readTexts)
                 if (holdDeadlineMs == null) LiveStats.changeOver()
             }
             if (!raw.isRecycled) raw.recycle()
