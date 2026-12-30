@@ -190,3 +190,7 @@ Nuevo: hora en que se abrió Traductor, inicio y fin de la traducción, tiempo a
 - Un cambio de texto muy leve justo durante un cambio de luz puede esperar al repaso.
 - Nada nuevo usa Internet. Sin modelos, permisos ni dependencias nuevos. Firma, identificador, traspaso y secretos: sin cambios.
 - Para Repisa: [`DESACOPLE.md`](DESACOPLE.md). No se ha empezado nada.
+
+## 13. Entrega
+[Pre-release v0.4.10](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.10), `Traductor-0.4.10-arm64.apk`, 70.111.021 bytes, SHA-256 `86b73952b50a8669d5b4ad87d049aee8ac25cfe088c200693ccdd64d34fc5058`, confirmación `738fbaf`, [compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/52827290092).
+Firma permanente y traspaso comprobados después de descargarlo. 20.536 bytes más que la 0.4.9. Mismos permisos.

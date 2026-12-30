@@ -7,6 +7,7 @@
 - **Verificado en emulador (compilación de prueba):** Una compilación de prueba (x86_64) se instaló sobre la anterior y conservó ajustes, glosario y modelos. Lectura con Rápido, Adaptativo y ML Kit, cambio de lector, soltar los modelos y lectura en modo avión. Selectores abiertos y recorridos con la cruceta. **Sin juego, sin captura y sin traducción en pantalla.**
 - **Abierto:** si el orden de apertura ya da igual, cuánto bajan procesador y calor en la consola, Rápido como automático en japonés, y «Kurken».
 - **No verificado en ningún aparato real:** `docs/0.4.10/PRUEBAS_AYN_THOR.md`.
+- **Entrega:** [Pre-release v0.4.10](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.10), `Traductor-0.4.10-arm64.apk`, 70.111.021 bytes, SHA-256 `86b73952b50a8669d5b4ad87d049aee8ac25cfe088c200693ccdd64d34fc5058`, confirmación `738fbaf`, [compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/52827290092).
 
 ## 0.4.9 — 2026-12-30 (entrega para revisión)
 - Prueba física de la 0.4.8: aprobación parcial. Lenta al explorar, parpadeos al recoger objetos y calor. Esta versión lee menos mientras se juega. Informes en `docs/0.4.9/`.
