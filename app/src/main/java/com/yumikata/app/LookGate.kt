@@ -72,6 +72,7 @@ internal class LookGate {
     /** Bloques leídos en una escena en marcha para nada: un personaje quieto en el centro tiene trazos que tampoco se mueven. */
     private var barren = BooleanArray(0)
     private var anchoredAt = LongArray(0)
+    private var lookedAt = 0L
     private var eager = false
 
     /** Con la escena en marcha, o recién parada y sin leer todavía, los textos ya leídos que siguen donde estaban; si no, nulo. */
@@ -121,8 +122,9 @@ internal class LookGate {
             anchoredAt = LongArray(now.blocks)
         }
         val mask = now.mask(exclude)
-        val moved = before?.let { now.changed(it, mask) }
-        val new = seen?.let { now.changed(it, mask) }
+        val moved = before?.let { now.changed(it, mask, light = minOf(Relief.LIGHT, Math.pow(Relief.LIGHT_STEP.toDouble(), (nowMs - lookedAt) / STEP_MS.toDouble()).toFloat())) }
+        val new = seen?.let { now.changed(it, mask, light = Relief.LIGHT) }
+        lookedAt = nowMs
         strokes.follow(now, before, mask)
         if ((moved?.count { it } ?: 0) >= MOVING_BLOCKS) {
             // Si la pantalla se queda quieta no llegan imágenes ni hay miradas: un hueco largo es que paró.
@@ -224,7 +226,8 @@ internal class LookGate {
             // Donde no había nada que leer puede salir luego un aviso: solo cuenta mientras siga lo mismo.
             if (strokes.anchored[b]) anchoredAt[b] = nowMs else if (nowMs - anchoredAt[b] > CALM_MS) barren[b] = false
             if (strokes.held[b]) continue
-            if (moved[b]) unread[b] = true
+            if (strokes.clearer[b]) barren[b] = false
+            if (moved[b] || strokes.clearer[b]) unread[b] = true
             if (!unread[b] && new?.get(b) == false) continue
             due[b] = strokes.anchored[b]
             soon[b] = strokes.sharp[b]
@@ -394,8 +397,8 @@ internal class Relief private constructor(
         for (row in top until minOf(bottom, rows)) run(row * cols + left, row * cols + minOf(right, cols))
     }
 
-    /** Los bloques cuyo relieve ya no es el de [other]. */
-    fun changed(other: Relief, mask: BooleanArray?): BooleanArray {
+    /** Los bloques cuyo relieve ya no es el de [other]; sin contar un cambio de luz de la pantalla entera de hasta [light] veces. */
+    fun changed(other: Relief, mask: BooleanArray?, light: Float = 1f): BooleanArray {
         val diff = IntArray(blocks)
         val mine = IntArray(blocks)
         val theirs = IntArray(blocks)
@@ -412,22 +415,24 @@ internal class Relief private constructor(
             i++
         }
         val out = BooleanArray(blocks) { diff[it] > MIN_INK && diff[it] > CHANGED * maxOf(mine[it], theirs[it]) }
-        if (out.none { it }) return out
+        if (light <= 1f || out.none { it }) return out
         // Lo mismo con otra luz (una nube, un fundido, un menú que oscurece lo de detrás) tiene los mismos bordes, todos más fuertes
         // o más débiles a la vez. La luz se saca de los que se ven en las dos; donde quedan muy pocos, de la pantalla entera.
         val a = FloatArray(blocks)
         val c = FloatArray(blocks)
         forEachPoint(mask) { at, b, here ->
             val there = other.slope[at].toInt()
-            if (out[b] && here * there > 0) { a[b] += kotlin.math.abs(here).toFloat(); c[b] += kotlin.math.abs(there).toFloat() }
+            if (here * there > 0) { a[b] += kotlin.math.abs(here).toFloat(); c[b] += kotlin.math.abs(there).toFloat() }
         }
-        val whole = c.sum().let { if (it * 2 > out.indices.sumOf { b -> if (out[b]) theirs[b] else 0 } || a.sum() * 2 > out.indices.sumOf { b -> if (out[b]) mine[b] else 0 }) a.sum() / it else 1f }
-        val light = FloatArray(blocks) { if (minOf(a[it], c[it]) > MIN_INK) a[it] / c[it] else whole }
-        for (b in light.indices) if (light[b] !in 1 / LIGHT..LIGHT) light[b] = 1f
+        val whole = a.sum() / maxOf(1f, c.sum())
+        // Si cambia solo una parte no es la luz: es un texto que aparece poco a poco.
+        if (whole in 1 / SOME_LIGHT..SOME_LIGHT || a.sum() * 2 < mine.sum() && c.sum() * 2 < theirs.sum()) return out
+        val lit = FloatArray(blocks) { if (minOf(a[it], c[it]) > MIN_INK) a[it] / c[it] else whole }
+        for (b in lit.indices) if (lit[b] !in 1 / light..light) lit[b] = 1f
         val left = FloatArray(blocks)
         // Los bordes que al oscurecer quedan por debajo de lo que se mira no cuentan.
-        forEachPoint(mask) { at, b, here -> if (out[b]) left[b] += maxOf(0f, kotlin.math.abs(here - other.slope[at] * light[b]) - FLAT) }
-        for (b in out.indices) if (out[b] && light[b] != 1f) out[b] = left[b] > MIN_INK && left[b] > SAME_LIT * maxOf(mine[b].toFloat(), theirs[b] * light[b])
+        forEachPoint(mask) { at, b, here -> if (out[b]) left[b] += maxOf(0f, kotlin.math.abs(here - other.slope[at] * lit[b]) - FLAT) }
+        for (b in out.indices) if (out[b] && lit[b] != 1f) out[b] = left[b] > MIN_INK && left[b] > SAME_LIT * maxOf(mine[b].toFloat(), theirs[b] * lit[b])
         return out
     }
 
@@ -622,8 +627,10 @@ internal class Relief private constructor(
         private const val FLAT = 6
         private const val MIN_INK = 60
         private const val CHANGED = 0.35f
-        /** Hasta cuántas veces más fuerte puede verse lo mismo con otra luz. */
-        private const val LIGHT = 2.5f
+        /** Hasta cuántas veces más fuerte puede verse lo mismo con otra luz, y de una mirada a la siguiente: más rápido es un fundido. */
+        const val LIGHT = 2.5f
+        const val LIGHT_STEP = 1.25f
+        private const val SOME_LIGHT = 1.08f
         /** Con la luz ya descontada tiene que coincidir mucho más: un paisaje que se corre un poco también se parece. */
         private const val SAME_LIT = 0.15f
         private const val NOISE = 4
@@ -652,6 +659,10 @@ internal class Strokes {
         private set
     /** Bloques cuyo texto ya se leyó y sigue igual. */
     var held = BooleanArray(0)
+        private set
+
+    /** Bloques que se leyeron cuando su texto apenas asomaba, y ahora se ve bastante mejor. */
+    var clearer = BooleanArray(0)
         private set
 
     fun follow(now: Relief, before: Relief?, mask: BooleanArray?) {
@@ -683,7 +694,11 @@ internal class Strokes {
                     n[at + NET + up]++
                     if (years >= 1) n[at + ONCE + up]++
                 }
-                if (k * a > 0) n[at + KEPT]++
+                if (k * a > 0) {
+                    n[at + KEPT]++
+                    n[at + WAS] += kotlin.math.abs(k)
+                    n[at + IS] += kotlin.math.abs(a)
+                }
             } else age[i] = 0
         }
         val blocks = now.blocks
@@ -697,6 +712,8 @@ internal class Strokes {
             val at = b * SLOTS
             n[at + KNOWN] >= POINTS && n[at + KEPT] * 4 >= n[at + KNOWN] * 3 && n[at + EXTRA] * 2 <= n[at + KNOWN]
         }
+        clearer = BooleanArray(blocks) { b -> held[b] && n[b * SLOTS + IS] * 3 > n[b * SLOTS + WAS] * 4 }
+        for (b in clearer.indices) if (clearer[b]) held[b] = false
     }
 
     private fun letters(n: IntArray, at: Int, least: Int) = (n[at] + n[at + 1]).let { it >= least && minOf(n[at], n[at + 1]) * 4 >= it }
@@ -708,7 +725,7 @@ internal class Strokes {
     /** Se leyó todo menos [skipped]; de eso, lo de [keep] ya se conocía. */
     fun learn(skipped: BooleanArray, keep: BooleanArray?) {
         blockOf?.forEachPoint(null) { i, b, a ->
-            if (!skipped[b]) known[i] = if (age[i] < 1) 0 else if (a > 0) 1 else -1
+            if (!skipped[b]) known[i] = if (age[i] < 1) 0 else a.toByte()
             else if (keep?.get(b) != true) known[i] = 0
         }
     }
@@ -721,7 +738,7 @@ internal class Strokes {
 
     private companion object {
         const val STRONG = 0; const val INK = 1; const val NET = 2; const val ONCE = 4; const val STAYED = 6
-        const val KNOWN = 8; const val KEPT = 9; const val EXTRA = 10; const val SLOTS = 11
+        const val KNOWN = 8; const val KEPT = 9; const val EXTRA = 10; const val WAS = 11; const val IS = 12; const val SLOTS = 13
         const val SETTLED = 2
         const val SHARP = 30
         const val POINTS = 6

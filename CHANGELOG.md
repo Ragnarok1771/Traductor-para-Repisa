@@ -1,5 +1,32 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.9 — 2026-12-30
+Leer menos y antes mientras se juega. versionCode 112. Comparación con la 0.4.8 y límites en
+`docs/0.4.9/INFORME_TECNICO.md`.
+
+**Jugar, no solo mirar menús**
+- Con la cámara o el personaje en movimiento solo se lee lo que el juego escribe encima, no el paisaje.
+- Los avisos cortos, los subtítulos, las opciones con tiempo limitado y los avisos que aparecen poco a poco salen antes.
+- Un cambio de luz ya no obliga a leer toda la pantalla otra vez.
+- Si una lectura no encuentra nada nuevo, la siguiente espera más. Un texto nuevo no espera.
+
+**Diálogos**
+- Una frase que termina de escribirse se lee sin esperar al siguiente repaso.
+- El nombre de quien habla ya no parpadea en cada frase.
+
+**Menús**
+- Mover la selección no junta dos opciones, no borra las vecinas y, si solo cambia el color, no vuelve a leer nada.
+
+**Mejor lectura y vocabulario**
+- Las primeras y últimas letras de cada renglón se leen mejor, y las letras dudosas se leen dos veces.
+- Si se pierde una sola letra de un nombre conocido y no hay duda, se corrige.
+- Vocabulario nuevo: «Arena cenicienta», «Muda de serpiente», «Trigo de Wasser» y otros.
+
+**Diagnóstico y comparación**
+- Diagnóstico conserva con qué se capturó y dice cuánto se leyó con la escena en marcha, cuánto se evitó y qué lecturas no sirvieron.
+- «Comparar motores» usa más imágenes, hace dos vueltas y separa letras, palabras, signos, cifras y nombres.
+- Nuevo lector «PaddleOCR (Híbrido, en pruebas)». No es el automático.
+
 ## 0.4.8 — 2026-12-29
 Menos trabajo, menos calor posible. versionCode 111. Comparación con la 0.4.7 y límites en
 `docs/0.4.8/INFORME_TECNICO.md`.
