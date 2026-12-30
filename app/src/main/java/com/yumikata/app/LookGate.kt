@@ -72,7 +72,18 @@ internal class LookGate {
     /** Bloques leídos en una escena en marcha para nada: un personaje quieto en el centro tiene trazos que tampoco se mueven. */
     private var barren = BooleanArray(0)
     private var anchoredAt = LongArray(0)
+    /** Cuándo salió de golpe otra cosa en cada bloque, con la escena en marcha. */
+    private var arrivedAt = LongArray(0)
     private var lookedAt = 0L
+    /** Cómo es el paisaje mientras se mueve, y cómo era la última vez que se paró y leerlo no trajo nada. */
+    private var landscape = Looks(0, 0)
+    private var useless = Looks(0, 0)
+    /** Si se está leyendo el paisaje recién parado, y cuándo se leyó así por última vez. */
+    private var halted = false
+    private var haltReadAt = 0L
+    private var haltBefore = -HALTS_MS
+    /** Bloques que se mueven en una mirada cualquiera de esta escena. */
+    private var usualSway = 0
     private var eager = false
 
     /** Con la escena en marcha, o recién parada y sin leer todavía, los textos ya leídos que siguen donde estaban; si no, nulo. */
@@ -82,6 +93,22 @@ internal class LookGate {
     /** Se lee todo con la escena en marcha, por si algo se escapó. */
     var sweeping = false
         private set
+
+    /** Qué llevó a la última lectura, para el diagnóstico y para saber qué se puede ahorrar. */
+    var why = Why.CHANGE
+        private set
+
+    enum class Why(val title: String) {
+        FIRST("primera imagen"), SWEEP("repaso con la escena en marcha"), START("la escena empezaba a moverse"), STOP("la escena se paró"),
+        LOST("se perdió la referencia"), FORCED("comprobación pendiente"), PERIODIC("repaso del fondo"), CHANGE("pantalla nueva"), MOVING("texto con la escena en marcha"),
+    }
+
+    /** Cuántos bloques parecen letras y cuántos tienen algo dibujado: el mismo paisaje, parado o en marcha, da casi lo mismo, y un menú, no. */
+    private class Looks(val sharp: Int, val inked: Int) {
+        fun like(o: Looks) = o.sharp >= SCREEN_BLOCKS && sharp * 10 in o.sharp * 6..o.sharp * 16 && inked * 10 in o.inked * 8..o.inked * 12
+    }
+
+    private fun looks() = Looks(strokes.sharp.count { it }, strokes.inked)
 
     /** Cuándo cambió de golpe la pantalla las últimas veces, de más antigua a más nueva. */
     private val turns = ArrayDeque<Long>()
@@ -120,6 +147,7 @@ internal class LookGate {
         if (barren.size != now.blocks) {
             barren = BooleanArray(now.blocks)
             anchoredAt = LongArray(now.blocks)
+            arrivedAt = LongArray(now.blocks)
         }
         val mask = now.mask(exclude)
         val moved = before?.let { now.changed(it, mask, light = minOf(Relief.LIGHT, Math.pow(Relief.LIGHT_STEP.toDouble(), (nowMs - lookedAt) / STEP_MS.toDouble()).toFloat())) }
@@ -130,6 +158,7 @@ internal class LookGate {
             // Si la pantalla se queda quieta no llegan imágenes ni hay miradas: un hueco largo es que paró.
             if (sceneSince == 0L || nowMs - sceneAt > pace.intervalSec * 1_000 + tookMs + CALM_MS) {
                 sceneSince = nowMs
+                usualSway = 0
                 barren.fill(false)
             }
             sceneAt = nowMs
@@ -142,6 +171,7 @@ internal class LookGate {
         var moving = 0
         var stirred = 0
         var debt = 0
+        var unsettled = 0
         changed = 0
         fresh = 0
         for (b in 0 until now.blocks) {
@@ -151,18 +181,26 @@ internal class LookGate {
                 movedAt[b] = nowMs
                 if (nowMs - movingSince[b] < BACKGROUND_MS) moving++
                 if (movingSince[b] == nowMs) stirred++
+                // Lo que se mueve con la escena ya parada no es paisaje que quedó por leer: es algo que acaba de salir.
+                if (sceneSince == 0L) unread[b] = false
             } else if (nowMs - movedAt[b] >= CALM_MS) movingSince[b] = 0
             background[b] = movingSince[b] != 0L && nowMs - movingSince[b] >= BACKGROUND_MS && moves
             val halted = movingSince[b] == 0L && unread[b]
             if (new == null || new[b] || halted) {
                 changed++
-                if (moved != null && !moves && now.hasInk(b, mask)) if (unread[b] && !strokes.sharp[b]) debt++ else fresh++
+                if (moved != null && !moves && now.hasInk(b, mask)) if (unread[b] && !strokes.sharp[b]) debt++ else {
+                    fresh++
+                    if (unread[b]) unsettled++
+                }
             }
         }
         // Al pararse la escena, el paisaje también está quieto y es nuevo: lo que parece letra va antes.
         val scenery = debt >= SCREEN_BLOCKS
+        // Hojas y piedras también parecen letras: si es el paisaje de antes, parado, no corre prisa.
+        val halt = unsettled >= SCREEN_BLOCKS * 3 && looks().let { it.like(landscape) || it.like(useless) }
+        if (halt) fresh -= unsettled
         val urgent = fresh
-        if (!scenery || fresh * 4 >= now.blocks) fresh += debt
+        if (!halt && (!scenery || fresh * 4 >= now.blocks)) fresh += debt
         if (stirred >= SCREEN_BLOCKS) {
             if (!wasMoving) turns.addLast(nowMs)
             if (turns.size > BURST_TURNS) turns.removeFirst()
@@ -185,10 +223,14 @@ internal class LookGate {
         if (turns.size == BURST_TURNS && rhythm != null && rhythm <= BURST_GAP_MS && nowMs - waitingSince < BURST_MAX_MS &&
             nowMs - lastMoveAt < rhythm + BURST_SLACK_MS
         ) return Look.SETTLING
+        if (halt && !forced && !net && fresh < FRESH_BLOCKS) {
+            val due = haltDue(pace, readGapMs)
+            return if (nowMs < due) skip().also { deadlineMs = due; recheckAtMs = nowMs + CALM_MS } else readHalt()
+        }
         val rested = maxOf(sweptAtMs, readAtMs) + maxOf(readGapMs, rest(pace.animatedReadMs, pace.restingReadMs * 2))
-        if (scenery && fresh == urgent && (fresh > 0 || forced) && nowMs < rested) {
+        if ((scenery || halt) && fresh == urgent && (fresh > 0 || forced) && nowMs < rested) {
             // Lo que parece letra, ya; el paisaje se queda sin leer hasta que toque.
-            val near = spread(BooleanArray(now.blocks) { !unread[it] || strokes.sharp[it] }, now)
+            val near = spread(BooleanArray(now.blocks) { !unread[it] || !halt && strokes.sharp[it] }, now)
             for (b in 0 until now.blocks) if (unread[b] && !near[b]) background[b] = true
             held = strokes.held
             if (!forced && !net && fresh < FRESH_BLOCKS) return skip().also { deadlineMs = rested }
@@ -210,6 +252,25 @@ internal class LookGate {
         }
         if (changed > 0) LiveStats.add(LiveStats.Stage.SETTLE, nowMs - waitingSince)
         waitingSince = 0
+        why = when {
+            seen == null -> if (readAtMs == 0L) Why.FIRST else Why.LOST
+            moving >= MOVING_BLOCKS -> Why.START
+            debt >= SCREEN_BLOCKS -> Why.STOP
+            forced -> Why.FORCED
+            fresh == 0 -> Why.PERIODIC
+            else -> Why.CHANGE
+        }
+        return Look.READ
+    }
+
+    /** Cuándo toca leer entero el paisaje que se acaba de parar: pararse un momento y seguir no es una pantalla nueva cada vez. */
+    private fun haltDue(pace: Performance, readGapMs: Long) = haltReadAt + maxOf(readGapMs, pace.restingReadMs * if (useless.sharp > 0 || haltReadAt - haltBefore < HALTS_MS) 2 else 1)
+
+    private fun readHalt(): Look {
+        halted = true
+        why = Why.STOP
+        waitingSince = 0
+        background.fill(false)
         return Look.READ
     }
 
@@ -235,9 +296,22 @@ internal class LookGate {
         now.lonely(due)
         now.lonely(soon)
         changed = due.count { it }
+        for (b in strokes.replaced(now)) arrivedAt[b] = nowMs
+        val sway = moved.count { it }
+        if (sway * 3 >= usualSway) {
+            landscape = looks()
+            usualSway = if (usualSway == 0) sway else (usualSway * 3 + sway) / 4
+        } else if (changed >= SCREEN_BLOCKS && !forced && seen != null && looks().like(landscape)) {
+            // Medio paisaje se quedó fijo de golpe: no es texto, es que la cámara se paró.
+            if (nowMs >= haltDue(pace, readGapMs)) return readHalt()
+            LiveStats.scenerySkips++
+            for (b in 0 until now.blocks) if (nowMs - arrivedAt[b] <= ARRIVED_MS) unread[b] = false
+            return skip().also { recheckAtMs = nowMs + STEP_MS }
+        }
         if (seen == null || nowMs >= sweptAtMs + maxOf(readGapMs, rest(pace.restingReadMs * SWEEP, pace.restingReadMs * SWEEP * 2))) {
             background.fill(false)
             sweeping = true
+            why = if (seen == null) Why.LOST else Why.SWEEP
             return Look.READ
         }
         if (changed == 0 && !forced) {
@@ -254,6 +328,7 @@ internal class LookGate {
         val area = spread(due, now)
         for (b in 0 until now.blocks) background[b] = !area[b]
         held = strokes.held
+        why = if (forced) Why.FORCED else Why.MOVING
         return Look.READ
     }
 
@@ -284,6 +359,12 @@ internal class LookGate {
         strokes.learn(background, keep = held)
         if (background.none { it }) sweptAtMs = atMs
         if (foundNew) barren.fill(false) else if (held != null) for (b in background.indices) if (!background[b]) barren[b] = true
+        if (halted) {
+            haltBefore = haltReadAt
+            haltReadAt = atMs
+            useless = if (foundNew) Looks(0, 0) else looks()
+        }
+        halted = false
         if (tookMs > 0) this.tookMs = if (this.tookMs == 0L) tookMs else (this.tookMs * 2 + tookMs) / 3
         readAtMs = atMs
         if (!foundNew) LiveStats.readsNothingNew++
@@ -320,6 +401,10 @@ internal class LookGate {
         eager = false
         held = null
         barren = BooleanArray(0)
+        landscape = Looks(0, 0)
+        useless = Looks(0, 0)
+        haltReadAt = 0
+        haltBefore = -HALTS_MS
         strokes.forget()
         livelyUntil = 0
         deadlineMs = null
@@ -358,6 +443,10 @@ internal class LookGate {
         /** Lo que no trae texto nuevo se lee a razón de una parte de trabajo por cada tantas de descanso. */
         private const val WORK_SHARE = 4
         private const val MAX_PEEKS = 4
+        /** Dos paradas leídas con menos de esto entre una y otra son alguien que anda a tirones. */
+        private const val HALTS_MS = 15_000L
+        /** Lo que salió como mucho este rato antes de pararse la escena no es paisaje. */
+        private const val ARRIVED_MS = 500L
     }
 }
 
@@ -665,6 +754,24 @@ internal class Strokes {
     var clearer = BooleanArray(0)
         private set
 
+    /** Trazos de cada bloque en esta mirada y en la anterior. */
+    private var ink = IntArray(0)
+    private var inkBefore = IntArray(0)
+
+    /**
+     * Dónde hay otra cosa y no lo mismo un poco más allá: un cuadro o un letrero cambian de golpe la cantidad de trazos de varios
+     * bloques juntos, y un paisaje que se corre apenas la cambia.
+     */
+    fun replaced(now: Relief): List<Int> {
+        if (inkBefore.size != ink.size) return emptyList()
+        val other = BooleanArray(ink.size) { kotlin.math.abs(ink[it] - inkBefore[it]) * 2 > maxOf(ink[it], inkBefore[it], POINTS * 2) }
+        return other.indices.filter { b -> now.around(b).count { other[it] } >= TOGETHER }
+    }
+
+    /** Bloques con algo dibujado. */
+    var inked = 0
+        private set
+
     fun follow(now: Relief, before: Relief?, mask: BooleanArray?) {
         if (age.size != now.points || blockOf?.fits(now) == false) {
             age = ByteArray(now.points)
@@ -702,6 +809,9 @@ internal class Strokes {
             } else age[i] = 0
         }
         val blocks = now.blocks
+        inkBefore = ink
+        ink = IntArray(blocks) { n[it * SLOTS + INK] }
+        inked = ink.count { it >= POINTS }
         sharp = BooleanArray(blocks) { b -> letters(n, b * SLOTS + NET, SHARP_POINTS) && share(n, b * SLOTS + NET, n[b * SLOTS + INK]) }
         anchored = BooleanArray(blocks) { b ->
             val at = b * SLOTS
@@ -743,6 +853,8 @@ internal class Strokes {
         const val SHARP = 30
         const val POINTS = 6
         const val SHARP_POINTS = 8
+        /** De los quince bloques de alrededor. */
+        const val TOGETHER = 4
     }
 }
 

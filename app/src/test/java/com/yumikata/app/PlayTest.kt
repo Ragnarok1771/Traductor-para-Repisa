@@ -495,4 +495,25 @@ class PlayWildTest(name: String, clean: Boolean) : PlayScenes(name, clean) {
         println("SALVAJE avisos: $shown")
         assertTrue("$shown", shown.none { it < 0 } && shown.count { it > 1_800 } <= 1)
     }
+
+    @Test fun `hablar con alguien nada mas pararse`() {
+        begin()
+        val says = listOf("Welcome back to the harbor", "The ferry sank last night", "Nobody saw it happen", "Ask the lighthouse keeper", "Safe travels my friend", "Bring me some dry wood", "It will snow before dawn")
+        val waits = ArrayList<Int>()
+        var now: LiveGame.Word? = null
+        var since = 0
+        var first = -1
+        run("hablar al pararse", 56) { at ->
+            val t = at % 8_000
+            speed = if (t < 3_000) 8f else 0f
+            carry(at)
+            // La mitad, con su cuadro; la otra, letras sueltas. Entre medias hay paradas en las que nadie dice nada.
+            if (t == 3_000 && at / 8_000 % 3 != 2) { now = text(says[at / 8_000], 240, 430, loose = at / 8_000 % 2 == 1).also { game.words += it }; since = at; first = -1 }
+            if (t == 7_000 && now != null) { game.words -= now!!; waits += first; now = null }
+            now?.let { if (first < 0 && it.text in seen()) first = at - since }
+        }
+        report("hablar al pararse")
+        println("SALVAJE al pararse: $waits")
+        assertTrue("$waits", waits.none { it < 0 } && waits.count { it > 1_800 } <= 1)
+    }
 }

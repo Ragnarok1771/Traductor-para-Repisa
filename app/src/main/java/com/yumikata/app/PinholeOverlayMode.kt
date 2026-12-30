@@ -595,7 +595,7 @@ class PinholeOverlayMode(
                         lookTwice -> "confirmar tras quitar los cuadros"
                         service.languageCheckDue() -> "confirmar el idioma"
                         else -> null
-                    }, held = lookGate.held,
+                    }, held = lookGate.held, cause = lookGate.why.title,
                 ) { areas, around ->
                     withContext(relevance) {
                         service.runOcrRead(

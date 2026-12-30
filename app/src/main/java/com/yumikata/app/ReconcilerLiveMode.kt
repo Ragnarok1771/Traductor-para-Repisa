@@ -488,7 +488,7 @@ class ReconcilerLiveMode(
             // those top rows are game content.
             val ocrStartMs = SystemClock.uptimeMillis()
             val read = memory.read(
-                screen, ignored, covered = emptyList(), lookGate.background, full = "confirmar el idioma".takeIf { service.languageCheckDue() }, held = lookGate.held,
+                screen, ignored, covered = emptyList(), lookGate.background, full = "confirmar el idioma".takeIf { service.languageCheckDue() }, held = lookGate.held, cause = lookGate.why.title,
             ) { areas, around ->
                 service.runOcrRead(raw, displayId, frame.includesSystemUi, frame.includesOwnOverlays, only = areas, around = around)
             }
