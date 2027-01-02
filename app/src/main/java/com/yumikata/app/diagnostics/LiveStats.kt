@@ -84,6 +84,8 @@ object LiveStats {
     @Volatile var lifted = 0
     /** De las quitadas, las que volvieron iguales a su sitio en unos segundos: no había que quitarlas. */
     @Volatile var liftedWrong = 0
+    /** Y las que volvieron después de que una lectura viera que se habían ido: el mismo menú u otro objeto igual. */
+    @Volatile var liftedBack = 0
     @Volatile var withheld = 0
     /** De las no enseñadas, las que ya no tenían texto debajo y las que la lectura siguiente encontró en el mismo sitio. */
     @Volatile var withheldGone = 0
@@ -194,7 +196,8 @@ object LiveStats {
     /** Horas de reloj: cuándo se abrió la pantalla de Traductor, y cuándo empezó y acabó la traducción. */
     var openedAt = 0L
         private set
-    var startedAtMs = 0L
+    /** También identifica la sesión: no hay dos iguales, aunque el reloj se atrase. */
+    @Volatile var startedAtMs = 0L
         private set
     var endedAtMs = 0L
         private set
@@ -305,7 +308,9 @@ object LiveStats {
             "display_disconnected" -> "se desconectó la pantalla del juego"
             "sin_notificacion" -> "faltaba la notificación"
             "task_removed", "service_destroyed" -> "se cerró Traductor"
+            "denied" -> "no se dio el permiso de captura"
             "backend_changed" -> "cambió la forma de capturar"
+            "paused" -> "se pausó la traducción, o se cambió de idioma o de pantalla"
             "free_memory" -> "se liberó la memoria"
             else -> "se pulsó Detener"
         }
@@ -323,7 +328,7 @@ object LiveStats {
         startedAt = SystemClock.elapsedRealtime()
         endedAt = 0
         cpuStart = Process.getElapsedCpuTime()
-        startedAtMs = System.currentTimeMillis()
+        startedAtMs = maxOf(System.currentTimeMillis(), startedAtMs + 1)
         endedAtMs = 0
         idleMs = if (idleFrom == 0L) 0 else startedAt - idleFrom
         idleCpuMs = if (idleFrom == 0L) 0 else cpuStart - idleCpuFrom
@@ -349,6 +354,7 @@ object LiveStats {
         withheldGone = 0
         withheldWrong = 0
         liftedWrong = 0
+        liftedBack = 0
         causes.clear()
         fromGlossary = 0
         answered.clear()
@@ -404,14 +410,16 @@ object LiveStats {
 
     inline fun <T> timed(stage: Stage, work: () -> T): T {
         val started = SystemClock.uptimeMillis()
+        val session = startedAtMs
         val done = try {
             work()
         } catch (e: StaleRead) {
             // Una lectura a medias no dice cuánto tarda una entera, pero ese trabajo se hizo.
-            spent(stage, SystemClock.uptimeMillis() - started)
+            if (session == startedAtMs) spent(stage, SystemClock.uptimeMillis() - started)
             throw e
         }
-        add(stage, SystemClock.uptimeMillis() - started)
+        // Lo que acaba después de empezar otra sesión no es de ninguna de las dos.
+        if (session == startedAtMs) add(stage, SystemClock.uptimeMillis() - started)
         return done
     }
 

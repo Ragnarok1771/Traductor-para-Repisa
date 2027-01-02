@@ -497,6 +497,9 @@ class ReconcilerLiveMode(
             val ocrMs = SystemClock.uptimeMillis() - ocrStartMs
             readMs = ocrMs
             readTexts = read.textsAt(crop)
+            presence.read(read.result?.ocrResult?.groups.orEmpty().map { it.text to it.bounds }, SystemClock.uptimeMillis()) {
+                lookGate.looksAt(Rect(it).apply { offset(crop.left, crop.top) })
+            }
 
             // A hold gesture (or the rescue alert) may have started during
             // the OCR suspension, or the user opened something from the
@@ -637,7 +640,7 @@ class ReconcilerLiveMode(
             // so at most one OCR and one present pass (MT / tokenizer) are
             // ever in flight (the loop's backpressure).
             LiveStats.doing = LiveStats.Doing.TRANSLATING
-            presence.read(toTranslate.map { TextBox("", it.bounds, sourceText = it.text) }, SystemClock.uptimeMillis())
+            presence.placing(toTranslate.map { TextBox("", it.bounds, sourceText = it.text) })
             var firstShown = false
             suspend fun showReady(ready: List<TextBox>) {
                 cachedBoxes = kept + ready

@@ -14,7 +14,8 @@ import kotlin.math.abs
  */
 internal class Presence {
 
-    private class Lifted(val box: TextBox, var atMs: Long, var wrong: Int = 0, var counted: Boolean = false)
+    /** [wrong]: veces que se quitó sin que su texto se hubiera ido. [open]: aún no se sabe si la última lo fue. [gone]: se fue de verdad. */
+    private class Lifted(val box: TextBox, var atMs: Long, var wrong: Int = 0, var open: Boolean = true, var gone: Boolean = false)
 
     private val lifted = ArrayDeque<Lifted>()
     private var doubted: List<TextBox> = emptyList()
@@ -43,11 +44,11 @@ internal class Presence {
         val wrong = past?.wrong ?: 0
         val since = nowMs - (past?.atMs ?: 0)
         return when (seen) {
-            PinholeResult.GONE -> wrong < 2 || since >= 500
-            PinholeResult.REMOVE -> wrong < 2 || since >= if (input) 1_000 else 3_000
+            PinholeResult.GONE -> wrong < CAREFUL || since >= 500
+            PinholeResult.REMOVE -> wrong < CAREFUL || since >= if (input) 1_000 else 3_000
             else -> {
                 val doubt = unsure.firstOrNull { it.box === box } ?: Lifted(box, nowMs).also(unsure::add)
-                nowMs - doubt.atMs >= DOUBT_MS shl minOf(wrong, 5)
+                nowMs - doubt.atMs >= minOf(DOUBT_MS shl wrong.coerceAtMost(4), MAX_DOUBT_MS)
             }
         }
     }
@@ -56,22 +57,32 @@ internal class Presence {
         LiveStats.lifted += boxes.size
         for (box in boxes) {
             val past = lifted.firstOrNull { same(it.box, box) }
-            if (past != null) { past.atMs = nowMs; past.counted = false } else lifted.addLast(Lifted(box, nowMs))
+            if (past != null) { past.atMs = nowMs; past.open = true; past.gone = false } else lifted.addLast(Lifted(box, nowMs))
         }
         unsure.removeAll { u -> boxes.any { it === u.box } }
         while (lifted.size > 48) lifted.removeFirst()
     }
 
-    /** Lo que trae una lectura nueva: si es lo mismo que se acaba de quitar, sobraba quitarlo. */
-    fun read(boxes: List<TextBox>, nowMs: Long) {
-        lifted.removeAll { nowMs - it.atMs > if (it.wrong < 2) 15_000 else 180_000 }
-        for (past in lifted) if (boxes.any { same(it, past.box) }) {
-            past.wrong++
-            if (!past.counted && nowMs - past.atMs <= BACK_MS) LiveStats.liftedWrong++
-            past.counted = true
+    /**
+     * Lo que se sabe tras una lectura: [texts], todo lo que hay, y [looked], si se miró en un sitio. Cada retirada se juzga una sola
+     * vez: sobraba si el texto sigue ahí la primera vez que se mira. Si se miró y no estaba, se había ido de verdad, y que vuelva
+     * luego (otro objeto igual, el mismo menú) no dice nada en contra.
+     */
+    fun read(texts: List<Pair<String, Rect>>, nowMs: Long, looked: (Rect) -> Boolean) {
+        lifted.removeAll { nowMs - it.atMs > if (it.wrong < CAREFUL) 15_000 else 180_000 }
+        for (past in lifted) {
+            val back = texts.any { (text, at) -> text == past.box.sourceText && near(at, past.box.bounds) }
+            if (past.open && back && nowMs - past.atMs <= BACK_MS) {
+                past.wrong++
+                LiveStats.liftedWrong++
+            } else if (past.gone && back) LiveStats.liftedBack++
+            if (back) past.gone = false else if (past.open && looked(past.box.bounds)) past.gone = true
+            if (back || past.gone) past.open = false
         }
-        LiveStats.withheldWrong += doubted.count { d -> boxes.any { same(it, d) } }
     }
+
+    /** Lo que se iba a enseñar en la lectura anterior y no se enseñó por creer que ya no estaba. */
+    fun placing(boxes: List<TextBox>) { LiveStats.withheldWrong += doubted.count { d -> boxes.any { same(it, d) } } }
 
     /**
      * De [boxes], leídas en la captura [then] tomada en [takenAtMs], cuáles ya no están donde se leyeron. La que se
@@ -121,8 +132,11 @@ internal class Presence {
         const val SLOP = 12
         /** Lo que vuelve igual antes de esto no se había ido: después puede ser el mismo menú abierto otra vez. */
         const val BACK_MS = 3_000L
-        /** Lo que se deja en pantalla una traducción que no se puede comprobar. */
+        /** Veces que se puede quitar de más un texto antes de ir con calma: cada una es un parpadeo. */
+        const val CAREFUL = 1
+        /** Lo que se deja en pantalla una traducción que no se puede comprobar, y como mucho, tras varias falsas alarmas. */
         const val DOUBT_MS = 3_000L
+        const val MAX_DOUBT_MS = 12_000L
         /** Una captura más reciente que esto vale como comprobación. */
         const val JUST_NOW_MS = 120L
     }

@@ -400,6 +400,13 @@ internal class LookGate {
         return true
     }
 
+    /** Si la lectura que se acaba de decidir mira en [rect], al menos en la mayor parte. */
+    fun looksAt(rect: Rect): Boolean {
+        val now = last ?: return true
+        val there = background.indices.filter { Rect.intersects(rect, now.rectOf(it)) }
+        return there.count { background[it] } * 2 < there.size
+    }
+
     /** Si lo que hay en cada zona de [rects] ya no es lo de la última lectura. */
     fun goneSinceRead(rects: List<Rect>): List<Boolean> {
         val now = last

@@ -615,6 +615,9 @@ class PinholeOverlayMode(
             dropped = 0
             readMs = SystemClock.uptimeMillis() - readFrom
             readTexts = read.textsAt(crop)
+            presence.read(read.result?.ocrResult?.groups.orEmpty().map { it.text to it.bounds }, SystemClock.uptimeMillis()) {
+                lookGate.looksAt(Rect(it).apply { offset(crop.left, crop.top) })
+            }
             if (read.underCard || lookTwice) engine.forceNext()
             lookTwice = false
             val shownUndrawn = undrawn
@@ -871,7 +874,7 @@ class PinholeOverlayMode(
                 // Puts [ready], this look's boxes translated so far, after the
                 // ones that were already there, and shows exactly that.
                 val before = cachedBoxes ?: emptyList()
-                presence.read(placeholders, SystemClock.uptimeMillis())
+                presence.placing(placeholders)
                 suspend fun showPlaced(ready: List<TextBox>) {
                     val placed = withUndrawn(before + ready)
                     cachedBoxes = placed
