@@ -795,7 +795,11 @@ class CaptureService : Service() {
         if (!notificationShows()) return
 
         LiveStats.reset()
-        serviceScope.launch(Dispatchers.Default) { LiveStats.memoryBefore = com.yumikata.app.diagnostics.EngineTrial.memoryMb() }
+        val session = LiveStats.startedAtMs
+        serviceScope.launch(Dispatchers.Default) {
+            val before = com.yumikata.app.diagnostics.EngineTrial.memoryMb()
+            if (LiveStats.startedAtMs == session) LiveStats.memoryBefore = before
+        }
         liveFeedback?.dispose()
         dismissSlowOcrPrompt()
         liveFeedback = LiveSessionFeedback(
@@ -821,6 +825,7 @@ class CaptureService : Service() {
                     MediaProjectionCaptureBackend.ensureCaptureReady()
                 } else if (!backend.ensureCaptureReady()) {
                     emitError(getString(R.string.error_screen_capture_denied))
+                    LiveStats.stopped("denied")
                     liveFeedback?.dispose()
                     liveFeedback = null
                     return@launch
@@ -1505,8 +1510,7 @@ class CaptureService : Service() {
         sessionStopping = true
         try {
             Log.i(TAG, "stopCaptureSession($reason)")
-            LiveStats.stopped(reason)
-            com.yumikata.app.diagnostics.SessionReport.save(this)
+            endStats(reason)
             kotlin.concurrent.thread(name = "cache-guardar") { TranslationCache.shared.save() }
             holdActive = false
             hotkeyActive = false
@@ -1524,6 +1528,12 @@ class CaptureService : Service() {
             sessionStopping = false
         }
         updateForegroundState()
+    }
+
+    /** Cierra las medidas de la sesión y las guarda tal como están, antes de que nada de lo que se desmonta después las toque. */
+    private fun endStats(reason: String) {
+        LiveStats.stopped(reason)
+        com.yumikata.app.diagnostics.SessionReport.save(this)
     }
 
     /** Iniciar o pausar la traducción continua, para el botón, el azulejo y los atajos. */
@@ -1649,6 +1659,7 @@ class CaptureService : Service() {
      * usuario pide con «Detener» es [stopCaptureSession].
      */
     fun stopLive() {
+        if (LiveStats.running) endStats("paused")
         pendingLiveStart?.cancel()
         pendingLiveStart = null
         liveFeedback?.dispose()

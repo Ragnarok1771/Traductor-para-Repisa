@@ -41,27 +41,77 @@ class DiagnosticsTest {
         LiveStats.reset()
     }
 
+    private val ctx get() = RuntimeEnvironment.getApplication()
+
+    /** Una sesión con [reads] lecturas; devuelve su identificador. */
+    private fun session(reads: Int): Long {
+        LiveStats.reset()
+        LiveStats.captured(1920, 1080, continuous = true)
+        repeat(reads) { LiveStats.readBy("PaddleOCR (Rápido)") }
+        return LiveStats.startedAtMs
+    }
+
+    private fun stop() { LiveStats.stopped("user"); SessionReport.save(ctx) }
+
+    private fun saved(id: Long) = SessionReport.saved(ctx).single { it.name == "$id.txt" }.readText()
+
+    private fun await(what: String, done: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!done()) { assertTrue(what, System.nanoTime() < end); Thread.sleep(10) }
+    }
+
     /** Guardadas en la consola, las últimas nada más, y sin nada de lo que se leyó. */
     @Test fun `cada sesion se guarda al detenerla y solo quedan las ultimas`() {
-        val ctx = RuntimeEnvironment.getApplication()
         SessionReport.saved(ctx).forEach { it.delete() }
-        for (i in 1..SessionReport.KEEP + 2) {
-            LiveStats.reset()
-            val start = LiveStats.startedAtMs
+        // Sin esperar entre una y otra: el identificador no se repite aunque caigan en el mismo milisegundo.
+        val ids = (1..SessionReport.KEEP + 2).map { n -> session(n).also { stop(); stop() } }
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals("la más reciente primero", ids.takeLast(SessionReport.KEEP).reversed().map { "$it.txt" }, SessionReport.saved(ctx).map { it.name })
+        for ((i, id) in ids.withIndex().drop(2)) saved(id).let { assertTrue(it, "han leído de verdad: PaddleOCR (Rápido) (${i + 1})" in it && "se pulsó Detener" in it) }
+        SessionReport.saved(ctx).forEach { it.delete() }
+    }
+
+    @Test fun `iniciar y detener dos veces en el primer minuto no mezcla nada`() {
+        SessionReport.saved(ctx).forEach { it.delete() }
+        SessionReport.restMs = 400
+        try {
+            val a = session(3)
+            LiveStats.memoryBefore = 11
+            stop()
+            val late = LiveStats.startedAtMs
+            // La segunda empieza antes de que se mida nada de la primera.
+            val b = session(8)
+            assertTrue(b > late)
+            LiveStats.memoryBefore = 22
+            await("la primera cierra su medida") { "Memoria tras descansar" in saved(a) }
+            saved(a).let { assertTrue(it, "(3)" in it && "(8)" !in it && "antes de empezar 11 MB" in it && "sin medir, empezó otra sesión antes" in it) }
+            stop()
+            // Lo que llega después de detener ya no cambia lo guardado.
             LiveStats.readBy("PaddleOCR (Rápido)")
-            LiveStats.stopped("user")
-            SessionReport.save(ctx)
-            val end = System.nanoTime() + 5_000_000_000
-            while (SessionReport.saved(ctx).none { it.name == "$start.txt" && "se pulsó Detener" in it.readText() } && System.nanoTime() < end) Thread.sleep(10)
-            Thread.sleep(20)
+            await("la segunda mide la suya") { "Memoria tras descansar" in saved(b) }
+            saved(b).let { assertTrue(it, "(8)" in it && "antes de empezar 22 MB" in it && it.lines().last().matches(Regex("Memoria tras descansar, ya detenida: \\d+ MB")) && "{memoria}" !in it) }
+            assertEquals(1, saved(b).lines().count { "tras descansar" in it })
+            // Borrada a mano, no reaparece al medir.
+            val c = session(1)
+            stop()
+            SessionReport.saved(ctx).first().delete()
+            Thread.sleep(900)
+            assertTrue(SessionReport.saved(ctx).none { it.name == "$c.txt" })
+        } finally {
+            SessionReport.restMs = com.yumikata.app.Models.REST_MS + 5_000
+            SessionReport.saved(ctx).forEach { it.delete() }
+            LiveStats.reset()
         }
-        val saved = SessionReport.saved(ctx)
-        assertEquals(SessionReport.KEEP, saved.size)
-        assertEquals("la más reciente primero", "${LiveStats.startedAtMs}.txt", saved.first().name)
-        val text = saved.first().readText()
-        assertTrue(text, "han leído de verdad: PaddleOCR (Rápido) (1)" in text && "se pulsó Detener" in text)
-        saved.forEach { it.delete() }
+    }
+
+    @Test fun `un permiso cancelado no deja una sesion vacia, y lo que acaba tarde no cuenta en la siguiente`() {
+        SessionReport.saved(ctx).forEach { it.delete() }
         LiveStats.reset()
+        LiveStats.stopped("denied")
+        SessionReport.save(ctx)
+        assertTrue(SessionReport.saved(ctx).isEmpty())
+        LiveStats.timed(LiveStats.Stage.OCR) { android.os.SystemClock.sleep(50); LiveStats.reset() }
+        assertEquals(0L, LiveStats.total(LiveStats.Stage.OCR))
     }
 
     @Test fun `media y percentil 95`() {

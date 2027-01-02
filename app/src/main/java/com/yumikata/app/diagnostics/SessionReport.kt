@@ -1,6 +1,7 @@
 package com.yumikata.app.diagnostics
 
 import android.content.Context
+import android.util.Log
 import com.playtranslate.mnn.MnnInterpreter
 import com.yumikata.app.BuildConfig
 import com.yumikata.app.CaptureService
@@ -30,22 +31,54 @@ object SessionReport {
 
     fun name(file: File): String = "Sesión del " + SimpleDateFormat("d/M 'a las' HH:mm", Locale.ROOT).format(Date(file.nameWithoutExtension.toLongOrNull() ?: 0))
 
-    /** Guarda la que acaba de terminar y, cuando ya se han soltado los modelos, apunta la memoria que quedó. */
+    /** Cuándo se mide la memoria que queda, ya sueltos los modelos. Las pruebas lo acortan. */
+    internal var restMs = Models.REST_MS + 5_000
+
+    /** La última guardada: detener llega por varios sitios y solo cuenta la primera vez. */
+    private var savedId = 0L
+
+    /**
+     * Guarda la que acaba de terminar. El texto se hace aquí mismo, así que nada de lo que venga después lo cambia; lo que tarda, la
+     * memoria, se apunta luego en su fichero y solo si no ha empezado otra sesión. En el hilo principal.
+     */
     fun save(ctx: Context) {
-        if (LiveStats.startedAtMs == 0L) return
-        val file = File(folder(ctx), "${LiveStats.startedAtMs}.txt")
-        if (file.exists()) return
+        val id = LiveStats.startedAtMs
+        // Sin una sola imagen ni un error no hubo sesión: se canceló el permiso o se paró antes de empezar.
+        if (id == 0L || id == savedId || LiveStats.captures == 0 && LiveStats.errors.isEmpty()) return
+        savedId = id
         val app = ctx.applicationContext as PlayTranslateApplication
-        app.appScope.launch {
-            LiveStats.memoryAtStop = EngineTrial.memoryMb()
+        val file = File(folder(app), "$id.txt")
+        val text = report(app, MEMORY)
+        val before = LiveStats.memoryBefore
+        fun write(atStop: Long?, after: String) = file.writeText(text.replace(MEMORY, memory(before, atStop)) + after)
+        runCatching {
             file.parentFile?.mkdirs()
-            file.writeText(current(app, LiveStats.memoryAtStop))
+            write(null, "")
             saved(app).drop(KEEP).forEach { it.delete() }
-            delay(Models.REST_MS + 5_000)
-            // Si se volvió a empezar o se borró entre tanto, no hay nada que apuntar.
-            if (!LiveStats.running && file.exists()) file.appendText("\nMemoria tras descansar, ya detenida: ${EngineTrial.memoryMb()} MB")
+        }.onFailure { Log.w("SessionReport", "no se pudo guardar la sesión", it) }
+        app.appScope.launch {
+            fun mine() = LiveStats.startedAtMs == id && file.exists()
+            val atStop = EngineTrial.memoryMb().takeIf { mine() }
+            if (atStop != null) {
+                LiveStats.memoryAtStop = atStop
+                write(atStop, "")
+            }
+            delay(restMs)
+            // Borrada entre tanto, no se vuelve a crear; y si se volvió a usar, esa memoria ya no es de esta sesión.
+            if (!file.exists()) return@launch
+            val loaded = Models.loaded(app)
+            val now = EngineTrial.memoryMb()
+            write(atStop, "\nMemoria tras descansar, ya detenida: " + if (!mine()) "sin medir, empezó otra sesión antes"
+                else if (loaded.isNotEmpty()) "sin medir, Traductor se volvió a usar antes" else "$now MB")
         }
     }
+
+    /** Ocupa el sitio de lo que se mide después. */
+    private const val MEMORY = "{memoria}"
+
+    private fun memory(before: Long?, atStop: Long?) = "antes de empezar ${mb(before)} · al detener ${mb(atStop)}"
+
+    private fun mb(n: Long?) = n?.let { "$it MB" } ?: "sin medir"
 
     /** Lo que la sesión hace de verdad, no solo si está encendida. */
     private fun state(): String {
@@ -59,7 +92,9 @@ object SessionReport {
     }
 
     /** Las medidas de la sesión en marcha, o de la última; [memoryMb], la memoria de ahora mismo. */
-    fun current(ctx: Context, memoryMb: Long?): String = buildString {
+    fun current(ctx: Context, memoryMb: Long?): String = report(ctx, "ahora ${mb(memoryMb)} · ${memory(LiveStats.memoryBefore, LiveStats.memoryAtStop)}")
+
+    private fun report(ctx: Context, memory: String): String = buildString {
         val prefs = Prefs(ctx)
         val clock = SimpleDateFormat("HH:mm:ss", Locale.ROOT)
         fun at(ms: Long) = if (ms == 0L) "sin datos" else clock.format(Date(ms))
@@ -77,8 +112,7 @@ object SessionReport {
         appendLine("Modelos en memoria: ${Models.loaded(ctx).joinToString().ifEmpty { "ninguno" }}")
         appendLine("Han traducido de verdad: ${LiveStats.engines}")
         appendLine("Temperatura según Android: ${Heat.title}${headroom(ctx)}")
-        fun mb(n: Long?) = n?.let { "$it MB" } ?: "sin medir"
-        appendLine("Memoria de Traductor: ahora ${mb(memoryMb)} · antes de empezar ${mb(LiveStats.memoryBefore)} · al detener ${mb(LiveStats.memoryAtStop)}")
+        appendLine("Memoria de Traductor: $memory")
         appendLine()
         appendLine("Estado real: ${state()}")
         appendLine()
@@ -88,7 +122,7 @@ object SessionReport {
         appendLine("Imágenes que avisó Android: ${if (prefs.singleShots) "solo las miradas" else "${LiveStats.frames}, sin copiarlas ni analizarlas"}")
         val reading = LiveStats.total(LiveStats.Stage.OCR)
         if (!prefs.singleShots && reading > 0 && LiveStats.durationMs > reading) appendLine(
-            "Imágenes por segundo del juego: %.1f mientras Traductor lee · %.1f mientras no lee".format(
+            "Imágenes por segundo recibidas de Android: %.1f durante la lectura · %.1f el resto de la sesión. No son los FPS del juego.".format(
                 Locale.ROOT, LiveStats.framesReading * 1000f / reading, (LiveStats.frames - LiveStats.framesReading) * 1000f / (LiveStats.durationMs - reading)))
         appendLine("Imágenes copiadas y comparadas: ${LiveStats.captures}" + if (LiveStats.captures > 0) " · una cada ${LiveStats.durationMs / LiveStats.captures} ms de media" else "")
         appendLine("De ellas, sin leer por no traer cambios o seguir moviéndose: ${LiveStats.unchanged}")
@@ -115,7 +149,8 @@ object SessionReport {
         appendLine("Traducciones abandonadas tras leer porque el texto ya no estaba: ${LiveStats.cancelled}")
         appendLine("Traducciones no enseñadas porque su texto se movió o cambió antes: ${LiveStats.withheld}" +
             " · ${LiveStats.withheldGone} ya sin texto debajo · ${LiveStats.withheldWrong} seguían ahí al volver a leer")
-        appendLine("Traducciones quitadas porque su texto cambió: ${LiveStats.lifted} · ${LiveStats.liftedWrong} volvieron iguales en menos de 3 s, sobraba quitarlas")
+        appendLine("Traducciones quitadas porque su texto cambió: ${LiveStats.lifted} · ${LiveStats.liftedWrong} sobraba quitarlas, seguían ahí al volver a leer · " +
+            "${LiveStats.liftedBack} se habían ido y volvieron después")
         appendLine("Lecturas repetidas por un fallo: ${LiveStats.restarts}")
         appendLine("Cambios de regiones: ${LiveStats.regionChanges}")
         appendLine()
