@@ -21,7 +21,7 @@ Revisión del código completo de la app, con pruebas automáticas, análisis es
 | Gravedad | Hallazgo | Por qué sigue abierto |
 |---|---|---|
 | **Media** | Abrir Traductor antes que el juego podía bajar los FPS | **Hipótesis.** La causa no está demostrada. En tu prueba de la 0.4.10 jugaste bien a 30 FPS. Solo la consola puede confirmarlo |
-| **Media** | El código de los dos motores nativos se baja de los repositorios de PlayTranslate | Demostrado. Si desaparecieran, no se podría compilar desde cero. Conviene tener copias propias. No las he creado: son dos repositorios nuevos y esa decisión es tuya |
+| Baja | El código de los dos motores nativos se baja de los repositorios de PlayTranslate | **Resuelto en lo principal tras la entrega:** hay copias privadas idénticas, `traductor-mnn` y `traductor-slimt`. Cinco proyectos que usa slimt, de Google, Mozilla y otros, y los dos de OpenCL se siguen bajando de sus autores |
 | Media | Los modelos se descargan de servidores de otros (GitHub, Hugging Face, Google) | Demostrado. Hoy responden 163 de 163. Lo ya descargado sigue funcionando sin red |
 | Baja | Rótulos del mundo que pasan de largo sin parar pueden no traducirse | Límite conocido: leerlos todos costaría mucho más |
 | Baja | Un cambio de un solo carácter bajo un cuadro puede no notarse en una mirada | Lo corrige la lectura siguiente |

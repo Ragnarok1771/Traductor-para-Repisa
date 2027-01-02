@@ -31,6 +31,9 @@ git submodule update --init --recursive
 Indica dónde está el SDK con `ANDROID_HOME` o con `sdk.dir=…` en
 `local.properties`, que no se sube.
 
+**Si los repositorios de MNN o slimt desaparecen:** hay copias privadas en `Ragnarok1771/traductor-mnn` y
+`Ragnarok1771/traductor-slimt`. Su LEEME explica cómo usarlas.
+
 ## Compilar y probar
 
 ```bash

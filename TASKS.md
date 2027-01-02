@@ -7,7 +7,7 @@ Para retomar en otra sesión, leer en este orden: `AGENTS.md`, `PROGRESS.md`, `d
 
 - [ ] Prueba física final: `docs/0.4.11/PRUEBAS_AYN_THOR.md`.
 - [ ] Aprobación expresa del propietario para la versión definitiva: `docs/ENTREGAS.md`.
-- [ ] Decidir si se guardan copias propias de los dos repositorios nativos de PlayTranslate (MNN y slimt).
+- [x] Copias privadas de los dos repositorios nativos de PlayTranslate (MNN y slimt): `BUILD.md`.
 - [ ] Auditoría de Repisa, antes de cualquier integración.
 
 ---
