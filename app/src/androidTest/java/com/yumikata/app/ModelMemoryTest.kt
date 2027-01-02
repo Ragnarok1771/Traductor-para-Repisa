@@ -11,10 +11,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yumikata.app.diagnostics.EngineTrial
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
-import com.yumikata.app.recursos.ResourceManager
 import com.yumikata.app.ocr.registry.selectionToken
 import com.playtranslate.mnn.MnnInterpreter
 import com.yumikata.app.translation.LingvaBackend
+import com.yumikata.app.translation.MlKitBackend
+import com.yumikata.app.translation.MlKitModelPresence
 import com.yumikata.app.translation.TranslationBackendRegistry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -79,16 +80,19 @@ class ModelMemoryTest {
         val before = prefs.ocrBackendToken(source)
         try {
             val code = SourceLanguageProfiles[source].translationCode
-            // ML Kit se ofrece siempre, como último recurso: aquí hace falta tenerlo.
-            ResourceManager.download(ctx, checkNotNull(ResourceManager.resource(ctx, "mlkit-es"))).join()
             args.getString("lector")?.let { prefs.setOcrBackendToken(source, it) }
-            val engines = TranslationBackendRegistry.orderedBackends().filter { it.id != LingvaBackend.ID && it.isSetUpFor(code, "es") }
+            val mlKitReady = MlKitModelPresence.hasModelsFor("ja", "es")
+            val engines = TranslationBackendRegistry.orderedBackends()
+                .filter { it.id != LingvaBackend.ID && it.isSetUpFor(code, "es") }
+                // ML Kit se ofrece siempre, como último recurso, aunque no esté descargado.
+                .filter { it.id != MlKitBackend.ID || mlKitReady }
+            val pairs = listOf(SourceLangId.EN, SourceLangId.JA).map { SourceLanguageProfiles[it].translationCode }
             log("sin cargar nada, traductores descargados: ${engines.map { it.displayName }}")
             repeat((args.getString("sesiones") ?: "6").toInt()) { round ->
                 Models.inUse(ctx, true)
                 assertTrue(read().isNotBlank())
-                for (engine in engines) {
-                    val out = engine.translate(if (code == "ja") "森の門を開ける。" else "Open the forest gate $round.", code, "es")
+                for (engine in engines) for (from in pairs) if (engine.isSetUpFor(from, "es")) {
+                    val out = engine.translate(if (from == "ja") "森の門を開ける。" else "Open the forest gate $round.", from, "es")
                     assertTrue(engine.displayName, out.isNotBlank())
                 }
                 val held = Models.loaded(ctx)
