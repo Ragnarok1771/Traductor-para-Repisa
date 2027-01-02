@@ -1,12 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    HTTP se permite aquí porque Android no admite rangos de IP en este archivo
-    y un servidor propio de la red local (LM Studio, Ollama, llama.cpp) suele
-    responder solo por HTTP. Quien limita de verdad es
-    net/CustomEndpointPolicy.kt: HTTP solo hacia la propia consola o la red
-    local; hacia Internet, siempre HTTPS. Se aplica al guardar la dirección y
-    otra vez en cada petición (PtHttp).
--->
+<!-- Todo cifrado, también lo que pidan las bibliotecas. net/PtHttp.kt lo exige además en cada petición. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
 </network-security-config>

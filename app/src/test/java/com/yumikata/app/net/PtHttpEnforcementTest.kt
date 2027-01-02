@@ -7,10 +7,7 @@ import java.io.File
 /**
  * Enforces the central-https invariant at build time: every OkHttp client must
  * be constructed via [PtHttp] (so it inherits [HttpsOnlyInterceptor]), never
- * with a raw `OkHttpClient(...)` / `OkHttpClient.Builder(...)`. Since the
- * manifest now permits cleartext app-wide (for the OpenAI custom endpoint), this
- * test is what keeps https the default a new client gets for free — a raw client
- * fails the build instead of silently going cleartext.
+ * with a raw `OkHttpClient(...)` / `OkHttpClient.Builder(...)`.
  *
  * A lightweight source scan rather than a custom detekt/lint rule because the
  * project has neither configured; swap to a ForbiddenMethodCall rule if it adopts one.
@@ -34,7 +31,7 @@ class PtHttpEnforcementTest {
             .toList()
 
         assertTrue(
-            "Construct OkHttp clients via PtHttp.clientBuilder() / customEndpointBuilder() " +
+            "Construct OkHttp clients via PtHttp.clientBuilder() " +
                 "so https stays enforced. Raw construction found in: $offenders",
             offenders.isEmpty(),
         )

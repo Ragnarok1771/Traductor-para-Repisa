@@ -51,11 +51,11 @@ class OwnWindowMaskRegistryTest {
         }
     }
 
-    /** The transparent-window shape: ProcessTextActivity's theme, whose
+    /** The transparent-window shape, the theme of our permission screens, whose
      *  contract is that the app BEHIND it stays visible. */
     class TranslucentActivity : Activity() {
         override fun onCreate(savedInstanceState: Bundle?) {
-            setTheme(R.style.Theme_Yumikata_Transparent)
+            setTheme(android.R.style.Theme_Translucent_NoTitleBar)
             super.onCreate(savedInstanceState)
         }
     }
