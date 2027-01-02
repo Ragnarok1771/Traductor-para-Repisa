@@ -1,5 +1,27 @@
 # CHANGELOG — Traductor (antes Yumikata)
 
+## 0.4.11 — 2027-01-02
+Cierre del desarrollo ordinario. versionCode 114. Comparación con la 0.4.10 en `docs/0.4.11/INFORME_TECNICO.md` y auditoría en
+`docs/0.4.11/AUDITORIA.md`.
+
+**Traducciones más estables**
+- Un nombre pequeño sobre un paisaje en movimiento pierde menos veces su traducción.
+- Una traducción quitada de más cuenta una sola vez. Dos objetos iguales, el mismo menú o la misma frase otra vez no penalizan.
+- Una traducción que no se puede comprobar se retira en 12 segundos como mucho. Antes podían ser 96.
+
+**Vocabulario**
+- «Dash» es «Correr» y no «Sal». Unas 80 etiquetas más de movimiento, acciones, mando, cámara e inventario, solo como etiqueta completa.
+
+**Diagnóstico**
+- Cada sesión se cierra, se copia y se guarda por separado, también al pausar o al cambiar de idioma o de pantalla.
+- Las imágenes por segundo dicen que son las recibidas de Android y no los FPS del juego. Corregida también esa conclusión en la 0.4.10.
+- Separa las traducciones quitadas de más de las que se fueron y volvieron.
+
+**Seguridad y limpieza**
+- Sin red, la descarga de ML Kit avisa en vez de quedarse esperando y bloquear las demás.
+- En Android 10 y 11, pulsar un botón podía cerrar la app.
+- Ya no se permite tráfico sin cifrar. Fuera el código de los servidores propios y 26 recursos sin uso.
+
 ## 0.4.10 — 2026-12-30
 Dejar sitio al juego. versionCode 113. Comparación con la 0.4.9 y límites en `docs/0.4.10/INFORME_TECNICO.md`.
 
@@ -23,7 +45,7 @@ Dejar sitio al juego. versionCode 113. Comparación con la 0.4.9 y límites en `
 - Los selectores muestran cada opción en su tarjeta, con letra más pequeña, una descripción corta y la opción activa marcada.
 
 **Diagnóstico**
-- Horas de apertura, inicio y fin, memoria antes y después, lector e hilos usados de verdad, imágenes por segundo mientras se lee y mientras no, y por qué se hizo cada lectura.
+- Horas de apertura, inicio y fin, memoria antes y después, lector e hilos usados de verdad, imágenes por segundo recibidas de Android mientras se lee y mientras no (no son los FPS del juego), y por qué se hizo cada lectura.
 - Guarda las cinco últimas sesiones en la consola. Se copian y se borran por separado.
 
 ## 0.4.9 — 2026-12-30

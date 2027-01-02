@@ -25,9 +25,9 @@ Lo que mediste: primero el juego, 30 FPS; primero Traductor, 24–25 al empezar 
 
 **Qué puede quedar fuera de nuestro alcance:** cómo reparte Android los núcleos y la memoria cuando el emulador arranca con otra app activa. No se tocan frecuencias, ventiladores ni otros procesos.
 
-**Cómo se sabrá:** Diagnóstico da ahora las imágenes por segundo que entrega el juego *mientras Traductor lee* y *mientras no lee*.
-- Si la primera es claramente menor, la lectura todavía le quita sitio al juego.
-- Si las dos son igual de bajas, la causa es otra: la propia captura de pantalla o el reparto de Android.
+**Cómo se sabrá:** solo con los FPS que enseña el propio juego o el emulador, abriendo en los dos órdenes.
+
+> **Corrección (0.4.11).** Aquí se decía que las imágenes por segundo de Diagnóstico servían para saberlo. No es así: cuentan las imágenes de pantalla que Android entrega a Traductor, no los FPS del juego. Que salgan iguales durante la lectura y fuera de ella no demuestra que la lectura no frene al juego. Las 37,6 y 37,6 de la prueba de la 0.4.10 solo dicen que Android siguió entregando imágenes al mismo ritmo.
 
 No se ha puesto el aviso «Abre primero el juego»: sería reconocer que no se arregló sin haberlo comprobado.
 
@@ -153,7 +153,7 @@ En tus diagnósticos, 14 de 34 frases salían sin motivo anotado. Era un caso si
 - Capturas del emulador a 1240×1080 en [`capturas/`](capturas/). Esa imagen de Android no dibuja en pantalla, así que las dibuja la propia app con el Android del emulador, a partir de sus ventanas reales. **La proporción es la de la pantalla inferior; el tamaño exacto en tu consola hay que verlo.**
 
 ## 9. Diagnóstico
-Nuevo: hora en que se abrió Traductor, inicio y fin de la traducción, tiempo abierto sin traducir y procesador en ese rato, memoria antes, al detener y tras descansar, lector, motor e hilos de verdad, modelos cargados, imágenes por segundo mientras se lee y mientras no, y el motivo original del final.
+Nuevo: hora en que se abrió Traductor, inicio y fin de la traducción, tiempo abierto sin traducir y procesador en ese rato, memoria antes, al detener y tras descansar, lector, motor e hilos de verdad, modelos cargados, imágenes por segundo recibidas de Android mientras se lee y mientras no, y el motivo original del final.
 - Guarda las cinco últimas sesiones, solo con números, en la consola. Se copian y se borran por separado.
 - No dice en qué orden se abrieron el juego y Traductor: solo conoce la hora de Traductor.
 

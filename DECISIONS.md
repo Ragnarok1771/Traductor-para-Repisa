@@ -1,5 +1,20 @@
 # DECISIONS — Traductor (antes Yumikata)
 
+## D-101. Cada traducción quitada se juzga una vez (0.4.11)
+En la primera lectura que mira ese sitio: si el texto sigue, sobraba quitarla y desde entonces se va con calma; si no estaba, se había ido, y que vuelva no cuenta en contra. Una duda espera 12 s como mucho. Basta una falsa alarma para ir con calma: cada una es un parpadeo.
+
+## D-102. Veinte puntos bastan para reconocer un texto (0.4.11)
+Con cuarenta, un nombre pequeño nunca llegaba y mandaba el paisaje de detrás. A cambio se vigilan trozos más pequeños, así que también se nota mejor un cambio de un carácter. Un texto que se va se sigue quitando siempre.
+
+## D-103. No se recupera velocidad a costa de textos (0.4.11)
+Esperar menos miradas a que una pantalla se asiente bajaba el peor caso 200 ms, pero no la mediana, y dejaba rótulos sin traducir. Leer enseguida lo destapado añadía un 12 % de lecturas sin ganar nada. Se deja lo de la 0.4.10.
+
+## D-104. Los FPS del juego no se miden (0.4.11)
+Android no los da a otra app sin permisos especiales. Diagnóstico enseña las imágenes que recibe y dice que no son los FPS. Los del juego se miran en el juego.
+
+## D-105. Todo cifrado (0.4.11)
+El tráfico sin cifrar solo existía para servidores de la red local, una función retirada. Ahora lo prohíben Android y cada cliente de red.
+
 ## D-084. Leer una parte se decide por lo que cuesta (0.4.8)
 Sustituye el límite fijo del 55 % de D-077. Hasta media pantalla se lee solo lo que cambió; entre el 50 y el 80 %, solo si el coste calculado (55 % por superficie y 45 % por renglones, corregido con lo que tarda de verdad cada aparato) no pasa del 85 % de una lectura entera; por encima, entera. Un renglón cortado por el borde se vuelve a leer solo él, alargando la zona por donde se cortó, dos veces como mucho; si sigue cortado, se lee todo. El repaso completo periódico desaparece: con la pantalla quieta solo se compara.
 

@@ -22,7 +22,7 @@ Para descargarla, toca `Traductor-0.4.10-arm64.apk` en «Assets». Los archivos 
 - Opciones en tarjetas separadas, letra más pequeña, descripción y opción activa marcada.
 
 **Diagnóstico**
-- Imágenes por segundo del juego mientras Traductor lee y mientras no lee.
+- Imágenes por segundo recibidas de Android mientras Traductor lee y mientras no lee. No son los FPS del juego.
 - Horas, memoria, lector e hilos usados de verdad, y por qué se hizo cada lectura.
 - Guarda las cinco últimas sesiones, solo con números. Se copian y se borran por separado.
 

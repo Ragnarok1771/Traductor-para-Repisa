@@ -1,18 +1,14 @@
 # TASKS — Traductor (antes Yumikata)
 
-## Dónde se está (24-12-2026, versión 0.4.5)
-Para retomar en otra sesión, leer en este orden: `AGENTS.md` (reglas), `PROGRESS.md` (qué está
-comprobado y qué no), `docs/0.4.5/INFORME_TECNICO.md`, `docs/0.4.0/ARQUITECTURA.md` y `DECISIONS.md`.
+## Dónde se está (02-01-2027, versión 0.4.11)
+Última versión de desarrollo ordinario. Lo siguiente va en el proyecto de Repisa; este repositorio queda como referencia y respaldo.
+Para retomar en otra sesión, leer en este orden: `AGENTS.md`, `PROGRESS.md`, `docs/0.4.11/AUDITORIA.md`,
+`docs/0.4.11/DESACOPLE.md`, `docs/0.4.0/ARQUITECTURA.md` y `DECISIONS.md`.
 
-- [ ] Pruebas físicas en la AYN Thor: `docs/0.4.5/PRUEBAS_AYN_THOR.md`. En la 0.4.4 funcionaron iniciar,
-  detener, nombres, niveles, iconos y la actualización; fallaron regiones, presentación y rapidez.
-- [ ] Causa del cierre del editor en la 0.4.4: hace falta el informe de cierre de la consola.
-- [ ] Medir PWR, temperatura y FPS en la consola (prueba 17) antes de volver a tocar el rendimiento.
-- [ ] Averiguar qué interrumpe la traducción al hacer una captura de pantalla (prueba 29).
-- [x] Clave de firma permanente, validada en la AYN Thor el 24-12-2026; clave temporal eliminada: `firma/README.md`.
-- [ ] Comprobar en la consola que el historial se conserva al actualizar: en la 0.4.4 estaba vacío.
-- [ ] OpenCV reducido a dos módulos (ahorraría unos 20 MB): exige compilar OpenCV aparte.
-- [ ] Decidir con pruebas en la Thor si alguno de los modelos grandes sobra.
+- [ ] Prueba física final: `docs/0.4.11/PRUEBAS_AYN_THOR.md`.
+- [ ] Aprobación expresa del propietario para la versión definitiva: `docs/ENTREGAS.md`.
+- [ ] Decidir si se guardan copias propias de los dos repositorios nativos de PlayTranslate (MNN y slimt).
+- [ ] Auditoría de Repisa, antes de cualquier integración.
 
 ---
 

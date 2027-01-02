@@ -1,5 +1,13 @@
 # PROGRESS — Traductor (antes Yumikata)
 
+## 0.4.11 — 2027-01-02 (entrega para revisión, candidata a definitiva)
+- Prueba física de la 0.4.10: aprobada como base. Última versión de desarrollo ordinario. Informes en `docs/0.4.11/`.
+- **Verificado con pruebas unitarias y simulación (JVM):** 1.611 pruebas, 0 fallos, 1 omitida. Veinte escenas comparadas con la 0.4.10: igual.
+- **Verificado en emulador (compilación de prueba):** instalada sobre la 0.4.10, seis sesiones seguidas con Bergamot en dos idiomas, cambio de lector y memoria soltada al minuto. Sin juego ni captura.
+- **Abierto:** orden de apertura, copias propias de los repositorios nativos, traductor de ML Kit sin probar en emulador, y «Kurken».
+- **No verificado en ningún aparato real:** `docs/0.4.11/PRUEBAS_AYN_THOR.md`.
+- **Entrega:** pendiente.
+
 ## 0.4.10 — 2026-12-30 (entrega para revisión)
 - Prueba física de la 0.4.9: aprobación parcial. Menos FPS si Traductor se abre antes que el juego, y selectores apretados. Informes en `docs/0.4.10/`.
 - **Verificado con pruebas unitarias y simulación (JVM):** 1.610 pruebas, 0 fallos, 1 omitida. Veinte escenas de partida comparadas con la 0.4.9.
