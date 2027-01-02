@@ -13,6 +13,8 @@ import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
 import com.yumikata.app.ocr.registry.selectionToken
 import com.playtranslate.mnn.MnnInterpreter
+import com.yumikata.app.translation.LingvaBackend
+import com.yumikata.app.translation.TranslationBackendRegistry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,5 +68,35 @@ class ModelMemoryTest {
         } finally {
             if (before == null) prefs.clearOcrBackendToken(source) else prefs.setOcrBackendToken(source, before)
         }
+    }
+
+    /**
+     * Parar y volver dentro del minuto no recarga nada, volver justo al soltar tampoco rompe nada, cambiar de traductor no deja el
+     * anterior duplicado, y al final no queda ninguno.
+     */
+    @Test fun paraVuelveYCambiaDeTraductor() = runBlocking {
+        val code = SourceLanguageProfiles[source].translationCode
+        val engines = TranslationBackendRegistry.orderedBackends().filter { it.id != LingvaBackend.ID && it.isSetUpFor(code, "es") }
+        log("sin cargar nada, traductores descargados: ${engines.map { it.displayName }}")
+        repeat((args.getString("sesiones") ?: "6").toInt()) { round ->
+            Models.inUse(ctx, true)
+            assertTrue(read().isNotBlank())
+            for (engine in engines) {
+                val out = engine.translate(if (code == "ja") "森の門を開ける。" else "Open the forest gate $round.", code, "es")
+                assertTrue(engine.displayName, out.isNotBlank())
+            }
+            val held = Models.loaded(ctx)
+            assertEquals("nada por duplicado", held.toSet().size, held.size)
+            Models.inUse(ctx, false)
+            delay(1_000)
+            assertEquals("dentro del minuto sigue cargado", held, Models.loaded(ctx))
+            // Una de cada dos veces se suelta y se empieza otra vez mientras se suelta.
+            if (round % 2 == 1) { launch { Models.release(ctx) }; Models.inUse(ctx, true); assertTrue(read().isNotBlank()) }
+            log("sesión $round")
+        }
+        Models.inUse(ctx, false)
+        delay(Models.REST_MS + 8_000)
+        log("un minuto después de parar")
+        assertEquals(emptyList<String>(), Models.loaded(ctx))
     }
 }
