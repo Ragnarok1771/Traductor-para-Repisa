@@ -52,6 +52,20 @@ class GameTermsTest {
         assertEquals(cases.map { it.second }, cases.map { es(it.first) ?: "(motor) ${it.first}" })
     }
 
+    /** «Dash» salía como «Sal»: una palabra suelta, sin contexto para el motor. Dentro de una frase decide él. */
+    @Test fun `acciones, movimiento y mando`() {
+        val cases = """
+            Dash=Correr;DASH=CORRER;Sprint=Correr;Run=Correr;Walk=Caminar;Jump=Saltar;Dodge=Esquivar;Crouch=Agacharse;Climb=Trepar;Pick Up=Recoger;Throw=Lanzar
+            Lock On=Fijar objetivo;Dash Attack=Ataque en carrera;Zoom In=Acercar;Camera Sensitivity=Sensibilidad de la cámara;Left Stick=Palanca izquierda;Vibration=Vibración
+            Equip=Equipar;Unequip=Quitar;Drop=Soltar;Drop Item=Soltar objeto;Ammo=Munición;Belt=Cinturón;Earrings=Pendientes;Key Bindings=Asignación de teclas
+        """.trimIndent().lines().flatMap { it.split(';') }.map { it.substringBefore('=') to it.substringAfter('=') }
+        assertEquals(cases.map { it.second }, cases.map { es(it.first) ?: "(motor) ${it.first}" })
+        for (said in listOf("A dash of salt", "Dash to the exit before it closes!", "Roll", "Mount")) assertNull(said, es(said))
+        screen("Jump", "Dodge", "Interact")
+        assertEquals(listOf("Rodar", "Montar"), listOf(es("Roll"), es("Mount")))
+        assertEquals("el glosario manda", "Embestida", es("Dash", "Dash=Embestida"))
+    }
+
     @Test fun `los objetos corrientes de cualquier juego`() {
         val cases = """
             Fresh Berry=Baya fresca;Rainbow Grape=Uva arcoíris;Nameless Grass=Hierba sin nombre;Animal Hide=Piel de animal;Pretty Shell=Concha bonita;Shell Pearl=Perla de concha
