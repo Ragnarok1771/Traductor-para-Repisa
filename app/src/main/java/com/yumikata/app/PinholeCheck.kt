@@ -38,6 +38,8 @@ internal object PinholeCheck {
     /** Puntos por celda y contraste a partir de los que una celda sola puede decidir. */
     private const val CELL_HOLES = 40
     private const val CELL_INK = 64.0
+    /** Puntos del color de las letras que bastan para reconocerlas: un nombre pequeño y fino no da más. */
+    private const val LETTER_HOLES = 20
     /** Contraste medio por debajo del que no hay dibujo que reconocer. */
     private const val NO_INK = 4.0
     private const val SAME = 0.7
@@ -71,8 +73,8 @@ internal object PinholeCheck {
             if (!was && isNow) new++
         }
 
-        val stay get() = had.sum().let { n -> n >= CELL_HOLES && kept.sum() * 10 >= n * 9 } && new * 20 <= total &&
-            had.indices.none { had[it] >= 10 && kept[it] * 10 < had[it] * 7 }
+        val stay get() = had.sum().let { n -> n >= LETTER_HOLES && kept.sum() * 10 >= n * 9 } && new * 20 <= total &&
+            had.indices.none { had[it] >= 5 && kept[it] * 10 < had[it] * 7 }
     }
 
     /** [ink]: el color de las letras del original, si se conoce. [chrome]: ventanas nuestras que pueden tapar la caja. Una tapada entera no se puede comprobar y se quita. */

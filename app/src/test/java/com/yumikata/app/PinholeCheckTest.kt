@@ -80,4 +80,15 @@ class PinholeCheckTest {
             assertNotEquals("otro final, escena $s", PinholeResult.KEEP, judge(over(1, 1), 245, end))
         }
     }
+
+    /** El nombre de un enemigo bajo una traducción más larga que él: casi todo lo que se ve es paisaje. */
+    @Test fun `un nombre corto en un cuadro mayor que el sigue ahi, y al irse o cambiar se nota`() {
+        val scene = { seed: Int -> { x: Int, y: Int -> Random(seed * 7919L + (x + seed * 11) / 9 * 31 + y / 7).nextInt(200) } }
+        fun over(text: Int, s: Int) = { x: Int, y: Int -> if (x < 64 && y in 14..28 && strokes(text)(x, y)) 245 else scene(s)(x, y) }
+        for (s in 2..9) {
+            assertEquals("escena $s", PinholeResult.KEEP, judge(over(1, 1), 245, over(1, s)))
+            assertEquals("se fue, escena $s", PinholeResult.GONE, judge(over(1, 1), 245, scene(s)))
+            assertNotEquals("otro nombre, escena $s", PinholeResult.KEEP, judge(over(1, 1), 245, over(2, s)))
+        }
+    }
 }
