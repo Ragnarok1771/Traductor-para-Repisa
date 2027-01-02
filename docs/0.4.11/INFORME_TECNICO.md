@@ -121,7 +121,7 @@ Revisado en el código, sin encontrar fugas: cada lector se cierra en el hilo qu
 ## 7. Pruebas
 - **Batería completa:** 1.611 pruebas, 0 fallos, 1 omitida. Nuevas o reescritas: retiradas, letras pequeñas, sesiones, vocabulario, descargas sin red y botones. Se fueron las de los servidores propios, con su código.
 - **Simulación:** las 20 escenas de la 0.4.10, en las dos formas de captura.
-- **Emulador:** instalada sobre la 0.4.10 con sus 15 archivos de modelos, historial y ajustes en su sitio, y memoria con modelos reales (apartado 5). Sin juego ni captura. Era una compilación de prueba con otra firma; **la actualización con el APK entregado la harás tú**.
+- **Emulador:** instalada sobre la 0.4.10, los 34 archivos de la app (ajustes, modelos, historial) son idénticos antes y después, y abre sin fallos. Memoria con modelos reales (apartado 5). Sin juego ni captura. Era una compilación de prueba con otra firma; **la actualización con el APK entregado la harás tú**.
 - **Descargas:** 163 de 163 direcciones responden con el tamaño esperado.
 - **AYN Thor:** nada todavía.
 

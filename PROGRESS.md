@@ -3,10 +3,10 @@
 ## 0.4.11 — 2027-01-02 (entrega para revisión, candidata a definitiva)
 - Prueba física de la 0.4.10: aprobada como base. Última versión de desarrollo ordinario. Informes en `docs/0.4.11/`.
 - **Verificado con pruebas unitarias y simulación (JVM):** 1.611 pruebas, 0 fallos, 1 omitida. Veinte escenas comparadas con la 0.4.10: igual.
-- **Verificado en emulador (compilación de prueba):** instalada sobre la 0.4.10, seis sesiones seguidas con Bergamot en dos idiomas, cambio de lector y memoria soltada al minuto. Sin juego ni captura.
+- **Verificado en emulador (compilación de prueba):** instalada sobre la 0.4.10 con los 34 archivos de la app idénticos, seis sesiones seguidas con Bergamot en dos idiomas, cambio de lector y memoria soltada al minuto. Sin juego ni captura.
 - **Abierto:** orden de apertura, copias propias de los repositorios nativos, traductor de ML Kit sin probar en emulador, y «Kurken».
 - **No verificado en ningún aparato real:** `docs/0.4.11/PRUEBAS_AYN_THOR.md`.
-- **Entrega:** pendiente.
+- **Entrega:** [Pre-release v0.4.11](https://github.com/Ragnarok1771/Traductor-para-Repisa/releases/tag/v0.4.11), `Traductor-0.4.11-arm64.apk`, 70.123.309 bytes, SHA-256 `fa0fc991eebf0dd149cf9f657ee97796d8bc9b4e4c2b4f3ae06d280fb600ffac`, confirmación `9dfffa5`, [compilación](https://github.com/Ragnarok1771/Traductor-para-Repisa/actions/runs/53254506117).
 
 ## 0.4.10 — 2026-12-30 (entrega para revisión)
 - Prueba física de la 0.4.9: aprobación parcial. Menos FPS si Traductor se abre antes que el juego, y selectores apretados. Informes en `docs/0.4.10/`.
