@@ -110,13 +110,17 @@ fun comboTakesTypingKey(heldKeys: Set<Int>, typingKeys: Set<Int>): Boolean =
  * keyboard here would tear down live overlays on every keystroke of a game
  * chat message or an IME composition.
  */
-fun isSystemKey(keyCode: Int): Boolean = keyCode in SYSTEM_KEYS || KeyEvent.isMediaSessionKey(keyCode)
+fun isSystemKey(keyCode: Int): Boolean = keyCode in SYSTEM_KEYS
 
 /** Las que atiende Android y no el juego: encender, volumen, captura de pantalla, recientes. */
 private val SYSTEM_KEYS = setOf(
     KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
     KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_SLEEP, KeyEvent.KEYCODE_WAKEUP, KeyEvent.KEYCODE_APP_SWITCH, KeyEvent.KEYCODE_SYSRQ,
     KeyEvent.KEYCODE_ASSIST, KeyEvent.KEYCODE_NOTIFICATION, KeyEvent.KEYCODE_BRIGHTNESS_UP, KeyEvent.KEYCODE_BRIGHTNESS_DOWN,
+    // Las de KeyEvent.isMediaSessionKey, que antes de Android 12 no existe.
+    KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MUTE,
+    KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+    KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_RECORD, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
 )
 
 fun isGameInputSource(source: Int): Boolean =

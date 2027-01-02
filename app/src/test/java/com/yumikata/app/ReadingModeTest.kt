@@ -43,6 +43,7 @@ class ReadingModeTest {
 
     @Test fun `la combinacion de captura de pantalla no cuenta como jugar`() {
         for (key in listOf(KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_SYSRQ)) assertTrue(isSystemKey(key))
+        for (key in 0..KeyEvent.getMaxKeyCode()) if (KeyEvent.isMediaSessionKey(key)) assertTrue("$key", isSystemKey(key))
         for (key in listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_L1)) assertFalse(isSystemKey(key))
     }
 }
