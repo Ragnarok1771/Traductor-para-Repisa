@@ -9,6 +9,7 @@ import android.graphics.Paint
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.yumikata.app.OcrManager
 import com.yumikata.app.PlayTranslateApplication
+import com.yumikata.app.net.NetworkConnectivity
 import com.yumikata.app.Models
 import com.yumikata.app.Prefs
 import com.yumikata.app.R
@@ -220,6 +221,8 @@ object ResourceManager {
 
     private suspend fun fetch(ctx: Context, r: Resource): State {
         val helper = r.helper ?: run {
+            // Sin red, ML Kit espera callado y sin poder cancelarse, y las demás descargas detrás de él.
+            if (!NetworkConnectivity.isAvailable(ctx)) return State.Failed("No hay conexión a Internet.")
             set(r.id, State.Downloading(0, 0))
             MlKitModelPresence.download(r.id.removePrefix(ML_KIT_PREFIX))
             return State.Installed
