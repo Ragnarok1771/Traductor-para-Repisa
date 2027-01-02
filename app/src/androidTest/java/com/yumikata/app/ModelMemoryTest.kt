@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yumikata.app.diagnostics.EngineTrial
 import com.yumikata.app.language.SourceLangId
 import com.yumikata.app.language.SourceLanguageProfiles
+import com.yumikata.app.recursos.ResourceManager
 import com.yumikata.app.ocr.registry.selectionToken
 import com.playtranslate.mnn.MnnInterpreter
 import com.yumikata.app.translation.LingvaBackend
@@ -75,28 +76,38 @@ class ModelMemoryTest {
      * anterior duplicado, y al final no queda ninguno.
      */
     @Test fun paraVuelveYCambiaDeTraductor() = runBlocking {
-        val code = SourceLanguageProfiles[source].translationCode
-        val engines = TranslationBackendRegistry.orderedBackends().filter { it.id != LingvaBackend.ID && it.isSetUpFor(code, "es") }
-        log("sin cargar nada, traductores descargados: ${engines.map { it.displayName }}")
-        repeat((args.getString("sesiones") ?: "6").toInt()) { round ->
-            Models.inUse(ctx, true)
-            assertTrue(read().isNotBlank())
-            for (engine in engines) {
-                val out = engine.translate(if (code == "ja") "森の門を開ける。" else "Open the forest gate $round.", code, "es")
-                assertTrue(engine.displayName, out.isNotBlank())
+        val before = prefs.ocrBackendToken(source)
+        try {
+            val code = SourceLanguageProfiles[source].translationCode
+            // ML Kit se ofrece siempre, como último recurso: aquí hace falta tenerlo.
+            ResourceManager.download(ctx, checkNotNull(ResourceManager.resource(ctx, "mlkit-es"))).join()
+            args.getString("lector")?.let { prefs.setOcrBackendToken(source, it) }
+            val engines = TranslationBackendRegistry.orderedBackends().filter { it.id != LingvaBackend.ID && it.isSetUpFor(code, "es") }
+            log("sin cargar nada, traductores descargados: ${engines.map { it.displayName }}")
+            repeat((args.getString("sesiones") ?: "6").toInt()) { round ->
+                Models.inUse(ctx, true)
+                assertTrue(read().isNotBlank())
+                for (engine in engines) {
+                    val out = engine.translate(if (code == "ja") "森の門を開ける。" else "Open the forest gate $round.", code, "es")
+                    assertTrue(engine.displayName, out.isNotBlank())
+                }
+                val held = Models.loaded(ctx)
+                assertEquals("nada por duplicado", held.toSet().size, held.size)
+                Models.inUse(ctx, false)
+                delay(1_000)
+                assertEquals("dentro del minuto sigue cargado", held, Models.loaded(ctx))
+                // Una de cada dos veces se suelta y se empieza otra vez mientras se suelta.
+                if (round % 2 == 1) { launch { Models.release(ctx) }; Models.inUse(ctx, true); assertTrue(read().isNotBlank()) }
+                log("sesión $round")
             }
-            val held = Models.loaded(ctx)
-            assertEquals("nada por duplicado", held.toSet().size, held.size)
             Models.inUse(ctx, false)
-            delay(1_000)
-            assertEquals("dentro del minuto sigue cargado", held, Models.loaded(ctx))
-            // Una de cada dos veces se suelta y se empieza otra vez mientras se suelta.
-            if (round % 2 == 1) { launch { Models.release(ctx) }; Models.inUse(ctx, true); assertTrue(read().isNotBlank()) }
-            log("sesión $round")
+            delay(Models.REST_MS + 8_000)
+            log("un minuto después de parar")
+            assertEquals(emptyList<String>(), Models.loaded(ctx))
+        } finally {
+            Models.inUse(ctx, false)
+            Models.release(ctx)
+            if (before == null) prefs.clearOcrBackendToken(source) else prefs.setOcrBackendToken(source, before)
         }
-        Models.inUse(ctx, false)
-        delay(Models.REST_MS + 8_000)
-        log("un minuto después de parar")
-        assertEquals(emptyList<String>(), Models.loaded(ctx))
     }
 }
